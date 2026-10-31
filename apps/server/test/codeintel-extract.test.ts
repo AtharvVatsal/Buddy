@@ -164,6 +164,16 @@ describe("Python", () => {
     expect(specs(e).filter((s) => s.endsWith("?")).every((s) => s.startsWith("import:"))).toBe(true);
   });
 
+  it("finds definitions inside module-level if/try/with blocks, but not inside functions", async () => {
+    const e = await run("python", ["import sys", "if sys.platform == 'win32':", "    def win_only(): pass", "elif sys.platform == 'darwin':", "    class Mac:", "        def go(self): pass", "else:", "    def other(): pass", "try:", "    import fast", "    def fast_path(): pass", "except ImportError:", "    def fast_path(): pass", "finally:", "    def cleanup(): pass", "with open('x') as f:", "    def in_with(): pass", "def outer():", "    def inner(): pass", ""].join("\n"));
+    expect(syms(e)).toEqual(["win_only:function:exported", "Mac:class:exported", "Mac.go:method:exported", "other:function:exported", "fast_path:function:exported", "fast_path:function:exported", "cleanup:function:exported", "in_with:function:exported", "outer:function:exported"]);
+  });
+
+  it("sees `from __future__ import ...`, which tree-sitter gives its own node type", async () => {
+    const e = await run("python", "from __future__ import annotations\nimport os\n");
+    expect(specs(e)).toEqual(["import:__future__", "import:os"]);
+  });
+
   it("lists functions, classes, methods and CONSTANTS; underscore names are not exported", async () => {
     const got = syms(await run("python", source));
     expect(got).toEqual(

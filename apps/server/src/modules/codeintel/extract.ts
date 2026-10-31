@@ -180,7 +180,12 @@ function extractPython(root: SyntaxNode): Extraction {
   const symbols: ExtractedSymbol[] = [];
   const imports: ExtractedImport[] = [];
 
-  for (const node of root.descendantsOfType(["import_statement", "import_from_statement"])) {
+  for (const node of root.descendantsOfType(["import_statement", "import_from_statement", "future_import_statement"])) {
+    if (node.type === "future_import_statement") {
+      // `from __future__ import annotations` has its own node type and no module_name field
+      imports.push({ specifier: "__future__", kind: "import", line: line(node), optional: false });
+      continue;
+    }
     if (node.type === "import_statement") {
       for (const n of node.namedChildren) {
         const dotted = n.type === "aliased_import" ? n.childForFieldName("name") : n;
@@ -205,7 +210,24 @@ function extractPython(root: SyntaxNode): Extraction {
     }
   }
 
-  for (const top of root.namedChildren) {
+  collectPythonBlock(root.namedChildren, symbols);
+  return { symbols, imports, hasErrors: false };
+}
+
+/** Statements that hold more statements of their own at module level: platform checks, try/except fallbacks… */
+const PYTHON_COMPOUND = new Set(["if_statement", "try_statement", "with_statement", "for_statement", "while_statement"]);
+const PYTHON_CLAUSES = new Set(["elif_clause", "else_clause", "except_clause", "except_group_clause", "finally_clause"]);
+
+/** Module-level definitions, including those inside `if sys.platform…:` / `try: … except:` blocks (but not inside functions or classes). */
+function collectPythonBlock(statements: SyntaxNode[], symbols: ExtractedSymbol[]): void {
+  for (const top of statements) {
+    if (PYTHON_COMPOUND.has(top.type)) {
+      for (const part of top.namedChildren) {
+        if (part.type === "block") collectPythonBlock(part.namedChildren, symbols);
+        else if (PYTHON_CLAUSES.has(part.type)) for (const inner of part.namedChildren) if (inner.type === "block") collectPythonBlock(inner.namedChildren, symbols);
+      }
+      continue;
+    }
     const def = top.type === "decorated_definition" ? top.childForFieldName("definition") : top;
     if (!def) continue;
     if (def.type === "function_definition") {
@@ -229,5 +251,4 @@ function extractPython(root: SyntaxNode): Extraction {
       }
     }
   }
-  return { symbols, imports, hasErrors: false };
 }

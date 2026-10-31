@@ -119,10 +119,26 @@ function add(map: Map<string, Set<string>>, key: string, value: string): void {
 
 /** Read-side queries over the stored analysis. */
 export class CodeQueries {
+  /** One graph per project, rebuilt only when an analysis or an index has finished since it was built. */
+  private readonly cache = new Map<string, { key: string; graph: CodeGraph }>();
+
   constructor(private readonly db: BuddyDb) {}
 
   graph(projectId: string): CodeGraph {
-    return new CodeGraph(this.db, projectId);
+    const key = this.db.get<{ k: string }>(sql`
+      select coalesce((select finished_at from analysis_runs where project_id = ${projectId} and status = 'completed'), 0) || ':' ||
+             coalesce((select max(finished_at) from index_runs where project_id = ${projectId} and status = 'completed'), 0) as k`)?.k;
+    const hit = this.cache.get(projectId);
+    if (key && hit?.key === key) return hit.graph;
+    const graph = new CodeGraph(this.db, projectId);
+    // a project that was never analysed has key "0:0"; it is cheap to rebuild and must not stick once analysed
+    if (key && key !== "0:0") this.cache.set(projectId, { key, graph });
+    return graph;
+  }
+
+  /** Forgets a project's graph (called when the project is removed). */
+  forget(projectId: string): void {
+    this.cache.delete(projectId);
   }
 
   fileDetail(projectId: string, path: string): FileDetail {

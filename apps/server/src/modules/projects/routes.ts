@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { CreateProjectInputSchema, ProjectIdParamsSchema } from "@buddy/shared";
 import type { GitService } from "../git/service";
+import type { CodeQueries } from "../codeintel/graph";
 import type { CodeIntelService } from "../codeintel/service";
 import type { IndexService } from "../indexing/service";
 import type { ProjectService } from "./service";
@@ -10,10 +11,12 @@ export interface ProjectRoutesDeps {
   git: GitService;
   index: IndexService;
   codeIntel: Pick<CodeIntelService, "cancel">;
+  /** Drops cached analysis views of a removed project. */
+  codeQueries: Pick<CodeQueries, "forget">;
 }
 
 export const projectRoutes =
-  ({ projects, git, index, codeIntel }: ProjectRoutesDeps): FastifyPluginAsync =>
+  ({ projects, git, index, codeIntel, codeQueries }: ProjectRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     app.get("/projects", async () => projects.list());
 
@@ -39,6 +42,7 @@ export const projectRoutes =
       index.cancel(id);
       codeIntel.cancel(id);
       projects.remove(id);
+      codeQueries.forget(id);
       return reply.code(204).send();
     });
 

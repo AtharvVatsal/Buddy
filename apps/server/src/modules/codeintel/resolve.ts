@@ -291,13 +291,14 @@ export class ProjectResolver {
       return { toPath: this.pythonModule(base, parts), packageName: null };
     }
 
-    // absolute: relative to the importing file's folders (scripts), the project root, or a top-level src/
-    const roots: string[] = [];
-    for (let d = posix.dirname(from); ; d = posix.dirname(d)) {
-      roots.push(d);
-      if (d === ".") break;
-    }
-    if (this.dirs.has("src") && !roots.includes("src")) roots.push("src");
+    // Absolute imports in Python 3 start from the top of the import path, not from the importing file's own folder:
+    // `import subprocess` inside `asyncio/` means the top-level subprocess.py, never the sibling asyncio/subprocess.py.
+    // So the project root (and a top-level src/) come first. Only when nothing there matches are the importing
+    // file's folders tried — that is how a plain script (`python tools/run.py`, which puts its own folder on the
+    // path) finds a helper module next to it.
+    const roots: string[] = ["."];
+    if (this.dirs.has("src")) roots.push("src");
+    for (let d = posix.dirname(from); d !== "."; d = posix.dirname(d)) if (!roots.includes(d)) roots.push(d);
     for (const root of roots) {
       const found = this.pythonModule(root, parts);
       if (found) return { toPath: found, packageName: null };

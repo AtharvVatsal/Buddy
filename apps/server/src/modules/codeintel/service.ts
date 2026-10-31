@@ -50,6 +50,15 @@ interface Candidate {
   grammar: GrammarName;
 }
 
+interface ResolvedImport {
+  specifier: string;
+  kind: "import" | "reexport" | "require" | "dynamic";
+  line: number;
+  optional: boolean;
+  toPath: string | null;
+  packageName: string | null;
+}
+
 type ParseOutcome =
   | { path: string; size: number; mtimeMs: number; state: "parsed" | "syntax_errors"; extraction: Extraction; grammar: GrammarName }
   | { path: string; size: number; mtimeMs: number; state: "too_large" | "unreadable" };
@@ -197,16 +206,24 @@ export class CodeIntelService {
       });
       this.patch(projectId, { filesTotal: candidates.length, filesUnchanged: candidates.length - todo.length });
 
+      // The set of project files is known before anything is parsed, so each file's imports can be resolved as it is
+      // read; the linking pass then only has to look again at files that were NOT re-read this time.
+      const allPaths = new Set(indexed.map((f) => f.path));
+      const resolver = await this.makeResolver(root, allPaths);
+      const parsedPaths = new Set<string>();
+
       let parsed = 0;
       let failed = 0;
       for (const batch of chunks(todo, BATCH)) {
         if (signal.aborted) return;
         const outcomes = await this.parseBatch(root, batch, signal);
         if (signal.aborted) return;
+        const imports = await this.resolveOutcomes(resolver, outcomes);
         this.db.transaction((tx) => {
           this.forget(tx, projectId, outcomes.map((o) => o.path), false);
-          for (const o of outcomes) this.store(tx, projectId, o);
+          this.storeBatch(tx, projectId, outcomes, imports);
         });
+        for (const o of outcomes) parsedPaths.add(o.path);
         parsed += outcomes.length;
         failed += outcomes.filter((o) => o.state === "too_large" || o.state === "unreadable").length;
         this.patch(projectId, { filesParsed: parsed, filesFailed: failed });
@@ -215,7 +232,7 @@ export class CodeIntelService {
       if (signal.aborted) return;
 
       this.patch(projectId, { phase: "linking" });
-      await this.link(projectId, root, new Set(indexed.map((f) => f.path)), new Set(indexed.filter((f) => f.isTest).map((f) => f.path)), signal);
+      await this.link(projectId, resolver, allPaths, new Set(indexed.filter((f) => f.isTest).map((f) => f.path)), parsedPaths, signal);
       if (signal.aborted) return;
 
       this.patch(projectId, { status: "completed", phase: null, finishedAt: this.clock() });
@@ -234,18 +251,43 @@ export class CodeIntelService {
     if (andRecord) tx.delete(fileAnalysis).where(and(eq(fileAnalysis.projectId, projectId), inArray(fileAnalysis.path, paths))).run();
   }
 
-  private store(tx: Pick<BuddyDb, "insert">, projectId: string, o: ParseOutcome): void {
+  /** Stores a whole batch with a handful of statements instead of a few per file. */
+  private storeBatch(tx: Pick<BuddyDb, "insert">, projectId: string, outcomes: ParseOutcome[], imports: Map<string, ResolvedImport[]>): void {
     const analysedAt = this.clock();
-    tx.insert(fileAnalysis)
-      .values({ projectId, path: o.path, size: o.size, mtimeMs: o.mtimeMs, state: o.state, analyzedAt: analysedAt })
-      .onConflictDoUpdate({ target: [fileAnalysis.projectId, fileAnalysis.path], set: { size: o.size, mtimeMs: o.mtimeMs, state: o.state, analyzedAt: analysedAt } })
-      .run();
-    if (!("extraction" in o)) return; // nothing was read from it
+    const records = outcomes.map((o) => ({ projectId, path: o.path, size: o.size, mtimeMs: o.mtimeMs, state: o.state, analyzedAt: analysedAt }));
+    for (const part of chunks(records, INSERT_CHUNK)) {
+      tx.insert(fileAnalysis)
+        .values(part)
+        .onConflictDoUpdate({ target: [fileAnalysis.projectId, fileAnalysis.path], set: { size: sql`excluded.size`, mtimeMs: sql`excluded.mtime_ms`, state: sql`excluded.state`, analyzedAt: sql`excluded.analyzed_at` } })
+        .run();
+    }
 
-    const symbols = o.extraction.symbols.map((s) => ({ projectId, path: o.path, name: s.name, kind: s.kind, line: s.line, endLine: s.endLine, exported: s.exported, container: s.container }));
+    const symbols = outcomes.flatMap((o) =>
+      "extraction" in o ? o.extraction.symbols.map((x) => ({ projectId, path: o.path, name: x.name, kind: x.kind, line: x.line, endLine: x.endLine, exported: x.exported, container: x.container })) : [],
+    );
     for (const part of chunks(symbols, INSERT_CHUNK)) tx.insert(fileSymbols).values(part).run();
-    const imports = o.extraction.imports.map((i) => ({ projectId, fromPath: o.path, specifier: i.specifier, kind: i.kind, line: i.line, optional: i.optional }));
-    for (const part of chunks(imports, INSERT_CHUNK)) tx.insert(fileImports).values(part).run();
+
+    const rows = outcomes.flatMap((o) =>
+      (imports.get(o.path) ?? [])
+        // a guess (Python submodule) that matched no file was only ever a guess: never stored
+        .filter((i) => !(i.optional && i.toPath === null))
+        .map((i) => ({ projectId, fromPath: o.path, specifier: i.specifier, kind: i.kind, line: i.line, optional: i.optional, toPath: i.toPath, packageName: i.packageName })),
+    );
+    for (const part of chunks(rows, INSERT_CHUNK)) tx.insert(fileImports).values(part).run();
+  }
+
+  private async resolveOutcomes(resolver: ProjectResolver, outcomes: ParseOutcome[]): Promise<Map<string, ResolvedImport[]>> {
+    const out = new Map<string, ResolvedImport[]>();
+    for (const o of outcomes) {
+      if (!("extraction" in o)) continue;
+      const list: ResolvedImport[] = [];
+      for (const i of o.extraction.imports) {
+        const r = await resolver.resolve(o.path, i.specifier, o.grammar);
+        list.push({ specifier: i.specifier, kind: i.kind, line: i.line, optional: i.optional, toPath: r.toPath, packageName: r.packageName });
+      }
+      out.set(o.path, list);
+    }
+    return out;
   }
 
   private async parseBatch(root: string, batch: Candidate[], signal: AbortSignal): Promise<ParseOutcome[]> {
@@ -300,8 +342,7 @@ export class CodeIntelService {
     }
   }
 
-  /** Resolves every import against the current set of files, then infers test links. */
-  private async link(projectId: string, root: string, all: Set<string>, tests: Set<string>, signal: AbortSignal): Promise<void> {
+  private async makeResolver(root: string, all: Set<string>): Promise<ProjectResolver> {
     const readText = async (rel: string): Promise<string | null> => {
       const parts = rel.split("/");
       if (parts.some((p) => p === ".." || p === "" || p === ".")) return null;
@@ -321,8 +362,14 @@ export class CodeIntelService {
         return null;
       }
     };
-    const resolver = await ProjectResolver.create(all, readText);
+    return ProjectResolver.create(all, readText);
+  }
 
+  /**
+   * Looks again at the imports of files that were not re-read this run (a file added or removed elsewhere can change
+   * what they resolve to), then infers test links. Files parsed this run were resolved as they were read.
+   */
+  private async link(projectId: string, resolver: ProjectResolver, all: Set<string>, tests: Set<string>, parsedPaths: Set<string>, signal: AbortSignal): Promise<void> {
     const rows = this.db
       .select({ id: fileImports.id, fromPath: fileImports.fromPath, specifier: fileImports.specifier, toPath: fileImports.toPath, packageName: fileImports.packageName })
       .from(fileImports)
@@ -332,6 +379,7 @@ export class CodeIntelService {
     const updates: { id: number; toPath: string | null; packageName: string | null }[] = [];
     for (const [n, row] of rows.entries()) {
       if (signal.aborted) return;
+      if (parsedPaths.has(row.fromPath)) continue;
       const grammar = grammarFor(row.fromPath);
       if (!grammar) continue;
       const r = await resolver.resolve(row.fromPath, row.specifier, grammar);

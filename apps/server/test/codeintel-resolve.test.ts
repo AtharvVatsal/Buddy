@@ -186,6 +186,22 @@ describe("Python", () => {
     expect(await py("app/main.py", "top")).toBe("top.py");
   });
 
+  it("resolves an absolute import from the top, never to a same-named sibling (Python 3 semantics)", async () => {
+    const { py } = await project({
+      "subprocess.py": "",
+      "pkg/__init__.py": "",
+      "pkg/subprocess.py": "",
+      "pkg/events.py": "",
+      "tools/run.py": "",
+      "tools/parse.py": "",
+      "parse.py": "",
+    });
+    expect(await py("pkg/events.py", "subprocess")).toBe("subprocess.py"); // not pkg/subprocess.py
+    expect(await py("pkg/events.py", ".subprocess")).toBe("pkg/subprocess.py"); // a relative import does mean the sibling
+    expect(await py("pkg/events.py", "pkg.subprocess")).toBe("pkg/subprocess.py");
+    expect(await py("tools/run.py", "parse")).toBe("parse.py"); // the root wins over a script's own folder
+  });
+
   it("calls anything else an external package by its top-level name", async () => {
     const { py } = await project(files);
     expect(await py("app/main.py", "numpy.linalg")).toBe("pkg:numpy");

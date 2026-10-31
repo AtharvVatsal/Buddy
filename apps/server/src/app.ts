@@ -150,7 +150,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
   await app.register(
     async (api) => {
       await api.register(healthRoutes(database, pkg.version));
-      await api.register(projectRoutes({ projects, git, index, codeIntel }));
+      await api.register(projectRoutes({ projects, git, index, codeIntel, codeQueries }));
       await api.register(codeIntelRoutes({ projects, codeIntel, queries: codeQueries, changes }));
       await api.register(indexRoutes({ projects, index }));
       await api.register(memoryRoutes({ projects, memory }));

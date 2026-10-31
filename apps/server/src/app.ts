@@ -15,6 +15,10 @@ import { agentRoutes } from "./modules/agent/routes";
 import { authorizeAgentRequest, isAgentPath } from "./modules/agent/token";
 import { ContextService } from "./modules/context/builder";
 import { contextPreviewRoutes } from "./modules/context/routes";
+import { ChangeService } from "./modules/codeintel/changes";
+import { CodeQueries } from "./modules/codeintel/graph";
+import { codeIntelRoutes } from "./modules/codeintel/routes";
+import { CodeIntelService } from "./modules/codeintel/service";
 import { IndexService } from "./modules/indexing/service";
 import { createClaudeCli, type ClaudeCli } from "./modules/integrations/claude/cli";
 import { ClaudeIntegration } from "./modules/integrations/claude/service";
@@ -99,18 +103,30 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     port: config.port,
     codexHome: codexConfigDir ?? codexHome(),
   });
+  const codeIntel = new CodeIntelService(database.db, (id) => projects.getRootPath(id), {
+    onError: (err, projectId) => app.log.error({ err, projectId }, "code analysis failed"),
+  });
+  codeIntel.recoverInterrupted();
+  const codeQueries = new CodeQueries(database.db);
+  const changes = new ChangeService(database.db, (id) => projects.getRootPath(id), codeQueries);
   const index = new IndexService(database.db, (id) => projects.getRootPath(id), {
     onError: (err, projectId) => app.log.error({ err, projectId }, "indexing failed"),
+    // a fresh index is the moment to (re)read the code
+    onCompleted: (projectId) => void codeIntel.start(projectId),
   });
   index.recoverInterrupted();
 
   // Stop background work before the caller closes the database.
-  app.addHook("onClose", async () => index.shutdown());
+  app.addHook("onClose", async () => {
+    await index.shutdown();
+    await codeIntel.shutdown();
+  });
 
   await app.register(
     async (api) => {
       await api.register(healthRoutes(database, pkg.version));
-      await api.register(projectRoutes({ projects, git, index }));
+      await api.register(projectRoutes({ projects, git, index, codeIntel }));
+      await api.register(codeIntelRoutes({ projects, codeIntel, queries: codeQueries, changes }));
       await api.register(indexRoutes({ projects, index }));
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(contextPreviewRoutes({ projects, context }));

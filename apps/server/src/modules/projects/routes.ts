@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { CreateProjectInputSchema, ProjectIdParamsSchema } from "@buddy/shared";
 import type { GitService } from "../git/service";
+import type { CodeIntelService } from "../codeintel/service";
 import type { IndexService } from "../indexing/service";
 import type { ProjectService } from "./service";
 
@@ -8,10 +9,11 @@ export interface ProjectRoutesDeps {
   projects: ProjectService;
   git: GitService;
   index: IndexService;
+  codeIntel: Pick<CodeIntelService, "cancel">;
 }
 
 export const projectRoutes =
-  ({ projects, git, index }: ProjectRoutesDeps): FastifyPluginAsync =>
+  ({ projects, git, index, codeIntel }: ProjectRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     app.get("/projects", async () => projects.list());
 
@@ -35,6 +37,7 @@ export const projectRoutes =
     app.delete("/projects/:id", async (req, reply) => {
       const { id } = ProjectIdParamsSchema.parse(req.params);
       index.cancel(id);
+      codeIntel.cancel(id);
       projects.remove(id);
       return reply.code(204).send();
     });

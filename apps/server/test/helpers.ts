@@ -104,3 +104,14 @@ export async function waitForIndexDone(t: TestApp, projectId: string, timeoutMs 
     await new Promise((r) => setTimeout(r, 20));
   }
 }
+
+/** Polls until the project's code analysis (which starts by itself after each index) has finished. */
+export async function waitForAnalysisDone(t: TestApp, projectId: string, timeoutMs = 20_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const analysis = (await t.call(`/api/projects/${projectId}/codebase`)).json().analysis;
+    if (analysis && analysis.status !== "running") return;
+    if (Date.now() > deadline) throw new Error("code analysis did not finish in time");
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}

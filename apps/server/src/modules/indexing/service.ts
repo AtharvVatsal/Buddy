@@ -20,6 +20,8 @@ export interface IndexServiceOptions {
   newId?: () => string;
   /** Called with errors that end a run unexpectedly (for logging). */
   onError?: (err: unknown, projectId: string) => void;
+  /** Called after a run completes successfully (used to start code analysis on the fresh index). */
+  onCompleted?: (projectId: string) => void;
 }
 
 /** Resolves a registered project's root folder (throws if unknown). */
@@ -287,6 +289,11 @@ export class IndexService {
 
       this.patchRun(runId, { status: "completed", phase: null, finishedAt: this.clock(), filesRemoved: gone.length });
       this.trimHistory(projectId);
+      try {
+        this.options.onCompleted?.(projectId);
+      } catch (err) {
+        this.options.onError?.(err, projectId); // a follow-up step failing must not turn a good index into a failed one
+      }
     } catch (err) {
       if (signal.aborted) return; // the project was removed or Buddy is stopping; nothing to record
       this.options.onError?.(err, projectId);

@@ -8,3 +8,4 @@ export * from "./agent";
 export * from "./events";
 export * from "./sessions";
 export * from "./integrations";
+export * from "./codebase";

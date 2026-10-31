@@ -186,3 +186,106 @@ export const sessionEvents = sqliteTable(
 
 export type SessionEventRow = typeof sessionEvents.$inferSelect;
 export type NewSessionEventRow = typeof sessionEvents.$inferInsert;
+
+export const ANALYSIS_STATUS_VALUES = ["running", "completed", "failed"] as const;
+export const ANALYZED_STATE_VALUES = ["parsed", "syntax_errors", "too_large", "unreadable"] as const;
+export const SYMBOL_KIND_VALUES = ["function", "class", "method", "interface", "type", "enum", "variable", "constant"] as const;
+export const IMPORT_KIND_VALUES = ["import", "reexport", "require", "dynamic"] as const;
+
+/**
+ * Code analysis of one project (symbols and imports, read with tree-sitter). One row per project, overwritten by
+ * each run. Like the file index it keeps derived facts only: no source text, comments or string literals other
+ * than the import specifiers themselves.
+ */
+export const analysisRuns = sqliteTable("analysis_runs", {
+  projectId: text("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  status: text("status", { enum: ANALYSIS_STATUS_VALUES }).notNull(),
+  phase: text("phase", { enum: ["parsing", "linking"] }),
+  startedAt: integer("started_at").notNull(),
+  finishedAt: integer("finished_at"),
+  /** Supported source files considered. */
+  filesTotal: integer("files_total").notNull().default(0),
+  filesParsed: integer("files_parsed").notNull().default(0),
+  filesUnchanged: integer("files_unchanged").notNull().default(0),
+  filesFailed: integer("files_failed").notNull().default(0),
+  error: text("error"),
+});
+
+export type AnalysisRunRow = typeof analysisRuns.$inferSelect;
+
+/** What was last done with a file, keyed to the version (size + mtime) that was read, so unchanged files are skipped. */
+export const fileAnalysis = sqliteTable(
+  "file_analysis",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    path: text("path").notNull(),
+    size: integer("size").notNull(),
+    mtimeMs: integer("mtime_ms").notNull(),
+    state: text("state", { enum: ANALYZED_STATE_VALUES }).notNull(),
+    analyzedAt: integer("analyzed_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.path] })],
+);
+
+export const fileSymbols = sqliteTable(
+  "file_symbols",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    path: text("path").notNull(),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: SYMBOL_KIND_VALUES }).notNull(),
+    line: integer("line").notNull(),
+    endLine: integer("end_line").notNull(),
+    exported: integer("exported", { mode: "boolean" }).notNull().default(false),
+    /** The class a method belongs to. */
+    container: text("container"),
+  },
+  (t) => [index("file_symbols_path_idx").on(t.projectId, t.path), index("file_symbols_name_idx").on(t.projectId, t.name)],
+);
+
+export type FileSymbolRow = typeof fileSymbols.$inferSelect;
+
+/** A *detected* dependency: an import statement found in the source, resolved to a project file when possible. */
+export const fileImports = sqliteTable(
+  "file_imports",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    fromPath: text("from_path").notNull(),
+    specifier: text("specifier").notNull(),
+    kind: text("kind", { enum: IMPORT_KIND_VALUES }).notNull(),
+    line: integer("line").notNull(),
+    /** The project file the specifier resolves to; null for packages and for anything that could not be resolved. */
+    toPath: text("to_path"),
+    /** The external package (e.g. "react", "@scope/pkg"), when the specifier names one. */
+    packageName: text("package_name"),
+    /** A guess that only counts if it resolves (Python's `from pkg import name` may name a submodule). Never shown as unresolved. */
+    optional: integer("optional", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [index("file_imports_from_idx").on(t.projectId, t.fromPath), index("file_imports_to_idx").on(t.projectId, t.toPath)],
+);
+
+export type FileImportRow = typeof fileImports.$inferSelect;
+
+/** An *inferred* relationship (never read from code): currently a test file and the source file its name points at. */
+export const fileLinks = sqliteTable(
+  "file_links",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    fromPath: text("from_path").notNull(),
+    toPath: text("to_path").notNull(),
+    reason: text("reason").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.fromPath, t.toPath] }), index("file_links_to_idx").on(t.projectId, t.toPath)],
+);

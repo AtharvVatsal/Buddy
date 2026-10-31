@@ -16,6 +16,9 @@ import { authorizeAgentRequest, isAgentPath } from "./modules/agent/token";
 import { ContextService } from "./modules/context/builder";
 import { contextPreviewRoutes } from "./modules/context/routes";
 import { IndexService } from "./modules/indexing/service";
+import { createClaudeCli, type ClaudeCli } from "./modules/integrations/claude/cli";
+import { claudeIntegrationRoutes } from "./modules/integrations/claude/routes";
+import { ClaudeIntegration } from "./modules/integrations/claude/service";
 import { memoryRoutes } from "./modules/memory/routes";
 import { MemoryService } from "./modules/memory/service";
 import { sessionRoutes } from "./modules/sessions/routes";
@@ -29,6 +32,8 @@ export interface AppDeps {
   database: DatabaseHandle;
   /** Shared secret for `/api/agent/*`. Tests pass a fixed value; `main` loads or creates the real one. */
   agentToken: string;
+  /** The `claude` command line. Tests substitute a fake so they never touch real Claude Code configuration. */
+  claudeCli?: ClaudeCli;
   /** Fastify logger option; tests pass `false`. */
   logger?: boolean;
 }
@@ -37,7 +42,7 @@ function errorBody(code: ApiError["error"]["code"], message: string): ApiError {
   return { error: { code, message } };
 }
 
-export async function createApp({ config, database, agentToken, logger = true }: AppDeps): Promise<FastifyInstance> {
+export async function createApp({ config, database, agentToken, claudeCli, logger = true }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger, bodyLimit: 256 * 1024 });
   const trustedPorts = [config.port, ...config.trustedPorts];
 
@@ -72,6 +77,14 @@ export async function createApp({ config, database, agentToken, logger = true }:
   const memory = new MemoryService(database.db);
   const context = new ContextService(database.db, memory);
   const sessions = new SessionService(database.db, projects);
+  const claude = new ClaudeIntegration({
+    projects,
+    sessions,
+    cli: claudeCli ?? createClaudeCli(),
+    dataDir: config.dataDir,
+    port: config.port,
+    claudeConfigDir: process.env.CLAUDE_CONFIG_DIR || undefined,
+  });
   const index = new IndexService(database.db, (id) => projects.getRootPath(id), {
     onError: (err, projectId) => app.log.error({ err, projectId }, "indexing failed"),
   });
@@ -88,6 +101,7 @@ export async function createApp({ config, database, agentToken, logger = true }:
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(contextPreviewRoutes({ projects, context }));
       await api.register(sessionRoutes({ projects, sessions }));
+      await api.register(claudeIntegrationRoutes({ projects, claude }));
       await api.register(agentRoutes({ projects, memory, context, index, git, sessions }), { prefix: "/agent" });
       api.setNotFoundHandler((_req, reply) => reply.code(404).send(errorBody("not_found", "Unknown API route")));
     },

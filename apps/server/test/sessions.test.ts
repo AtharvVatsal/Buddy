@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { IngestResultSchema, SessionDetailSchema, SessionListSchema, type AgentEventInput, type SessionSummary } from "@buddy/shared";
+import { MemoryService } from "../src/modules/memory/service";
 import { createTestApp, TEST_TOKEN, writeFiles, type TestApp } from "./helpers";
 
 let t: TestApp;
@@ -273,6 +274,38 @@ describe("reading sessions", () => {
     expect((await t.call(`/api/projects/${otherId}/sessions/${mine.id}`)).statusCode).toBe(404);
     expect((await t.call({ method: "DELETE", url: `/api/projects/${otherId}/sessions/${mine.id}` })).statusCode).toBe(404);
     expect(await sessions(projectId)).toHaveLength(1);
+  });
+});
+
+describe("notes suggested during a session", () => {
+  it("ties suggestions to the session whose id the MCP server used", async () => {
+    await ingest([ev({ sessionId: "sess-A" }), ev({ sessionId: "sess-B" })]);
+    const memory = new MemoryService(t.database.db);
+    const mine = memory.create(projectId, { category: "convention", title: "From session A", content: "x" }, { agent: "claude-code", session: "sess-A" });
+    memory.create(projectId, { category: "convention", title: "From session B", content: "x" }, { agent: "claude-code", session: "sess-B" });
+    memory.create(projectId, { category: "convention", title: "Typed by the developer", content: "x" });
+    memory.create(projectId, { category: "convention", title: "Another agent, same id", content: "x" }, { agent: "codex", session: "sess-A" });
+    memory.update(projectId, mine.id, { verified: true });
+
+    const all = await sessions();
+    const a = all.find((s) => s.counts.toolCalls === 1 && s.id)!;
+    const details = await Promise.all(all.map((s) => detail(s.id)));
+    const titles = details.map((d) => d.suggestedMemories.map((m) => m.title));
+    expect(titles.flat().sort()).toEqual(["From session A", "From session B"]);
+    expect(details.find((d) => d.suggestedMemories.some((m) => m.title === "From session A"))!.suggestedMemories).toEqual([
+      { id: mine.id, title: "From session A", category: "convention", verified: true },
+    ]);
+    expect(a).toBeDefined();
+  });
+
+  it("never shows another project's notes, even with the same session id", async () => {
+    const other = join(t.workDir, "other");
+    mkdirSync(other);
+    const otherId = (await t.call({ method: "POST", url: "/api/projects", payload: { path: other } })).json().id as string;
+    await ingest([ev({ sessionId: "shared-id" })]);
+    new MemoryService(t.database.db).create(otherId, { category: "decision", title: "Other project's note", content: "x" }, { agent: "claude-code", session: "shared-id" });
+    const [s] = await sessions();
+    expect((await detail(s!.id)).suggestedMemories).toEqual([]);
   });
 });
 

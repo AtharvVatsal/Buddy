@@ -6,6 +6,7 @@ import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from "fas
 import { openDatabase, type DatabaseHandle } from "@buddy/database";
 import { createApp } from "../src/app";
 import type { Config } from "../src/config";
+import { FakeClaudeCli } from "./fake-claude";
 
 export const TEST_PORT = 47321;
 export const LOCAL_HOST = `127.0.0.1:${TEST_PORT}`;
@@ -14,6 +15,8 @@ export const TEST_TOKEN = "a".repeat(64);
 export interface TestApp {
   app: FastifyInstance;
   database: DatabaseHandle;
+  /** The stand-in for the `claude` command (tests never run the real one unless they build their own app). */
+  claude: FakeClaudeCli;
   /** Real (canonical) temp directory for fixtures. */
   workDir: string;
   /** inject() with a valid loopback Host header by default. */
@@ -33,11 +36,13 @@ export async function createTestApp(overrides: Partial<Config> = {}): Promise<Te
     ...overrides,
   };
   const database = openDatabase(config.dbFile);
-  const app = await createApp({ config, database, agentToken: TEST_TOKEN, logger: false });
+  const claude = new FakeClaudeCli();
+  const app = await createApp({ config, database, agentToken: TEST_TOKEN, claudeCli: claude, logger: false });
 
   return {
     app,
     database,
+    claude,
     workDir,
     call(opts) {
       const o: InjectOptions = typeof opts === "string" ? { url: opts } : opts;

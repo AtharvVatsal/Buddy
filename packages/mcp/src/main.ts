@@ -25,7 +25,9 @@ const client = new BuddyClient({
   baseUrl: `http://127.0.0.1:${port}`,
   getToken: () => tokenFromFile(dataDir),
   ...(process.env.BUDDY_AGENT ? { agentId: process.env.BUDDY_AGENT } : {}),
-  sessionId: randomUUID(),
+  // Claude Code tells the processes it starts which session they belong to; sharing that id lets Buddy tie suggested
+  // notes to the session that produced them. Otherwise one random id per server process.
+  sessionId: /^[\w.:-]{1,80}$/.test(process.env.CLAUDE_CODE_SESSION_ID ?? "") ? process.env.CLAUDE_CODE_SESSION_ID! : randomUUID(),
 });
 
 const server = createBuddyMcpServer({ client, projectPath: resolve(process.env.BUDDY_PROJECT_PATH ?? process.cwd()), version: "0.0.0" });

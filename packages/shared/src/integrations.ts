@@ -1,0 +1,89 @@
+import { z } from "zod";
+import { SessionStateSchema } from "./sessions";
+
+/**
+ * Where Buddy registers itself with Claude Code.
+ *  - `project`: only for this project (hooks in `<project>/.claude/settings.local.json`, MCP server in Claude Code's "local" scope).
+ *  - `user`: for every project (hooks in `~/.claude/settings.json`, MCP server in the "user" scope).
+ */
+export const INTEGRATION_SCOPES = ["project", "user"] as const;
+export const IntegrationScopeSchema = z.enum(INTEGRATION_SCOPES);
+export type IntegrationScope = z.infer<typeof IntegrationScopeSchema>;
+
+export const HooksStateSchema = z.enum([
+  "installed", // every Buddy hook is present and points at this Buddy
+  "partial", // some are present
+  "outdated", // present, but pointing at a different Buddy location or settings
+  "missing",
+  "unreadable", // the settings file exists but is not valid JSON; Buddy will not touch it
+]);
+export type HooksState = z.infer<typeof HooksStateSchema>;
+
+export const McpStateSchema = z.enum(["connected", "failed", "missing", "unknown"]);
+export type McpState = z.infer<typeof McpStateSchema>;
+
+export const ClaudeStatusSchema = z.object({
+  /** The `claude` command was found. (Hooks can still be configured without it; the MCP server cannot.) */
+  installed: z.boolean(),
+  version: z.string().nullable(),
+  hooks: z.record(IntegrationScopeSchema, z.object({ file: z.string(), state: HooksStateSchema })),
+  mcp: z.object({
+    state: McpStateSchema,
+    /** Which Claude Code scope the registration lives in (`other` = a scope Buddy doesn't manage, e.g. a project .mcp.json). */
+    scope: z.enum(["project", "user", "other"]).nullable(),
+    detail: z.string().nullable(),
+  }),
+  /** `connected` = hooks and MCP server both set up; `partial` = one of them. */
+  overall: z.enum(["not_connected", "partial", "connected"]),
+  /** The newest recorded session, so the UI can distinguish "connected" from "working right now". */
+  lastSession: z.object({ state: SessionStateSchema, lastEventAt: z.iso.datetime() }).nullable(),
+});
+export type ClaudeStatus = z.infer<typeof ClaudeStatusSchema>;
+
+export const ScopeBodySchema = z.object({ scope: IntegrationScopeSchema });
+export const ConfirmedScopeBodySchema = z.object({
+  scope: IntegrationScopeSchema,
+  /** The UI sets this only after the user has seen the preview. */
+  confirm: z.literal(true),
+});
+
+export const PlanStepSchema = z.object({
+  id: z.enum(["hooks", "mcp"]),
+  title: z.string(),
+  detail: z.string(),
+  /** False when the step cannot run (e.g. the `claude` command is missing); `detail` says why. */
+  available: z.boolean(),
+  file: z.string().optional(),
+  fileExists: z.boolean().optional(),
+  /** Exactly what will be added (the hooks block, or the registration command). */
+  after: z.string().optional(),
+  /** Plain-language list of changes to the file or registration. */
+  changes: z.array(z.string()),
+});
+export type PlanStep = z.infer<typeof PlanStepSchema>;
+
+export const ConnectPlanSchema = z.object({
+  scope: IntegrationScopeSchema,
+  steps: z.array(PlanStepSchema),
+  warnings: z.array(z.string()),
+  /** Files that will be copied to Buddy's backup folder first. */
+  willBackUp: z.array(z.string()),
+});
+export type ConnectPlan = z.infer<typeof ConnectPlanSchema>;
+
+export const StepOutcomeSchema = z.object({ id: z.string(), ok: z.boolean(), message: z.string() });
+
+export const VerificationSchema = z.object({
+  hooks: z.object({ ok: z.boolean(), message: z.string() }),
+  mcp: z.object({ ok: z.boolean(), message: z.string() }),
+});
+export type Verification = z.infer<typeof VerificationSchema>;
+
+export const ConnectResultSchema = z.object({
+  ok: z.boolean(),
+  steps: z.array(StepOutcomeSchema),
+  backups: z.array(z.string()),
+  verification: VerificationSchema.nullable(),
+  status: ClaudeStatusSchema,
+});
+export type ConnectResult = z.infer<typeof ConnectResultSchema>;

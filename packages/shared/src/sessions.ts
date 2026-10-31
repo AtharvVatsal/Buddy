@@ -59,9 +59,19 @@ export type SessionEvent = z.infer<typeof SessionEventSchema>;
 export const SessionListSchema = z.object({ sessions: z.array(SessionSummarySchema) });
 export type SessionList = z.infer<typeof SessionListSchema>;
 
+export const SuggestedMemorySchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  category: z.string(),
+  /** False while the developer has not reviewed the suggestion. */
+  verified: z.boolean(),
+});
+
 export const SessionDetailSchema = z.object({
   session: SessionSummarySchema,
   events: z.array(SessionEventSchema),
+  /** Notes the agent suggested during this session (matched by the session id the MCP server sends). */
+  suggestedMemories: z.array(SuggestedMemorySchema).default([]),
   /** True when the session has more events than are returned. */
   truncated: z.boolean(),
 });

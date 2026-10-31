@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { sessionEvents, sessions, type BuddyDb, type SessionRow } from "@buddy/database";
+import { memories, sessionEvents, sessions, type BuddyDb, type SessionRow } from "@buddy/database";
 import {
   normalizeRelatedFile,
   type AgentEvent,
@@ -155,7 +155,17 @@ export class SessionService {
             }
           : null,
     }));
-    return { session, events, truncated: total > rows.length };
+    // Notes this agent suggested while this session was running: the MCP server tags them with the agent's session id.
+    const external = this.db.select({ externalId: sessions.externalId }).from(sessions).where(eq(sessions.id, sessionId)).get()?.externalId;
+    const suggestedMemories = external
+      ? this.db
+          .select({ id: memories.id, title: memories.title, category: memories.category, verified: memories.verified })
+          .from(memories)
+          .where(and(eq(memories.projectId, projectId), eq(memories.sourceAgent, session.agent), eq(memories.sourceSession, external)))
+          .orderBy(memories.createdAt)
+          .all()
+      : [];
+    return { session, events, suggestedMemories, truncated: total > rows.length };
   }
 
   /** Deletes one session and all its events (a privacy control). */

@@ -95,3 +95,29 @@ describe("durations", () => {
     expect(formatDuration(3900)).toBe("1 h 5 min");
   });
 });
+
+describe("describeEvent: outcomes the agent did not report (Codex)", () => {
+  const unreported = (category: string, extra = {}) =>
+    toolEvent({ name: "Bash", kind: "shell", ok: null, path: null, command: { category: category as never, exitCode: null }, ...extra });
+
+  it("says nothing about success or failure instead of guessing", () => {
+    expect(describeEvent(unreported("test"))).toMatchObject({ text: "Ran a test command", result: null, tone: "normal" });
+    expect(describeEvent(unreported("other"))).toMatchObject({ text: "Ran a command", result: null, tone: "normal" });
+    expect(describeEvent(toolEvent({ name: "apply_patch", kind: "edit", ok: null, path: "src/a.ts" }))).toMatchObject({ text: "Edited", path: "src/a.ts", result: null, tone: "normal" });
+  });
+
+  it("keeps a reported duration, and still never calls it a failure", () => {
+    expect(describeEvent(unreported("build", { durationMs: 2400 })).result).toBe("2.4 s");
+  });
+
+  it("does not count unreported calls as problems, but does count unreported edits as changes", () => {
+    expect(matchesFilter(makeEvent({ ...unreported("test") }), "problems")).toBe(false);
+    expect(matchesFilter(makeEvent({ ...unreported("test") }), "commands")).toBe(true);
+    expect(matchesFilter(toolEvent({ name: "apply_patch", kind: "edit", ok: null, path: "a.ts" }), "changes")).toBe(true);
+    expect(matchesFilter(toolEvent({ name: "Edit", kind: "edit", ok: false, path: "a.ts" }), "changes")).toBe(false);
+  });
+
+  it("understands a forked Codex session", () => {
+    expect(describeEvent(makeEvent({ kind: "session_start", source: "fork" })).text).toBe("Session started (forked from another session)");
+  });
+});

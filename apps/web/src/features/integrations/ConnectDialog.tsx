@@ -5,10 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { useClaudeConnect, useClaudeDisconnect, useClaudePreview } from "./queries";
+import type { AgentUi } from "./agents";
+import { useAgentConnect, useAgentDisconnect, useAgentPreview } from "./queries";
 
 interface Props {
   projectId: string;
+  agent: AgentUi;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Which action the dialog performs. */
@@ -17,30 +19,25 @@ interface Props {
   initialScope?: IntegrationScope;
 }
 
-const SCOPES: { id: IntegrationScope; title: string; text: string }[] = [
-  { id: "project", title: "This project only", text: "Recommended. Buddy adds its hooks to the project's own local settings file and registers its MCP server for this project." },
-  { id: "user", title: "All my projects", text: "Buddy adds its hooks to your user-wide Claude Code settings. Projects not added to Buddy are ignored, but the hook still starts for each event." },
-];
-
-export function ConnectDialog({ projectId, open, onOpenChange, mode, initialScope = "project" }: Props) {
-  const title = mode === "connect" ? "Connect Claude Code" : "Disconnect Claude Code";
+export function ConnectDialog({ projectId, agent, open, onOpenChange, mode, initialScope = "project" }: Props) {
+  const title = mode === "connect" ? `Connect ${agent.name}` : `Disconnect ${agent.name}`;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent wide title={title} description={mode === "connect" ? "Buddy will show exactly what it is going to change before it changes anything." : "Buddy removes only what it added. Everything else in your settings stays as it is."}>
-        {open ? <Body key={mode} {...{ projectId, mode, initialScope }} /> : null}
+        {open ? <Body key={mode} {...{ projectId, agent, mode, initialScope }} /> : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-function Body({ projectId, mode, initialScope }: { projectId: string; mode: "connect" | "disconnect"; initialScope: IntegrationScope }) {
+function Body({ projectId, agent, mode, initialScope }: { projectId: string; agent: AgentUi; mode: "connect" | "disconnect"; initialScope: IntegrationScope }) {
   const [scope, setScope] = useState<IntegrationScope>(initialScope);
-  const connect = useClaudeConnect(projectId);
-  const disconnect = useClaudeDisconnect(projectId);
+  const connect = useAgentConnect(projectId, agent.agent);
+  const disconnect = useAgentDisconnect(projectId, agent.agent);
   const action = mode === "connect" ? connect : disconnect;
-  const preview = useClaudePreview(projectId, scope, mode === "connect" && !action.data);
+  const preview = useAgentPreview(projectId, agent.agent, scope, mode === "connect" && !action.data);
 
-  if (action.data) return <Result result={action.data} mode={mode} />;
+  if (action.data) return <Result result={action.data} mode={mode} name={agent.name} />;
 
   const previewError = preview.error ? (preview.error instanceof ApiClientError ? preview.error.message : "Couldn't prepare the preview.") : null;
   const actionError = action.error ? (action.error instanceof ApiClientError ? action.error.message : "That didn't work.") : null;
@@ -50,7 +47,7 @@ function Body({ projectId, mode, initialScope }: { projectId: string; mode: "con
     <div className="space-y-5">
       <fieldset className="space-y-2">
         <legend className="mb-1 text-[13px] font-medium">Where should this apply?</legend>
-        {SCOPES.map((s) => (
+        {agent.scopes.map((s) => (
           <label key={s.id} className={cn("flex cursor-pointer gap-3 rounded-control border px-3.5 py-3 transition-colors", scope === s.id ? "border-accent bg-accent-soft" : "border-line-strong hover:border-faint")}>
             <input type="radio" name="scope" value={s.id} checked={scope === s.id} onChange={() => setScope(s.id)} className="mt-1 accent-[var(--color-accent)]" />
             <span>
@@ -85,6 +82,16 @@ function Body({ projectId, mode, initialScope }: { projectId: string; mode: "con
                 ))}
               </ul>
             ) : null}
+            {preview.data.afterwards.length > 0 ? (
+              <div className="rounded-control border border-accent/40 bg-accent-soft px-3 py-2 text-[13px]">
+                <p className="font-medium">After connecting, you still need to:</p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                  {preview.data.afterwards.map((a) => (
+                    <li key={a}>{a}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {preview.data.willBackUp.length > 0 ? (
               <div className="text-[13px] text-muted">
                 <p>Buddy copies these files to its own backup folder first:</p>
@@ -100,9 +107,7 @@ function Body({ projectId, mode, initialScope }: { projectId: string; mode: "con
           </div>
         ) : null
       ) : (
-        <p className="text-sm text-muted">
-          This removes Buddy's hooks from the {scope === "project" ? "project's local" : "user"} settings file and unregisters its MCP server from Claude Code. Notes, memories and recorded sessions in Buddy are kept.
-        </p>
+        <p className="text-sm text-muted">{agent.removes(scope)}</p>
       )}
 
       {actionError ? (
@@ -117,7 +122,7 @@ function Body({ projectId, mode, initialScope }: { projectId: string; mode: "con
         </DialogClose>
         <Button variant={mode === "connect" ? "primary" : "danger"} disabled={!canGo} onClick={() => action.mutate(scope)}>
           {action.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-          {mode === "connect" ? (action.isPending ? "Connecting…" : "Connect Claude Code") : action.isPending ? "Disconnecting…" : "Disconnect"}
+          {mode === "connect" ? (action.isPending ? "Connecting…" : `Connect ${agent.name}`) : action.isPending ? "Disconnecting…" : "Disconnect"}
         </Button>
       </div>
     </div>
@@ -147,11 +152,11 @@ function StepView({ step }: { step: PlanStep }) {
   );
 }
 
-function Result({ result, mode }: { result: ConnectResult; mode: "connect" | "disconnect" }) {
+function Result({ result, mode, name }: { result: ConnectResult; mode: "connect" | "disconnect"; name: string }) {
   return (
     <div className="space-y-4" aria-live="polite">
       <p className={cn("text-sm font-medium", result.ok ? "text-teal" : "text-warn")}>
-        {result.ok ? (mode === "connect" ? "Claude Code is connected." : "Claude Code is disconnected.") : mode === "connect" ? "Connected, with problems." : "Disconnected, with problems."}
+        {result.ok ? (mode === "connect" ? `${name} is connected.` : `${name} is disconnected.`) : mode === "connect" ? "Connected, with problems." : "Disconnected, with problems."}
       </p>
 
       <ul className="space-y-2">
@@ -165,6 +170,17 @@ function Result({ result, mode }: { result: ConnectResult; mode: "connect" | "di
           </>
         ) : null}
       </ul>
+
+      {result.afterwards.length > 0 ? (
+        <div className="rounded-control border border-accent/40 bg-accent-soft px-3 py-2 text-[13px]">
+          <p className="font-medium">One more thing:</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {result.afterwards.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {result.backups.length > 0 ? (
         <div className="text-[13px] text-muted">

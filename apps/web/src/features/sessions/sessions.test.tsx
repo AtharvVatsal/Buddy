@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { SessionDetail } from "@buddy/shared";
-import { connectedStatus, fakeApi, makeClaudeStatus, makeEvent, makeSession, project, renderApp, toolEvent } from "@/test/fakeApi";
+import { connectedCodexStatus, connectedStatus, fakeApi, makeClaudeStatus, makeEvent, makeSession, project, renderApp, toolEvent } from "@/test/fakeApi";
 
 const shell = (category: string, ok: boolean, exitCode: number | null, at: string) =>
   toolEvent({ name: "PowerShell", kind: "shell", ok, path: null, command: { category: category as never, exitCode } }, at);
@@ -225,5 +225,52 @@ describe("the agents section on the overview", () => {
     renderApp("/overview");
     expect(await screen.findByText(/No agent has worked in this project since Buddy started watching/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Connect Claude Code" })).toHaveAttribute("href", "/integrations");
+  });
+});
+
+describe("sessions from an agent that does not report outcomes (Codex)", () => {
+  const codexSession = () =>
+    makeSession({
+      id: "cx1",
+      agent: "codex",
+      counts: { toolCalls: 3, filesRead: 0, filesChanged: 1, commands: 3, failures: 0, testsRun: 2, testsPassed: 0, testsFailed: 0, testsUnreported: 2, unreportedOutcomes: 3 },
+      lastTest: { passed: null, exitCode: null, at: "2026-10-31T09:11:00.000Z" },
+    });
+  const codexEvents = () => [
+    makeEvent({ kind: "session_start", source: "startup", at: "2026-10-31T09:00:00.000Z" }),
+    toolEvent({ name: "Bash", kind: "shell", ok: null, path: null, command: { category: "test", exitCode: null } }, "2026-10-31T09:00:20.000Z"),
+    toolEvent({ name: "apply_patch", kind: "edit", ok: null, path: "src/a.ts" }, "2026-10-31T09:00:40.000Z"),
+  ];
+
+  it("names the agent, never claims a result, and says why", async () => {
+    const s = codexSession();
+    fakeApi([project], {}, [], { sessions: [s], details: { [s.id]: detailOf(s, codexEvents()) } });
+    renderApp("/sessions");
+    expect(await screen.findByRole("heading", { name: /Codex session/ })).toBeInTheDocument();
+    expect((await screen.findAllByText(/Last test command ran, but Codex does not report whether it passed/)).length).toBeGreaterThan(0);
+    expect(screen.getByText(/0 passed, 0 failed, 2 result not reported of 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Codex does not tell Buddy whether a tool call succeeded, so 3 calls here have no result/)).toBeInTheDocument();
+    expect(screen.queryByText("passed", { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText(/failed \(exit/)).not.toBeInTheDocument();
+  });
+
+  it("does not show the unreported-outcome note for Claude Code sessions", async () => {
+    withSession();
+    renderApp("/sessions");
+    await screen.findByRole("heading", { name: /Claude Code session/ });
+    expect(screen.queryByText(/does not tell Buddy whether a tool call succeeded/)).not.toBeInTheDocument();
+  });
+
+  it("treats Codex as a connected agent on an empty Sessions page", async () => {
+    fakeApi([project], {}, [], { codex: connectedCodexStatus() });
+    renderApp("/sessions");
+    expect(await screen.findByText(/Codex is connected\. Start it in this project's folder/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Connect Claude Code" })).not.toBeInTheDocument();
+  });
+
+  it("says so on the overview too, without colouring an unknown result", async () => {
+    fakeApi([project], {}, [], { sessions: [codexSession()] });
+    renderApp("/");
+    expect(await screen.findByText(/Last test command ran, but Codex does not report whether it passed\./)).toBeInTheDocument();
   });
 });

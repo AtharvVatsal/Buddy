@@ -37,7 +37,7 @@ export function AgentSection({ project }: { project: Project }) {
               {plural(latest.counts.toolCalls, "tool call")}, {plural(latest.counts.filesChanged, "file")} changed, {formatDuration(latest.durationSeconds)}.
               {latest.counts.failures > 0 ? <span className="text-danger"> {plural(latest.counts.failures, "problem")}.</span> : null}
             </p>
-            {test ? <p className={cn("mt-1 text-[13px]", test.tone === "good" ? "text-teal" : "text-danger")}>{test.text}.</p> : null}
+            {test ? <p className={cn("mt-1 text-[13px]", test.tone === "good" ? "text-teal" : test.tone === "bad" ? "text-danger" : "text-muted")}>{test.text}.</p> : null}
             <Link to={`/sessions?s=${latest.id}`} className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-accent-strong underline-offset-2 hover:underline">
               <Activity className="size-3.5" aria-hidden /> Open the timeline
             </Link>

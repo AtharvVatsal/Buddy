@@ -26,8 +26,9 @@ export function StateDot({ state }: { state: SessionSummary["state"] }) {
   );
 }
 
-export function testOutcome(s: SessionSummary): { text: string; tone: "good" | "bad" } | null {
+export function testOutcome(s: SessionSummary): { text: string; tone: "good" | "bad" | "neutral" } | null {
   if (!s.lastTest) return null;
+  if (s.lastTest.passed === null) return { text: `Last test command ran, but ${agentName(s.agent)} does not report whether it passed`, tone: "neutral" };
   return s.lastTest.passed ? { text: "Last test command passed", tone: "good" } : { text: `Last test command failed${s.lastTest.exitCode !== null ? ` (exit ${s.lastTest.exitCode})` : ""}`, tone: "bad" };
 }
 
@@ -145,10 +146,20 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
       </dl>
 
       <div className="space-y-1.5 text-[13px]">
-        <p className={cn(test ? (test.tone === "good" ? "text-teal" : "text-danger") : "text-muted")}>
+        <p className={cn(test ? (test.tone === "good" ? "text-teal" : test.tone === "bad" ? "text-danger" : "text-muted") : "text-muted")}>
           {test ? test.text : "No test command was observed."}
-          {s.counts.testsRun > 0 ? <span className="text-faint"> · {s.counts.testsPassed} passed, {s.counts.testsFailed} failed of {s.counts.testsRun}</span> : null}
+          {s.counts.testsRun > 0 ? (
+            <span className="text-faint">
+              {" "}
+              · {s.counts.testsPassed} passed, {s.counts.testsFailed} failed{s.counts.testsUnreported > 0 ? `, ${s.counts.testsUnreported} result not reported` : ""} of {s.counts.testsRun}
+            </span>
+          ) : null}
         </p>
+        {s.counts.unreportedOutcomes > 0 ? (
+          <p className="text-muted">
+            {agentName(s.agent)} does not tell Buddy whether a tool call succeeded, so {plural(s.counts.unreportedOutcomes, "call")} here have no result and "Problems" can only count what was reported.
+          </p>
+        ) : null}
         {s.touchedSensitive ? (
           <p className="flex items-center gap-1.5 text-warn">
             <AlertTriangle className="size-3.5" aria-hidden /> The agent touched a file whose name looks like it holds secrets. Buddy kept the fact, not the file name.

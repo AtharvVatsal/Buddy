@@ -27,7 +27,7 @@ const COMMAND_TEXT: Record<CommandCategory, { text: string; icon: LucideIcon }> 
   other: { text: "Ran a command", icon: SquareTerminal },
 };
 
-const START_SOURCE: Record<string, string> = { resume: " (resumed)", clear: " (after a clear)", compact: " (after compaction)" };
+const START_SOURCE: Record<string, string> = { resume: " (resumed)", clear: " (after a clear)", compact: " (after compaction)", fork: " (forked from another session)" };
 const END_REASON: Record<string, string> = { clear: "cleared", logout: "logged out", prompt_input_exit: "exited", resume: "resumed elsewhere" };
 
 export function formatDurationMs(ms: number): string {
@@ -94,22 +94,24 @@ export function describeEvent(e: SessionEvent): EventView {
   }
 
   let result: string | null = null;
-  if (!t.ok) {
+  // `ok === null` means the agent did not report an outcome (Codex): say nothing rather than "succeeded".
+  const failed = t.ok === false;
+  if (failed) {
     const code = t.command?.exitCode;
     result = t.interrupted ? "interrupted" : t.kind === "shell" ? (code !== null && code !== undefined ? `failed (exit ${code})` : "failed") : "failed";
-  } else if (t.kind === "shell") {
+  } else if (t.ok === true && t.kind === "shell") {
     result = t.command?.category === "test" ? "passed" : "succeeded";
   }
   if (t.durationMs !== null && t.durationMs >= 1000) result = [result, formatDurationMs(t.durationMs)].filter(Boolean).join(" · ");
 
-  return { icon: !t.ok ? AlertTriangle : icon, text, path, result, tone: !t.ok ? "bad" : t.sensitive ? "warn" : "normal", marker: false };
+  return { icon: failed ? AlertTriangle : icon, text, path, result, tone: failed ? "bad" : t.sensitive ? "warn" : "normal", marker: false };
 }
 
 export function matchesFilter(e: SessionEvent, filter: Filter): boolean {
   if (filter === "all") return true;
   if (e.kind !== "tool") return false;
   const t = e.tool!;
-  if (filter === "changes") return t.ok && (t.kind === "write" || t.kind === "edit");
+  if (filter === "changes") return t.ok !== false && (t.kind === "write" || t.kind === "edit");
   if (filter === "commands") return t.kind === "shell";
-  return !t.ok || t.sensitive;
+  return t.ok === false || t.sensitive;
 }

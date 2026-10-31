@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
   ApiErrorSchema,
-  ClaudeStatusSchema,
+  IntegrationStatusSchema,
   ConnectPlanSchema,
   ConnectResultSchema,
   ContextPackSchema,
@@ -21,6 +21,7 @@ import {
   type CreateMemoryInput,
   type CreateProjectInput,
   type ErrorCode,
+  type IntegrationAgent,
   type IntegrationScope,
   type MemoryListQuery,
   type UpdateMemoryInput,
@@ -94,17 +95,18 @@ export const api = {
   deleteSession: (projectId: string, sessionId: string) =>
     request(`/projects/${encodeURIComponent(projectId)}/sessions/${encodeURIComponent(sessionId)}`, z.undefined(), { method: "DELETE" }),
 
-  claudeStatus: (projectId: string) => request(`${claudePath(projectId)}`, ClaudeStatusSchema),
-  claudePreview: (projectId: string, scope: IntegrationScope) => request(`${claudePath(projectId)}/preview`, ConnectPlanSchema, { method: "POST", body: JSON.stringify({ scope }) }),
-  claudeConnect: (projectId: string, scope: IntegrationScope) =>
-    request(`${claudePath(projectId)}/connect`, ConnectResultSchema, { method: "POST", body: JSON.stringify({ scope, confirm: true }) }),
-  claudeDisconnect: (projectId: string, scope: IntegrationScope) =>
-    request(`${claudePath(projectId)}/disconnect`, ConnectResultSchema, { method: "POST", body: JSON.stringify({ scope, confirm: true }) }),
-  claudeVerify: (projectId: string) => request(`${claudePath(projectId)}/verify`, VerificationSchema, { method: "POST" }),
+  integrationStatus: (agent: IntegrationAgent, projectId: string) => request(integrationPath(agent, projectId), IntegrationStatusSchema),
+  integrationPreview: (agent: IntegrationAgent, projectId: string, scope: IntegrationScope) =>
+    request(`${integrationPath(agent, projectId)}/preview`, ConnectPlanSchema, { method: "POST", body: JSON.stringify({ scope }) }),
+  integrationConnect: (agent: IntegrationAgent, projectId: string, scope: IntegrationScope) =>
+    request(`${integrationPath(agent, projectId)}/connect`, ConnectResultSchema, { method: "POST", body: JSON.stringify({ scope, confirm: true }) }),
+  integrationDisconnect: (agent: IntegrationAgent, projectId: string, scope: IntegrationScope) =>
+    request(`${integrationPath(agent, projectId)}/disconnect`, ConnectResultSchema, { method: "POST", body: JSON.stringify({ scope, confirm: true }) }),
+  integrationVerify: (agent: IntegrationAgent, projectId: string) => request(`${integrationPath(agent, projectId)}/verify`, VerificationSchema, { method: "POST" }),
 
   similarMemories: (projectId: string, input: { title: string; excludeId?: string }) =>
     request(`${memoriesPath(projectId)}/similar`, SimilarMemoriesSchema, { method: "POST", body: JSON.stringify(input) }),
 };
 
-const claudePath = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/integrations/claude`;
+const integrationPath = (agent: IntegrationAgent, projectId: string) => `/projects/${encodeURIComponent(projectId)}/integrations/${agent}`;
 const memoriesPath = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/memories`;

@@ -1,28 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { IntegrationScope } from "@buddy/shared";
+import type { IntegrationAgent, IntegrationScope } from "@buddy/shared";
 import { api } from "@/lib/api";
 
-export const claudeKeys = {
-  status: (projectId: string) => ["projects", projectId, "integrations", "claude"] as const,
-  preview: (projectId: string, scope: IntegrationScope) => ["projects", projectId, "integrations", "claude", "preview", scope] as const,
+export const integrationKeys = {
+  status: (projectId: string, agent: IntegrationAgent) => ["projects", projectId, "integrations", agent] as const,
+  preview: (projectId: string, agent: IntegrationAgent, scope: IntegrationScope) => ["projects", projectId, "integrations", agent, "preview", scope] as const,
 };
 
-/** Hooks are read from files and the MCP server is health-checked by Claude Code, so this can take a few seconds. */
-export function useClaudeStatus(projectId: string, { poll = true }: { poll?: boolean } = {}) {
+/** Hooks are read from files and the agent's command line is asked about the MCP server, so this can take a few seconds. */
+export function useAgentStatus(projectId: string, agent: IntegrationAgent, { poll = true }: { poll?: boolean } = {}) {
   return useQuery({
-    queryKey: claudeKeys.status(projectId),
-    queryFn: () => api.claudeStatus(projectId),
+    queryKey: integrationKeys.status(projectId, agent),
+    queryFn: () => api.integrationStatus(agent, projectId),
     refetchInterval: poll ? 20_000 : false,
     staleTime: poll ? 0 : 60_000,
     retry: false,
   });
 }
 
+export const useClaudeStatus = (projectId: string, options?: { poll?: boolean }) => useAgentStatus(projectId, "claude", options);
+
 /** What connecting would change. Read-only; safe to run on every change of choice. */
-export function useClaudePreview(projectId: string, scope: IntegrationScope, enabled: boolean) {
+export function useAgentPreview(projectId: string, agent: IntegrationAgent, scope: IntegrationScope, enabled: boolean) {
   return useQuery({
-    queryKey: claudeKeys.preview(projectId, scope),
-    queryFn: () => api.claudePreview(projectId, scope),
+    queryKey: integrationKeys.preview(projectId, agent, scope),
+    queryFn: () => api.integrationPreview(agent, projectId, scope),
     enabled,
     retry: false,
     staleTime: 0,
@@ -30,17 +32,17 @@ export function useClaudePreview(projectId: string, scope: IntegrationScope, ena
   });
 }
 
-function useWizardMutation(projectId: string, fn: (scope: IntegrationScope) => ReturnType<typeof api.claudeConnect>) {
+function useWizardMutation(projectId: string, agent: IntegrationAgent, fn: (scope: IntegrationScope) => ReturnType<typeof api.integrationConnect>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: (result) => qc.setQueryData(claudeKeys.status(projectId), result.status),
+    onSuccess: (result) => qc.setQueryData(integrationKeys.status(projectId, agent), result.status),
   });
 }
 
-export const useClaudeConnect = (projectId: string) => useWizardMutation(projectId, (scope) => api.claudeConnect(projectId, scope));
-export const useClaudeDisconnect = (projectId: string) => useWizardMutation(projectId, (scope) => api.claudeDisconnect(projectId, scope));
+export const useAgentConnect = (projectId: string, agent: IntegrationAgent) => useWizardMutation(projectId, agent, (scope) => api.integrationConnect(agent, projectId, scope));
+export const useAgentDisconnect = (projectId: string, agent: IntegrationAgent) => useWizardMutation(projectId, agent, (scope) => api.integrationDisconnect(agent, projectId, scope));
 
-export function useClaudeVerify(projectId: string) {
-  return useMutation({ mutationFn: () => api.claudeVerify(projectId) });
+export function useAgentVerify(projectId: string, agent: IntegrationAgent) {
+  return useMutation({ mutationFn: () => api.integrationVerify(agent, projectId) });
 }

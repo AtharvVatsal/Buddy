@@ -81,7 +81,7 @@ export const makeSession = (over: Partial<SessionSummary> = {}): SessionSummary 
   endedAt: "2026-10-31T09:12:00.000Z",
   lastEventAt: "2026-10-31T09:12:00.000Z",
   durationSeconds: 720,
-  counts: { toolCalls: 14, filesRead: 6, filesChanged: 3, commands: 4, failures: 1, testsRun: 2, testsPassed: 1, testsFailed: 1 },
+  counts: { toolCalls: 14, filesRead: 6, filesChanged: 3, commands: 4, failures: 1, testsRun: 2, testsPassed: 1, testsFailed: 1, testsUnreported: 0, unreportedOutcomes: 0 },
   lastTest: { passed: true, exitCode: 0, at: "2026-10-31T09:11:00.000Z" },
   touchedSensitive: false,
   endReason: "prompt_input_exit",
@@ -118,6 +118,36 @@ export const makePlan = (over: Partial<ConnectPlan> = {}): ConnectPlan => ({
   ],
   warnings: ["This file is not git-ignored in the project."],
   willBackUp: ["C:/Users/dev/.claude.json"],
+  afterwards: [],
+  ...over,
+});
+
+export const makeCodexStatus = (over: Partial<ClaudeStatus> = {}): ClaudeStatus => ({
+  installed: true,
+  version: "codex-cli 0.164.0",
+  hooks: { project: { file: "C:/work/my-app/.codex/hooks.json", state: "missing" }, user: { file: "C:/Users/dev/.codex/hooks.json", state: "missing" } },
+  mcp: { state: "missing", scope: null, detail: null },
+  overall: "not_connected",
+  lastSession: null,
+  ...over,
+});
+
+export const connectedCodexStatus = (): ClaudeStatus =>
+  makeCodexStatus({
+    hooks: { project: { file: "C:/work/my-app/.codex/hooks.json", state: "installed" }, user: { file: "C:/Users/dev/.codex/hooks.json", state: "missing" } },
+    mcp: { state: "registered", scope: "user", detail: null },
+    overall: "connected",
+  });
+
+export const makeCodexPlan = (over: Partial<ConnectPlan> = {}): ConnectPlan => ({
+  scope: "project",
+  steps: [
+    { id: "hooks", title: "Record what Codex does", detail: "Adds 5 hooks.", available: true, file: "C:/work/my-app/.codex/hooks.json", fileExists: false, after: '{"hooks":{"Stop":[]}}', changes: ["Create .codex/hooks.json in the project", "Add a SessionStart hook"] },
+    { id: "mcp", title: "Let Codex read and suggest project memory", detail: 'Registers the "buddy" MCP server in Codex\'s configuration.', available: true, after: "codex mcp add buddy -- node x", changes: ['Register the "buddy" MCP server'] },
+  ],
+  warnings: ["Codex does not tell Buddy whether a tool call succeeded."],
+  willBackUp: ["C:/Users/dev/.codex/config.toml"],
+  afterwards: ["Open Codex in this project and review Buddy's hooks (the /hooks command in the Codex CLI)."],
   ...over,
 });
 
@@ -132,7 +162,9 @@ export interface FakeAgents {
   sessions: SessionSummary[];
   details: Record<string, SessionDetail>;
   claude: ClaudeStatus;
+  codex: ClaudeStatus;
   plan: ConnectPlan;
+  codexPlan: ConnectPlan;
   /** When set, previewing fails with this message (HTTP 400). */
   previewError: string | null;
   connectResult: ConnectResult | null;
@@ -145,7 +177,9 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     sessions: [],
     details: {},
     claude: makeClaudeStatus(),
+    codex: makeCodexStatus(),
     plan: makePlan(),
+    codexPlan: makeCodexPlan(),
     previewError: null,
     connectResult: null,
     verification: { hooks: { ok: true, message: 'The hook reached Buddy and recognised this folder as "my-app".' }, mcp: { ok: true, message: "Claude Code started the Buddy MCP server successfully." } },
@@ -180,21 +214,36 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       }
       return json(agents.details[sid] ?? { session: found, events: [], suggestedMemories: [], truncated: false });
     }
-    const claudeRoute = /^\/api\/projects\/[^/]+\/integrations\/claude(?:\/(preview|connect|disconnect|verify))?$/.exec(url);
-    if (claudeRoute) {
-      const action = claudeRoute[1];
-      if (!action) return json(agents.claude);
+    const agentRoute = /^\/api\/projects\/[^/]+\/integrations\/(claude|codex)(?:\/(preview|connect|disconnect|verify))?$/.exec(url);
+    if (agentRoute) {
+      const agent = agentRoute[1] as "claude" | "codex";
+      const action = agentRoute[2];
+      if (!action) return json(agents[agent]);
       if (action === "verify") return json(agents.verification);
       if (action === "preview") {
         if (agents.previewError) return json({ error: { code: "validation_error", message: agents.previewError } }, 400);
-        return json({ ...agents.plan, scope: body.scope });
+        return json({ ...(agent === "claude" ? agents.plan : agents.codexPlan), scope: body.scope });
       }
       const result: ConnectResult =
         agents.connectResult ??
         (action === "connect"
-          ? { ok: true, steps: [{ id: "hooks", ok: true, message: "Hooks written." }, { id: "mcp", ok: true, message: "MCP server registered." }], backups: ["C:/buddy/backups/claude/x-settings.local.json"], verification: agents.verification, status: connectedStatus() }
-          : { ok: true, steps: [{ id: "hooks", ok: true, message: "Removed 6 Buddy hooks." }, { id: "mcp", ok: true, message: "MCP server unregistered." }], backups: [], verification: null, status: makeClaudeStatus() });
-      agents.claude = result.status;
+          ? {
+              ok: true,
+              steps: [{ id: "hooks", ok: true, message: "Hooks written." }, { id: "mcp", ok: true, message: "MCP server registered." }],
+              backups: [`C:/buddy/backups/${agent}/x-settings.local.json`],
+              verification: agents.verification,
+              status: agent === "claude" ? connectedStatus() : connectedCodexStatus(),
+              afterwards: agent === "codex" ? makeCodexPlan().afterwards : [],
+            }
+          : {
+              ok: true,
+              steps: [{ id: "hooks", ok: true, message: "Removed 6 Buddy hooks." }, { id: "mcp", ok: true, message: "MCP server unregistered." }],
+              backups: [],
+              verification: null,
+              status: agent === "claude" ? makeClaudeStatus() : makeCodexStatus(),
+              afterwards: [],
+            });
+      agents[agent] = result.status;
       return json(result);
     }
     if (/^\/api\/projects\/[^/]+\/context$/.test(url) && method === "POST") {

@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
-import { useClaudeStatus } from "@/features/integrations/queries";
+import { AGENTS } from "@/features/integrations/agents";
+import { useAgentStatus } from "@/features/integrations/queries";
 import type { Filter } from "@/features/sessions/describe";
 import { useDeleteSession, useSession, useSessions } from "@/features/sessions/queries";
 import { SessionList, SessionPanel } from "@/features/sessions/SessionViews";
@@ -80,8 +81,11 @@ function SessionsContent({ projectId }: { projectId: string }) {
 }
 
 function NoSessions({ projectId }: { projectId: string }) {
-  const claude = useClaudeStatus(projectId, { poll: false });
-  const connected = claude.data?.overall === "connected" || claude.data?.hooks.project.state === "installed" || claude.data?.hooks.user.state === "installed";
+  const claude = useAgentStatus(projectId, "claude", { poll: false });
+  const codex = useAgentStatus(projectId, "codex", { poll: false });
+  const hooksOn = (s: typeof claude.data) => s?.overall === "connected" || s?.hooks.project.state === "installed" || s?.hooks.user.state === "installed";
+  const connectedAgents = [hooksOn(claude.data) ? AGENTS.claude.name : null, hooksOn(codex.data) ? AGENTS.codex.name : null].filter((n): n is string => n !== null);
+  const connected = connectedAgents.length > 0;
 
   return (
     <State
@@ -96,8 +100,8 @@ function NoSessions({ projectId }: { projectId: string }) {
       }
     >
       {connected
-        ? "Claude Code is connected. Start it in this project's folder and its session will appear here as it works."
-        : "Once Claude Code is connected, each working session appears here with a timeline of files read, files changed, commands run and their results."}
+        ? `${connectedAgents.join(" and ")} ${connectedAgents.length > 1 ? "are" : "is"} connected. Start ${connectedAgents.length > 1 ? "one" : "it"} in this project's folder and its session will appear here as it works.`
+        : "Once Claude Code or Codex is connected, each working session appears here with a timeline of the tools it used, the files it changed and its commands."}
     </State>
   );
 }

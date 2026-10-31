@@ -1,21 +1,20 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { connectedStatus, fakeApi, makeClaudeStatus, makePlan, makeSession, project, renderApp } from "@/test/fakeApi";
+import { connectedCodexStatus, connectedStatus, fakeApi, makeClaudeStatus, makeCodexStatus, makePlan, makeSession, project, renderApp } from "@/test/fakeApi";
 
-const posts = (calls: { method: string; url: string; body?: unknown }[], action: string) => calls.filter((c) => c.method === "POST" && c.url.endsWith(`/integrations/claude/${action}`));
+const posts = (calls: { method: string; url: string; body?: unknown }[], action: string, agent = "claude") => calls.filter((c) => c.method === "POST" && c.url.endsWith(`/integrations/${agent}/${action}`));
+const card = async (name: string) => within(await screen.findByRole("region", { name }));
 
 describe("the integrations page: where Claude Code stands", () => {
   it("says not connected, and offers to connect", async () => {
     fakeApi([project]);
     renderApp("/integrations");
     expect(await screen.findByRole("heading", { name: "Claude Code" })).toBeInTheDocument();
-    expect(await screen.findByText("Not connected")).toBeInTheDocument();
+    expect(await (await card("Claude Code")).findByText("Not connected")).toBeInTheDocument();
     expect(screen.getByText("2.1.316 (Claude Code)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /connect claude code…/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /disconnect/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Codex" })).toBeInTheDocument();
-    expect(screen.getByText("Not available yet")).toBeInTheDocument();
   });
 
   it("distinguishes installed, connected and working right now", async () => {
@@ -123,6 +122,7 @@ describe("the connect wizard", () => {
         backups: [],
         verification: { hooks: { ok: true, message: "The hook reached Buddy." }, mcp: { ok: false, message: "The Buddy MCP server is not registered." } },
         status: { ...status, overall: "partial", mcp: { state: "missing", scope: null, detail: null } },
+        afterwards: [],
       },
     });
     const { user, dialog } = await openWizard();
@@ -178,7 +178,7 @@ describe("disconnecting and checking", () => {
     expect(await within(dialog).findByText("Claude Code is disconnected.")).toBeInTheDocument();
     expect(posts(calls, "disconnect")[0]!.body).toEqual({ scope: "project", confirm: true });
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
-    expect(await screen.findByText("Not connected")).toBeInTheDocument();
+    expect(await (await card("Claude Code")).findByText("Not connected")).toBeInTheDocument();
   });
 
   it("preselects the scope where Buddy is installed", async () => {
@@ -198,8 +198,69 @@ describe("disconnecting and checking", () => {
     });
     renderApp("/integrations");
     await user.click(await screen.findByRole("button", { name: "Check connection" }));
-    const result = await screen.findByRole("list", { name: "Connection check" });
+    const result = await screen.findByRole("list", { name: "Claude Code connection check" });
     expect(result).toHaveTextContent('Hooks: The hook reached Buddy and recognised this folder as "my-app".');
     expect(result).toHaveTextContent("MCP server: Claude Code could not start the Buddy MCP server");
+  });
+});
+
+describe("the Codex card", () => {
+  it("is a real integration, not a placeholder: shows its own state, file and command", async () => {
+    fakeApi([project]);
+    renderApp("/integrations");
+    expect(await (await card("Codex")).findByText("Not connected")).toBeInTheDocument();
+    expect((await card("Codex")).getByText("codex-cli 0.164.0")).toBeInTheDocument();
+    expect((await card("Codex")).getByRole("button", { name: /connect codex…/i })).toBeInTheDocument();
+    expect((await card("Codex")).getByText(/does not report whether a tool call succeeded/)).toBeInTheDocument();
+  });
+
+  it("says the MCP server is registered, never 'connected', and reminds the developer to review the hooks", async () => {
+    fakeApi([project], {}, [], { codex: connectedCodexStatus() });
+    renderApp("/integrations");
+    expect(await (await card("Codex")).findByText(/Registered \(all projects\)\. Codex starts it when a session begins/)).toBeInTheDocument();
+    expect((await card("Codex")).getByText(/review Buddy's hooks with \/hooks/)).toBeInTheDocument();
+    expect((await card("Codex")).queryByText(/^Connected \(/)).not.toBeInTheDocument();
+  });
+
+  it("reports a codex command that isn't installed in its own words", async () => {
+    fakeApi([project], {}, [], { codex: makeCodexStatus({ installed: false, version: null, mcp: { state: "unknown", scope: null, detail: "The codex command was not found." } }) });
+    renderApp("/integrations");
+    expect(await screen.findByText("Codex not found")).toBeInTheDocument();
+    expect((await card("Codex")).getByText("The codex command was not found.")).toBeInTheDocument();
+  });
+
+  it("shows what the wizard will do and what is left for the developer, then connects only after confirmation", async () => {
+    const user = userEvent.setup();
+    const { calls } = fakeApi([project]);
+    renderApp("/integrations");
+    await user.click(await (await card("Codex")).findByRole("button", { name: /connect codex…/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Connect Codex" });
+
+    expect(await within(dialog).findByRole("region", { name: "Record what Codex does" })).toBeInTheDocument();
+    expect(within(dialog).getByText("Create .codex/hooks.json in the project")).toBeInTheDocument();
+    expect(within(dialog).getByText("After connecting, you still need to:")).toBeInTheDocument();
+    expect(within(dialog).getByText(/review Buddy's hooks \(the \/hooks command in the Codex CLI\)/)).toBeInTheDocument();
+    expect(within(dialog).getByText("C:/Users/dev/.codex/config.toml")).toBeInTheDocument();
+    expect(posts(calls, "connect", "codex")).toHaveLength(0);
+    expect(posts(calls, "connect")).toHaveLength(0); // nothing was sent to the Claude wizard
+
+    await user.click(within(dialog).getByRole("button", { name: "Connect Codex" }));
+    expect(await within(dialog).findByText("Codex is connected.")).toBeInTheDocument();
+    expect(posts(calls, "connect", "codex")[0]!.body).toEqual({ scope: "project", confirm: true });
+    expect(within(dialog).getByText("One more thing:")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(await (await card("Codex")).findByText("Connected", { selector: "span.text-sm" })).toBeInTheDocument();
+    expect((await card("Claude Code")).getByText("Not connected")).toBeInTheDocument(); // the other agent is unaffected
+  });
+
+  it("explains that disconnecting one project keeps the shared MCP registration", async () => {
+    const user = userEvent.setup();
+    fakeApi([project], {}, [], { codex: connectedCodexStatus() });
+    renderApp("/integrations");
+    await user.click(await (await card("Codex")).findByRole("button", { name: /disconnect…/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Disconnect Codex" });
+    expect(dialog).toHaveTextContent("Codex shares one MCP registration between all projects, so the MCP server stays registered");
+    await user.click(within(dialog).getByRole("radio", { name: /all my projects/i }));
+    expect(dialog).toHaveTextContent("unregisters its MCP server from Codex");
   });
 });

@@ -20,7 +20,7 @@ Product vision lives in `PRODUCT_SPEC.md` (note: the file contains the full spec
  React SPA  ──HTTP/SSE──▶│   ├─ modules/projects     registry, path validation                       │
                          │   ├─ modules/git          read-only git CLI wrapper                       │
                          │   ├─ modules/indexing     [Implemented] listing, classify, line counts   │
-                         │   ├─ modules/memory       [Planned] CRUD + FTS5                           │
+                         │   ├─ modules/memory       [Implemented] CRUD + FTS5 search               │
                          │   ├─ modules/context      [Planned] context packs                         │
                          │   ├─ modules/sessions     [Planned] event ingestion                       │
                          │   ├─ modules/integrations [Planned] adapters (claude, codex)              │

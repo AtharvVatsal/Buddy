@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ClaudeStatus, ConnectPlan, ConnectResult, HooksState, IntegrationScope, PlanStep, Verification } from "@buddy/shared";
 import { AppError } from "../../../lib/errors";
+import type { RuntimePaths } from "../../../runtime"
 import { defaultDataDir, DEFAULT_PORT } from "../../../config";
 import type { ProjectService } from "../../projects/service";
 import type { SessionService } from "../../sessions/service";
@@ -26,6 +27,8 @@ export interface ClaudeIntegrationOptions {
   /** The Buddy repository root, where the hook script and MCP server live. */
   repoRoot?: string;
   nodeBin?: string;
+  /** Runtime files kept in Buddy's data folder. When present, agents are pointed at them instead of at the checkout. */
+  runtime?: RuntimePaths | null;
 }
 
 /**
@@ -58,10 +61,11 @@ export class ClaudeIntegration {
   }
 
   private get hookScript(): string {
-    return fwd(join(this.repoRoot, "packages", "hook", HOOK_MARKER));
+    return this.o.runtime ? fwd(this.o.runtime.hookScript) : fwd(join(this.repoRoot, "packages", "hook", HOOK_MARKER));
   }
 
   private get mcpEntry(): string[] {
+    if (this.o.runtime?.mcpBundle) return [this.o.nodeBin ?? "node", fwd(this.o.runtime.mcpBundle)];
     return [this.o.nodeBin ?? "node", fwd(join(this.repoRoot, "packages", "mcp", "node_modules", "tsx", "dist", "cli.mjs")), fwd(join(this.repoRoot, "packages", "mcp", "src", "main.ts"))];
   }
 

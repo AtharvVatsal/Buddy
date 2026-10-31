@@ -2,11 +2,14 @@ import { openDatabase } from "@buddy/database";
 import { createApp } from "./app";
 import { loadOrCreateAgentToken } from "./modules/agent/token";
 import { loadConfig } from "./config";
+import { installRuntime } from "./runtime";
 
 const config = loadConfig();
 const database = openDatabase(config.dbFile);
 const agentToken = loadOrCreateAgentToken(config.dataDir);
-const app = await createApp({ config, database, agentToken });
+// Keep the files agents start (hook, MCP server) in the data folder, up to date with this checkout.
+const runtime = installRuntime(config.dataDir);
+const app = await createApp({ config, database, agentToken, runtime });
 
 let shuttingDown = false;
 async function shutdown(signal: string) {

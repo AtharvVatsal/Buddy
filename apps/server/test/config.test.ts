@@ -27,3 +27,14 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ BUDDY_PORT: "70000" })).toThrow(/BUDDY_PORT/);
   });
 });
+
+describe("the command line agrees with the server about where data lives", () => {
+  it("for every platform and environment", async () => {
+    const { defaultDataDir: cliDefault } = await import("../../../packages/cli/src/context");
+    for (const platform of ["win32", "darwin", "linux"] as const) {
+      for (const env of [{}, { APPDATA: "C:\Users\a\AppData\Roaming" }, { XDG_DATA_HOME: "/x" }]) {
+        expect(cliDefault(platform, env, "/home/a"), `${platform} ${JSON.stringify(env)}`).toBe(defaultDataDir(platform, env, "/home/a"));
+      }
+    }
+  });
+});

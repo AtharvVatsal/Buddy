@@ -23,6 +23,7 @@ import { IndexService } from "./modules/indexing/service";
 import { settingsRoutes } from "./modules/settings/routes";
 import { SettingsService } from "./modules/settings/service";
 import { StorageService } from "./modules/storage/service";
+import type { RuntimePaths } from "./runtime";
 import { createClaudeCli, type ClaudeCli } from "./modules/integrations/claude/cli";
 import { ClaudeIntegration } from "./modules/integrations/claude/service";
 import { codexHome, createCodexCli, type CodexCli } from "./modules/integrations/codex/cli";
@@ -47,6 +48,8 @@ export interface AppDeps {
   codexCli?: CodexCli;
   /** Where Codex keeps its configuration; defaults to `CODEX_HOME` or ~/.codex. Tests point it at a temp folder. */
   codexConfigDir?: string;
+  /** The hook and MCP files Buddy keeps in its data folder; agents are configured to start these. */
+  runtime?: RuntimePaths | null;
   /** Fastify logger option; tests pass `false`. */
   logger?: boolean;
 }
@@ -55,7 +58,7 @@ function errorBody(code: ApiError["error"]["code"], message: string): ApiError {
   return { error: { code, message } };
 }
 
-export async function createApp({ config, database, agentToken, claudeCli, codexCli, codexConfigDir, logger = true }: AppDeps): Promise<FastifyInstance> {
+export async function createApp({ config, database, agentToken, claudeCli, codexCli, codexConfigDir, runtime, logger = true }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger, bodyLimit: 256 * 1024 });
   const trustedPorts = [config.port, ...config.trustedPorts];
 
@@ -99,6 +102,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     dataDir: config.dataDir,
     port: config.port,
     claudeConfigDir: process.env.CLAUDE_CONFIG_DIR || undefined,
+    runtime,
   });
   const codex = new CodexIntegration({
     projects,
@@ -107,6 +111,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     dataDir: config.dataDir,
     port: config.port,
     codexHome: codexConfigDir ?? codexHome(),
+    runtime,
   });
   // Recorded sessions older than the chosen retention period are deleted now and every few hours.
   const sweepSessions = () => {

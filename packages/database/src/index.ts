@@ -1,5 +1,5 @@
 export { knownMigrationCount, openDatabase, type BuddyDb, type DatabaseHandle } from "./connection";
-export { inspectDatabaseFile, restoreDatabaseFile, type BackupInspection, type RestoreResult } from "./backup";
+export { backupsDir, BACKUPS_KEPT, createBackup, inspectDatabaseFile, listBackups, restoreDatabaseFile, type BackupEntry, type BackupInspection, type RestoreResult } from "./backup";
 export * as schema from "./schema";
 export {
   COMMAND_CATEGORY_VALUES,

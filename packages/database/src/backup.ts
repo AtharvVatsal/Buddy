@@ -1,7 +1,7 @@
-import { copyFileSync, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import Database from "better-sqlite3";
-import { knownMigrationCount } from "./connection";
+import { knownMigrationCount, type DatabaseHandle } from "./connection";
 
 /**
  * Looking at, and restoring from, a Buddy database file. Kept in this package because it is the only one that
@@ -70,4 +70,56 @@ export function restoreDatabaseFile(dbFile: string, backupFile: string, now = ne
   for (const suffix of ["-wal", "-shm"]) rmSync(dbFile + suffix, { force: true });
   copyFileSync(backupFile, dbFile);
   return { previous };
+}
+
+// ---- making and listing backups --------------------------------------------------------------------------------
+
+export const BACKUPS_KEPT = 10;
+const BACKUP_NAME = /^buddy-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}(?:-\d+)?\.db$/;
+
+export interface BackupEntry {
+  name: string;
+  path: string;
+  createdAt: Date;
+  sizeBytes: number;
+}
+
+export function backupsDir(dataDir: string): string {
+  return join(dataDir, "backups", "data");
+}
+
+/** Backups in `<dataDir>/backups/data`, newest first. */
+export function listBackups(dataDir: string): BackupEntry[] {
+  const dir = backupsDir(dataDir);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => BACKUP_NAME.test(f))
+    .map((name) => {
+      const st = statSync(join(dir, name));
+      return { name, path: join(dir, name), createdAt: new Date(st.mtimeMs), sizeBytes: st.size };
+    })
+    // names carry the time to the millisecond, so they sort chronologically; without ".db", `…-123` sorts before its twin `…-123-2`
+    .sort((a, b) => (a.name.slice(0, -3) < b.name.slice(0, -3) ? 1 : -1));
+}
+
+/** Writes a consistent copy of the open database, checks it, and keeps only the newest few. Throws if the copy is bad. */
+export async function createBackup(database: DatabaseHandle, dataDir: string, now = new Date()): Promise<BackupEntry> {
+  const dir = backupsDir(dataDir);
+  mkdirSync(dir, { recursive: true });
+  const stamp = now.toISOString().slice(0, 23).replace(/[:.]/g, "-");
+  let name = `buddy-${stamp}.db`;
+  for (let i = 2; existsSync(join(dir, name)); i++) name = `buddy-${stamp}-${i}.db`;
+  const path = join(dir, name);
+
+  try {
+    await database.backupTo(path);
+    const check = inspectDatabaseFile(path);
+    if (!check.ok) throw new Error(check.problem ?? "The copy failed its check.");
+  } catch (err) {
+    rmSync(path, { force: true });
+    throw err;
+  }
+  for (const old of listBackups(dataDir).slice(BACKUPS_KEPT)) rmSync(old.path, { force: true });
+  const st = statSync(path);
+  return { name, path, createdAt: new Date(st.mtimeMs), sizeBytes: st.size };
 }

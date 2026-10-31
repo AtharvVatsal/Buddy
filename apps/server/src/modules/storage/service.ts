@@ -1,12 +1,10 @@
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, statSync } from "node:fs";
 import { sql } from "drizzle-orm";
-import { inspectDatabaseFile, type DatabaseHandle } from "@buddy/database";
+import { backupsDir, createBackup, listBackups, type DatabaseHandle } from "@buddy/database";
 import type { BackupFile, StorageSummary } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 
-const BACKUPS_KEPT = 10;
-const NAME = /^buddy-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}(?:-\d+)?\.db$/;
+const toFile = (b: { name: string; path: string; createdAt: Date; sizeBytes: number }): BackupFile => ({ name: b.name, path: b.path, createdAt: b.createdAt.toISOString(), sizeBytes: b.sizeBytes });
 
 /** What Buddy keeps on disk, and a safe way to copy it. Restoring is deliberately not done here: it needs Buddy stopped. */
 export class StorageService {
@@ -18,7 +16,7 @@ export class StorageService {
     private readonly dbFile: string,
     private readonly clock: () => number = Date.now,
   ) {
-    this.backupsDir = join(dataDir, "backups", "data");
+    this.backupsDir = backupsDir(dataDir);
   }
 
   summary(): StorageSummary {
@@ -36,35 +34,14 @@ export class StorageService {
   }
 
   list(): BackupFile[] {
-    if (!existsSync(this.backupsDir)) return [];
-    return readdirSync(this.backupsDir)
-      .filter((f) => NAME.test(f))
-      .map((name) => {
-        const st = statSync(join(this.backupsDir, name));
-        return { name, path: join(this.backupsDir, name), createdAt: new Date(st.mtimeMs).toISOString(), sizeBytes: st.size };
-      })
-      .sort((a, b) => (a.name < b.name ? 1 : -1)); // names sort by time, newest first
+    return listBackups(this.dataDir).map(toFile);
   }
 
-  /** Writes a consistent copy of the database, checks it, and keeps only the newest few. */
   async create(): Promise<BackupFile> {
-    mkdirSync(this.backupsDir, { recursive: true });
-    // milliseconds in the name keep file names sortable by time even for backups made in the same second
-    const stamp = new Date(this.clock()).toISOString().slice(0, 23).replace(/[:.]/g, "-");
-    let name = `buddy-${stamp}.db`;
-    for (let i = 2; existsSync(join(this.backupsDir, name)); i++) name = `buddy-${stamp}-${i}.db`;
-    const path = join(this.backupsDir, name);
-
     try {
-      await this.database.backupTo(path);
-      const check = inspectDatabaseFile(path);
-      if (!check.ok) throw new Error(check.problem ?? "The copy failed its check.");
+      return toFile(await createBackup(this.database, this.dataDir, new Date(this.clock())));
     } catch (err) {
-      rmSync(path, { force: true });
       throw AppError.internal(`The backup could not be made: ${err instanceof Error ? err.message : "unknown error"}`);
     }
-    for (const old of this.list().slice(BACKUPS_KEPT)) rmSync(old.path, { force: true });
-    const st = statSync(path);
-    return { name, path, createdAt: new Date(st.mtimeMs).toISOString(), sizeBytes: st.size };
   }
 }

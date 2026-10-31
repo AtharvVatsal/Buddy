@@ -109,10 +109,15 @@ export async function createApp({ config, database, agentToken, claudeCli, logge
   );
 
   if (config.webDistDir && existsSync(join(config.webDistDir, "index.html"))) {
-    await app.register(fastifyStatic, { root: config.webDistDir, wildcard: false });
-    // Single-page-app fallback for client-side routes.
+    // Files are looked up on every request (not listed once at startup), so a rebuilt UI is served without a restart.
+    await app.register(fastifyStatic, { root: config.webDistDir });
+    // Single-page-app fallback for client-side routes such as /sessions. A path that looks like a *file* (has an
+    // extension) that doesn't exist is a real 404: answering it with index.html would hand the browser HTML where
+    // it asked for JavaScript or CSS, which fails confusingly.
     app.setNotFoundHandler((req, reply) => {
-      if (req.method === "GET" && !req.url.startsWith("/api/")) return reply.sendFile("index.html");
+      const path = req.url.split("?")[0] ?? "";
+      const looksLikeFile = /\.[A-Za-z0-9]{1,8}$/.test(path);
+      if (req.method === "GET" && !path.startsWith("/api/") && !looksLikeFile) return reply.sendFile("index.html");
       return reply.code(404).send(errorBody("not_found", "Not found"));
     });
   }

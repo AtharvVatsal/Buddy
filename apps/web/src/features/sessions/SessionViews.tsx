@@ -77,13 +77,13 @@ export function Timeline({ events, filter }: { events: SessionEvent[]; filter: F
   if (shown.length === 0) return <p className="py-6 text-sm text-muted">Nothing in this session matches that filter.</p>;
   return (
     <ol aria-label="Session timeline" className="relative">
-      <span aria-hidden className="absolute bottom-2 left-[85px] top-2 w-px bg-line" />
+      <span aria-hidden className="absolute bottom-2 left-[111px] top-2 w-px bg-line" />
       {shown.map((e) => {
         const v = describeEvent(e);
         const Icon = v.icon;
         return (
           <li key={e.seq} className={cn("relative flex items-start gap-3 py-1.5", v.marker && "py-2.5")}>
-            <time dateTime={e.at} className="w-[68px] shrink-0 pt-[3px] text-right font-mono text-[11.5px] tabular-nums text-faint">
+            <time dateTime={e.at} className="w-[86px] shrink-0 whitespace-nowrap pt-[3px] text-right font-mono text-[11.5px] tabular-nums text-faint">
               {clock(e.at)}
             </time>
             <span className={cn("relative z-10 mt-[3px] grid size-[18px] shrink-0 place-items-center rounded-full bg-canvas", TONE_CLASS[v.tone])}>

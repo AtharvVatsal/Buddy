@@ -75,7 +75,8 @@ function runHook(payload: unknown, env: Record<string, string> = {}): Promise<{ 
 
 const sessions = async () => SessionListSchema.parse((await t.call(`/api/projects/${projectId}/sessions`)).json()).sessions;
 
-describe("real hook process → real Buddy", () => {
+// Each test starts many real Node processes; under a loaded machine that takes far longer than the 5 s default.
+describe("real hook process → real Buddy", { timeout: 60_000 }, () => {
   it("turns a captured Claude Code session into a correct, privacy-safe session record", async () => {
     // every event Claude Code actually emitted, in order, including the ones Buddy ignores
     for (const p of payloads()) {

@@ -128,3 +128,61 @@ export const memoryFiles = sqliteTable(
 );
 
 export type MemoryFileRow = typeof memoryFiles.$inferSelect;
+
+export const SESSION_EVENT_KINDS = ["session_start", "session_end", "turn_start", "turn_end", "tool"] as const;
+export const TOOL_KIND_VALUES = ["read", "write", "edit", "search", "shell", "other"] as const;
+export const COMMAND_CATEGORY_VALUES = ["test", "build", "git", "install", "lint", "run", "other"] as const;
+
+/**
+ * One working period of a coding agent in a project, reconstructed from hook events. Holds no prompt,
+ * no assistant text and no command line: only what the event allowlist (`@buddy/shared` events.ts) permits.
+ */
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    agent: text("agent").notNull(),
+    /** The agent's own session id. */
+    externalId: text("external_id").notNull(),
+    startedAt: integer("started_at").notNull(),
+    endedAt: integer("ended_at"),
+    lastEventAt: integer("last_event_at").notNull(),
+    endReason: text("end_reason"),
+  },
+  (t) => [uniqueIndex("sessions_agent_external_unique").on(t.projectId, t.agent, t.externalId), index("sessions_project_started_idx").on(t.projectId, t.startedAt)],
+);
+
+export type SessionRow = typeof sessions.$inferSelect;
+
+export const sessionEvents = sqliteTable(
+  "session_events",
+  {
+    /** Local ordering and the cursor for "events since". */
+    seq: integer("seq").primaryKey({ autoIncrement: true }),
+    /** The client's event id; unique, so a replayed event is ignored. */
+    uid: text("uid").notNull(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    at: integer("at").notNull(),
+    kind: text("kind", { enum: SESSION_EVENT_KINDS }).notNull(),
+    source: text("source"),
+    toolName: text("tool_name"),
+    toolKind: text("tool_kind", { enum: TOOL_KIND_VALUES }),
+    ok: integer("ok", { mode: "boolean" }),
+    interrupted: integer("interrupted", { mode: "boolean" }).notNull().default(false),
+    durationMs: integer("duration_ms"),
+    /** Project-relative. Never set for secret-looking files; `sensitive` records that one was touched. */
+    path: text("path"),
+    sensitive: integer("sensitive", { mode: "boolean" }).notNull().default(false),
+    commandCategory: text("command_category", { enum: COMMAND_CATEGORY_VALUES }),
+    exitCode: integer("exit_code"),
+  },
+  (t) => [uniqueIndex("session_events_uid_unique").on(t.uid), index("session_events_session_at_idx").on(t.sessionId, t.at)],
+);
+
+export type SessionEventRow = typeof sessionEvents.$inferSelect;
+export type NewSessionEventRow = typeof sessionEvents.$inferInsert;

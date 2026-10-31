@@ -1,7 +1,10 @@
 export { openDatabase, type BuddyDb, type DatabaseHandle } from "./connection";
 export * as schema from "./schema";
 export {
+  COMMAND_CATEGORY_VALUES,
   FILE_KINDS,
+  SESSION_EVENT_KINDS,
+  TOOL_KIND_VALUES,
   MEMORY_CATEGORY_VALUES,
   MEMORY_STATUS_VALUES,
   files,
@@ -9,6 +12,8 @@ export {
   memories,
   memoryFiles,
   projects,
+  sessionEvents,
+  sessions,
   type FileKind,
   type FileRow,
   type IndexRunRow,
@@ -18,5 +23,8 @@ export {
   type NewFileRow,
   type NewIndexRunRow,
   type NewProjectRow,
+  type NewSessionEventRow,
   type ProjectRow,
+  type SessionEventRow,
+  type SessionRow,
 } from "./schema";

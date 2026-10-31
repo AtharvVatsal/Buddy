@@ -5,3 +5,5 @@ export * from "./indexing";
 export * from "./memory";
 export * from "./context";
 export * from "./agent";
+export * from "./events";
+export * from "./sessions";

@@ -1,4 +1,4 @@
-import { Activity, Brain, GitCompareArrows, Network, PlugZap, type LucideIcon } from "lucide-react";
+import { Activity, Brain, GitCompareArrows, PlugZap, type LucideIcon } from "lucide-react";
 import { State } from "@/components/ui/state";
 import { PageHeader } from "@/layout/PageHeader";
 
@@ -25,13 +25,6 @@ const MODULES = {
     tagline: "Decisions, conventions and lessons that outlive a chat.",
     heading: "No memories yet",
     body: "This is where decisions, conventions and debugging lessons will be saved, searched and edited, each with its source. Memory isn't available yet.",
-  },
-  codebase: {
-    title: "Codebase",
-    icon: Network,
-    tagline: "How the project fits together.",
-    heading: "Nothing indexed yet",
-    body: "Buddy will list the files, languages and dependencies it finds, and draw how the parts connect. Repository indexing isn't available yet.",
   },
   changes: {
     title: "Changes",

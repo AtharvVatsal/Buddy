@@ -3,6 +3,9 @@ import {
   ApiErrorSchema,
   GitSummarySchema,
   HealthSchema,
+  IndexRunSchema,
+  IndexStatusSchema,
+  IndexSummarySchema,
   ProjectSchema,
   type CreateProjectInput,
   type ErrorCode,
@@ -50,4 +53,7 @@ export const api = {
     request("/projects", ProjectSchema, { method: "POST", body: JSON.stringify(input) }),
   deleteProject: (id: string) => request(`/projects/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
   projectGit: (id: string) => request(`/projects/${encodeURIComponent(id)}/git`, GitSummarySchema),
+  startIndex: (id: string) => request(`/projects/${encodeURIComponent(id)}/index`, IndexRunSchema, { method: "POST" }),
+  indexStatus: (id: string) => request(`/projects/${encodeURIComponent(id)}/index`, IndexStatusSchema),
+  indexSummary: (id: string) => request(`/projects/${encodeURIComponent(id)}/index/summary`, IndexSummarySchema),
 };

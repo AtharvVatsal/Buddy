@@ -30,6 +30,14 @@
   --color-danger: #ef7686;
   --color-danger-soft: #ef76861c;
 
+  /* Categorical series (language bar). Fills only; every segment is also labelled in text. */
+  --color-chart-1: #8e7cff;
+  --color-chart-2: #3ccfbf;
+  --color-chart-3: #f0b24a;
+  --color-chart-4: #5fa8ff;
+  --color-chart-5: #e58bd0;
+  --color-chart-other: #4a5578;
+
   --radius-control: 8px;
   --radius-panel: 12px;
 

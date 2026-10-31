@@ -1,9 +1,10 @@
-import { AlertTriangle, Brain, FileSearch, FolderX, GitFork, PlugZap, ServerCrash } from "lucide-react";
+import { AlertTriangle, Brain, FolderX, GitFork, PlugZap, ServerCrash } from "lucide-react";
 import type { Project } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
 import { CommitRail, NoCommitsYet, RepositoryHeader } from "@/features/git/CommitRail";
+import { CodebaseSection } from "@/features/indexing/CodebaseSection";
 import { RemoveProjectButton } from "@/features/projects/RemoveProjectDialog";
 import { useCurrentProject, useProjectGit } from "@/features/projects/queries";
 import { PageHeader } from "@/layout/PageHeader";
@@ -23,7 +24,10 @@ export function OverviewPage() {
       {project.pathStatus === "missing" ? <MissingFolderBanner /> : null}
 
       <div className="grid gap-12 px-6 py-8 lg:px-10 xl:grid-cols-[minmax(0,1fr)_21rem]">
-        <RepositorySection project={project} />
+        <div className="min-w-0 space-y-12">
+          <CodebaseSection project={project} />
+          <RepositorySection project={project} />
+        </div>
         <NextSteps />
       </div>
     </>
@@ -104,7 +108,6 @@ function RepositorySection({ project }: { project: Project }) {
 /** Honest placeholders: these capabilities do not exist yet, so no numbers are shown. */
 function NextSteps() {
   const steps = [
-    { icon: FileSearch, title: "Index the repository", text: "Map files, languages and structure so Buddy can answer questions about the code." },
     { icon: Brain, title: "Save a first memory", text: "Record a decision or convention so the next session starts with it." },
     { icon: PlugZap, title: "Connect Claude Code", text: "Let Claude retrieve project context and see what it did." },
   ];
@@ -114,7 +117,7 @@ function NextSteps() {
       <h2 id="next-heading" className="text-[15px] font-semibold tracking-tight">
         Getting this project ready
       </h2>
-      <p className="mt-1 text-sm text-muted">These steps aren't available in this version yet. This project is registered and its Git state is live.</p>
+      <p className="mt-1 text-sm text-muted">The project is registered and indexed, and its Git state is live. These steps aren't available in this version yet.</p>
       <ul className="mt-5 space-y-5">
         {steps.map(({ icon: Icon, title, text }) => (
           <li key={title} className="flex gap-3">

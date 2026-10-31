@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { describeChanges } from "@/features/git/CommitRail";
-import { plural, timeAgo } from "./format";
+import { formatBytes, formatNumber, plural, timeAgo } from "./format";
+
+describe("formatNumber and formatBytes", () => {
+  it("groups thousands", () => {
+    expect(formatNumber(96402)).toBe("96,402");
+  });
+
+  it("scales bytes to a readable unit", () => {
+    expect(formatBytes(0)).toBe("0 B");
+    expect(formatBytes(1023)).toBe("1023 B");
+    expect(formatBytes(1536)).toBe("1.5 KB");
+    expect(formatBytes(5 * 1024 * 1024)).toBe("5.0 MB");
+    expect(formatBytes(250 * 1024 * 1024)).toBe("250 MB");
+  });
+});
 
 const NOW = new Date("2026-10-31T12:00:00Z").getTime();
 const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOString();

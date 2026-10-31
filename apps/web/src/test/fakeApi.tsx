@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
-import type { ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
+import type { Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
 import { App } from "@/App";
 
 export const project: Project = {
@@ -151,6 +151,16 @@ export const makeCodexPlan = (over: Partial<ConnectPlan> = {}): ConnectPlan => (
   ...over,
 });
 
+export const makeStorage = (over: Partial<StorageSummary> = {}): StorageSummary => ({
+  dataDir: "C:/Users/dev/AppData/Roaming/Buddy",
+  databaseFile: "C:/Users/dev/AppData/Roaming/Buddy/buddy.db",
+  databaseBytes: 3_400_000,
+  counts: { projects: 2, memories: 14, sessions: 5, sessionEvents: 420, indexedFiles: 1300, symbols: 5200 },
+  backups: [],
+  backupsDir: "C:/Users/dev/AppData/Roaming/Buddy/backups/data",
+  ...over,
+});
+
 export const makeAnalysis = (over: Partial<NonNullable<CodeSummary["analysis"]>> = {}): NonNullable<CodeSummary["analysis"]> => ({
   status: "completed",
   phase: null,
@@ -257,6 +267,9 @@ interface FakeIndex {
 export interface FakeAgents {
   sessions: SessionSummary[];
   details: Record<string, SessionDetail>;
+  settings: Settings;
+  storage: StorageSummary;
+  backupError: boolean;
   code: CodeSummary;
   modules: ModuleMap;
   files: Record<string, FileDetail>;
@@ -277,6 +290,9 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
   const agents: FakeAgents = {
     sessions: [],
     details: {},
+    settings: { privacy: { recordSessions: true, sessionRetentionDays: null } },
+    storage: makeStorage(),
+    backupError: false,
     code: makeCodeSummary(),
     modules: makeModules(),
     files: { "src/auth.ts": makeFileDetail() },
@@ -308,6 +324,11 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       projects.push(created);
       return json(created, 201);
     }
+    if (/^\/api\/projects\/[^/]+\/sessions$/.test(url) && method === "DELETE") {
+      const n = agents.sessions.length;
+      agents.sessions = [];
+      return json({ deletedSessions: n });
+    }
     const sessionRoute = /^\/api\/projects\/[^/?]+\/sessions(?:\/([^/?]+))?(?:\?.*)?$/.exec(url);
     if (sessionRoute) {
       const sid = sessionRoute[1];
@@ -319,6 +340,20 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
         return new Response(null, { status: 204 });
       }
       return json(agents.details[sid] ?? { session: found, events: [], suggestedMemories: [], truncated: false });
+    }
+    if (url === "/api/settings") {
+      if (method === "PUT") {
+        agents.settings = { privacy: { ...agents.settings.privacy, ...body.privacy } };
+        return json(agents.settings);
+      }
+      return json(agents.settings);
+    }
+    if (url === "/api/storage") return json(agents.storage);
+    if (url === "/api/storage/backups" && method === "POST") {
+      if (agents.backupError) return json({ error: { code: "internal_error", message: "The backup could not be made" } }, 500);
+      const made = { name: "buddy-2026-10-31T12-00-00-000.db", path: "C:/Users/dev/AppData/Roaming/Buddy/backups/data/buddy-2026-10-31T12-00-00-000.db", createdAt: new Date().toISOString(), sizeBytes: 3_400_000 };
+      agents.storage = { ...agents.storage, backups: [made, ...agents.storage.backups] };
+      return json(made, 201);
     }
     const codeRoute = /^\/api\/projects\/[^/]+\/(codebase|changes)(?:\/(analyze|modules|file|symbols))?(?:\?.*)?$/.exec(url);
     if (codeRoute) {

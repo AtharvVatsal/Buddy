@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
 import { AGENTS } from "@/features/integrations/agents";
 import { useAgentStatus } from "@/features/integrations/queries";
+import { useSettings } from "@/features/settings/queries";
 import type { Filter } from "@/features/sessions/describe";
 import { useDeleteSession, useSession, useSessions } from "@/features/sessions/queries";
 import { SessionList, SessionPanel } from "@/features/sessions/SessionViews";
@@ -24,6 +25,8 @@ export function SessionsPage() {
 function SessionsContent({ projectId }: { projectId: string }) {
   const [params, setParams] = useSearchParams();
   const sessions = useSessions(projectId);
+  const settings = useSettings();
+  const paused = settings.data?.privacy.recordSessions === false;
   const list = sessions.data?.sessions ?? [];
   // Deep links (`?s=<id>`) win; otherwise show the newest session so the page is useful immediately.
   const requested = params.get("s");
@@ -41,6 +44,15 @@ function SessionsContent({ projectId }: { projectId: string }) {
     <>
       <PageHeader title="Sessions" description="What coding agents did in this project, from the activity they report." />
       <div className="px-6 py-6 lg:px-10">
+        {paused ? (
+          <p role="status" className="mb-6 max-w-2xl rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn">
+            Recording is paused, so new agent activity is being ignored.{" "}
+            <Link to="/settings" className="underline underline-offset-2">
+              Turn it back on in Settings
+            </Link>
+            .
+          </p>
+        ) : null}
         {sessions.isError && !sessions.data ? (
           <State
             tone="danger"

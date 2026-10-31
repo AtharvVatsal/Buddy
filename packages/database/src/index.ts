@@ -1,4 +1,5 @@
-export { openDatabase, type BuddyDb, type DatabaseHandle } from "./connection";
+export { knownMigrationCount, openDatabase, type BuddyDb, type DatabaseHandle } from "./connection";
+export { inspectDatabaseFile, restoreDatabaseFile, type BackupInspection, type RestoreResult } from "./backup";
 export * as schema from "./schema";
 export {
   COMMAND_CATEGORY_VALUES,
@@ -8,6 +9,7 @@ export {
   MEMORY_CATEGORY_VALUES,
   MEMORY_STATUS_VALUES,
   analysisRuns,
+  appSettings,
   fileAnalysis,
   fileImports,
   fileLinks,

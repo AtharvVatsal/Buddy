@@ -20,6 +20,9 @@ import { CodeQueries } from "./modules/codeintel/graph";
 import { codeIntelRoutes } from "./modules/codeintel/routes";
 import { CodeIntelService } from "./modules/codeintel/service";
 import { IndexService } from "./modules/indexing/service";
+import { settingsRoutes } from "./modules/settings/routes";
+import { SettingsService } from "./modules/settings/service";
+import { StorageService } from "./modules/storage/service";
 import { createClaudeCli, type ClaudeCli } from "./modules/integrations/claude/cli";
 import { ClaudeIntegration } from "./modules/integrations/claude/service";
 import { codexHome, createCodexCli, type CodexCli } from "./modules/integrations/codex/cli";
@@ -86,7 +89,9 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
   const git = new GitService();
   const memory = new MemoryService(database.db);
   const context = new ContextService(database.db, memory);
-  const sessions = new SessionService(database.db, projects);
+  const settings = new SettingsService(database.db);
+  const storage = new StorageService(database, config.dataDir, config.dbFile);
+  const sessions = new SessionService(database.db, projects, Date.now, undefined, () => settings.recordSessions);
   const claude = new ClaudeIntegration({
     projects,
     sessions,
@@ -103,6 +108,20 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     port: config.port,
     codexHome: codexConfigDir ?? codexHome(),
   });
+  // Recorded sessions older than the chosen retention period are deleted now and every few hours.
+  const sweepSessions = () => {
+    const days = settings.get().privacy.sessionRetentionDays;
+    if (days === null) return;
+    try {
+      sessions.purgeOlderThan(days);
+    } catch (err) {
+      app.log.error({ err }, "session retention sweep failed");
+    }
+  };
+  sweepSessions();
+  const sweepTimer = setInterval(sweepSessions, 6 * 3600_000);
+  sweepTimer.unref();
+
   const codeIntel = new CodeIntelService(database.db, (id) => projects.getRootPath(id), {
     onError: (err, projectId) => app.log.error({ err, projectId }, "code analysis failed"),
   });
@@ -118,6 +137,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
 
   // Stop background work before the caller closes the database.
   app.addHook("onClose", async () => {
+    clearInterval(sweepTimer);
     await index.shutdown();
     await codeIntel.shutdown();
   });
@@ -131,6 +151,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(contextPreviewRoutes({ projects, context }));
       await api.register(sessionRoutes({ projects, sessions }));
+      await api.register(settingsRoutes({ settings, storage, sessions }));
       await api.register(integrationRoutes({ projects, agents: { claude, codex } }));
       await api.register(agentRoutes({ projects, memory, context, index, git, sessions, queries: codeQueries, changes }), { prefix: "/agent" });
       api.setNotFoundHandler((_req, reply) => reply.code(404).send(errorBody("not_found", "Unknown API route")));

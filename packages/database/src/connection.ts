@@ -1,5 +1,5 @@
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
@@ -12,7 +12,15 @@ export interface DatabaseHandle {
   db: BuddyDb;
   /** True when a trivial query succeeds; used by the health endpoint. */
   ping(): boolean;
+  /** A consistent copy of the live database (SQLite's online backup, safe while Buddy is running). */
+  backupTo(destination: string): Promise<void>;
   close(): void;
+}
+
+/** How many migrations this build of Buddy knows about. A database with more was written by a newer Buddy. */
+export function knownMigrationCount(): number {
+  const journal = JSON.parse(readFileSync(join(MIGRATIONS_FOLDER, "meta", "_journal.json"), "utf8")) as { entries: unknown[] };
+  return journal.entries.length;
 }
 
 const MIGRATIONS_FOLDER = fileURLToPath(new URL("../migrations", import.meta.url));
@@ -41,6 +49,10 @@ export function openDatabase(filename: string): DatabaseHandle {
       } catch {
         return false;
       }
+    },
+    async backupTo(destination) {
+      mkdirSync(dirname(destination), { recursive: true });
+      await sqlite.backup(destination);
     },
     close() {
       sqlite.close();

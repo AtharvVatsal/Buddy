@@ -57,11 +57,14 @@ export class SessionService {
     private readonly projects: ProjectFinder,
     private readonly clock: () => number = Date.now,
     private readonly newId: () => string = randomUUID,
+    /** Whether recording is switched on in Settings. Asked once per batch. */
+    private readonly isRecording: () => boolean = () => true,
   ) {}
 
   /** Stores a batch of events. Events from folders outside every registered project are dropped, not stored. */
   async ingest(events: AgentEvent[]): Promise<IngestResult> {
-    const result: IngestResult = { accepted: 0, duplicate: 0, ignored: 0 };
+    if (!this.isRecording()) return { accepted: 0, duplicate: 0, ignored: events.length, paused: true };
+    const result: IngestResult = { accepted: 0, duplicate: 0, ignored: 0, paused: false };
     const projectByCwd = new Map<string, string | null>();
 
     // Resolve folders first (async), then write everything in one synchronous transaction.
@@ -169,6 +172,17 @@ export class SessionService {
           .all()
       : [];
     return { session, events, suggestedMemories, truncated: total > rows.length };
+  }
+
+  /** Deletes every recorded session of a project (a privacy control). Returns how many. */
+  removeAll(projectId: string): number {
+    return this.db.delete(sessions).where(eq(sessions.projectId, projectId)).run().changes;
+  }
+
+  /** Deletes sessions whose last activity is older than `days` days, in every project. Returns how many. */
+  purgeOlderThan(days: number): number {
+    const cutoff = this.clock() - days * 24 * 3600_000;
+    return this.db.run(sql`delete from sessions where last_event_at < ${cutoff}`).changes;
   }
 
   /** Deletes one session and all its events (a privacy control). */

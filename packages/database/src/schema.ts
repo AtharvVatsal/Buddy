@@ -289,3 +289,10 @@ export const fileLinks = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.projectId, t.fromPath, t.toPath] }), index("file_links_to_idx").on(t.projectId, t.toPath)],
 );
+
+/** Small key/value preferences (privacy, retention). Values are JSON text; unknown keys are ignored by the app. */
+export const appSettings = sqliteTable("app_settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});

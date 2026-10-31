@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
-import { ProjectIdParamsSchema, SessionDetailQuerySchema, SessionListQuerySchema, SessionParamsSchema, type SessionDetail, type SessionList } from "@buddy/shared";
+import { ProjectIdParamsSchema, SessionDetailQuerySchema, SessionListQuerySchema, SessionParamsSchema, type PurgeResult, type SessionDetail, type SessionList } from "@buddy/shared";
 import type { ProjectService } from "../projects/service";
 import type { SessionService } from "./service";
 
@@ -25,6 +25,9 @@ export const sessionRoutes =
       const { limit } = SessionDetailQuerySchema.parse(req.query);
       return sessions.detail(id, sessionId, limit);
     });
+
+    /** Deletes every recorded session of the project. The UI asks for confirmation first. */
+    app.delete("/projects/:id/sessions", async (req): Promise<PurgeResult> => ({ deletedSessions: sessions.removeAll(projectOf(req.params)) }));
 
     app.delete("/projects/:id/sessions/:sessionId", async (req, reply) => {
       const { sessionId } = SessionParamsSchema.parse(req.params);

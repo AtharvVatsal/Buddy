@@ -43,6 +43,13 @@
       "when": 1793462986441,
       "tag": "0005_organic_ken_ellis",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1793465193366,
+      "tag": "0006_sloppy_sinister_six",
+      "breakpoints": true
     }
   ]
 }

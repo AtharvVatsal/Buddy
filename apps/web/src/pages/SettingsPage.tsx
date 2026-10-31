@@ -1,13 +1,20 @@
-import type { ReactNode } from "react";
+import { DatabaseBackup, Loader2, Trash2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { RETENTION_CHOICES, type StorageSummary } from "@buddy/shared";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useHealth } from "@/features/projects/queries";
+import { useCreateBackup, useDeleteAllSessions, useSettings, useStorage, useUpdateSettings } from "@/features/settings/queries";
+import { useCurrentProject, useHealth } from "@/features/projects/queries";
+import { cn } from "@/lib/cn";
+import { formatBytes, formatNumber, plural, timeAgo } from "@/lib/format";
 import { PageHeader } from "@/layout/PageHeader";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-6 border-b border-line py-3 text-sm last:border-b-0">
-      <dt className="text-muted">{label}</dt>
-      <dd className="text-right">{children}</dd>
+      <dt className="shrink-0 text-muted">{label}</dt>
+      <dd className="min-w-0 break-words text-right">{children}</dd>
     </div>
   );
 }
@@ -20,36 +27,251 @@ function formatUptime(seconds: number): string {
 }
 
 export function SettingsPage() {
-  const { data, isPending, isError } = useHealth();
-
   return (
     <>
-      <PageHeader title="Settings" description="Preferences and diagnostics for this computer." />
-      <div className="max-w-xl px-6 py-8 lg:px-10">
-        <h2 className="text-[15px] font-semibold tracking-tight">Local service</h2>
-        <p className="mt-1 text-sm text-muted">Buddy runs only on this computer and answers only to apps running here.</p>
-        <dl className="mt-4">
-          {isPending ? (
-            <Skeleton className="h-28 w-full" />
-          ) : isError ? (
-            <p role="alert" className="text-sm text-danger">
-              The service isn't answering. Start it with <code className="font-mono">pnpm dev</code>.
-            </p>
-          ) : (
-            <>
-              <Row label="Status">
-                <span className="text-teal">Running</span>
-              </Row>
-              <Row label="Version">
-                <span className="font-mono text-[13px]">{data.version}</span>
-              </Row>
-              <Row label="Database">{data.database === "ok" ? <span className="text-teal">Working</span> : <span className="text-danger">Not responding</span>}</Row>
-              <Row label="Running for">{formatUptime(data.uptimeSeconds)}</Row>
-            </>
-          )}
-        </dl>
-        <p className="mt-8 text-sm text-faint">Theme, privacy, storage and backup settings will appear here as those features arrive.</p>
+      <PageHeader title="Settings" description="What Buddy records, what it keeps, and how to copy it." />
+      <div className="max-w-2xl space-y-12 px-6 py-8 lg:px-10">
+        <Privacy />
+        <Storage />
+        <Service />
       </div>
     </>
+  );
+}
+
+function Privacy() {
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  const { project } = useCurrentProject();
+  const s = settings.data;
+
+  return (
+    <section aria-labelledby="privacy-heading">
+      <h2 id="privacy-heading" className="text-[15px] font-semibold tracking-tight">
+        Privacy
+      </h2>
+      <p className="mt-1 text-sm leading-relaxed text-muted">
+        Buddy stores which tools an agent used, the project files it touched and the category of each command — never prompts, command text, output or file contents. These settings control how much of that is kept.
+      </p>
+
+      {settings.isError ? (
+        <p role="alert" className="mt-4 text-sm text-danger">
+          Couldn't load the settings.
+        </p>
+      ) : !s ? (
+        <Skeleton aria-label="Loading settings" className="mt-4 h-24 w-full" />
+      ) : (
+        <div className="mt-4 divide-y divide-line border-y border-line">
+          <div className="flex items-start justify-between gap-6 py-4">
+            <div>
+              <p id="record-label" className="text-sm font-medium">
+                Record agent activity
+              </p>
+              <p id="record-help" className="mt-0.5 max-w-md text-[13px] leading-relaxed text-muted">
+                {s.privacy.recordSessions ? "Sessions from connected agents appear on the Sessions page." : "Paused: activity from agents is ignored and nothing new is stored. What was recorded before stays until you delete it."}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={s.privacy.recordSessions}
+              aria-labelledby="record-label"
+              aria-describedby="record-help"
+              disabled={update.isPending}
+              onClick={() => update.mutate({ privacy: { recordSessions: !s.privacy.recordSessions } })}
+              className={cn("relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-60", s.privacy.recordSessions ? "border-accent bg-accent" : "border-line-strong bg-raised")}
+            >
+              <span className={cn("absolute top-0.5 size-[18px] rounded-full bg-fg transition-all", s.privacy.recordSessions ? "left-[22px]" : "left-0.5")} />
+            </button>
+          </div>
+
+          <div className="flex items-start justify-between gap-6 py-4">
+            <div>
+              <label htmlFor="retention" className="text-sm font-medium">
+                Keep recorded sessions for
+              </label>
+              <p className="mt-0.5 max-w-md text-[13px] leading-relaxed text-muted">Older sessions are deleted automatically, now and every few hours. Notes and the code index are not affected.</p>
+            </div>
+            <select
+              id="retention"
+              value={s.privacy.sessionRetentionDays ?? ""}
+              disabled={update.isPending}
+              onChange={(e) => update.mutate({ privacy: { sessionRetentionDays: e.target.value === "" ? null : Number(e.target.value) } })}
+              className="h-9 shrink-0 rounded-control border border-line-strong bg-raised px-2 text-sm focus:border-accent focus:outline-none"
+            >
+              <option value="">Until I delete them</option>
+              {RETENTION_CHOICES.map((d) => (
+                <option key={d} value={d}>
+                  {d} days
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-start justify-between gap-6 py-4">
+            <div>
+              <p className="text-sm font-medium">Delete recorded sessions</p>
+              <p className="mt-0.5 max-w-md text-[13px] leading-relaxed text-muted">{project ? `Removes every recorded session for ${project.name}. This can't be undone.` : "Add a project first."}</p>
+            </div>
+            {project ? <DeleteAll projectId={project.id} projectName={project.name} /> : null}
+          </div>
+        </div>
+      )}
+      {update.isError ? (
+        <p role="alert" className="mt-3 text-[13px] text-danger">
+          That didn't save. Try again.
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function DeleteAll({ projectId, projectName }: { projectId: string; projectName: string }) {
+  const [open, setOpen] = useState(false);
+  const purge = useDeleteAllSessions(projectId);
+  return (
+    <>
+      <Button size="sm" className="shrink-0 text-danger hover:text-danger" onClick={() => setOpen(true)}>
+        <Trash2 className="size-3.5" /> Delete all…
+      </Button>
+      <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) purge.reset(); }}>
+        <DialogContent title="Delete all recorded sessions?" description={`Every session Buddy recorded for ${projectName} will be removed, with its timeline. Notes, the code index and your agent connections are not affected.`}>
+          {purge.data ? (
+            <div className="space-y-4" aria-live="polite">
+              <p className="text-sm text-teal">{purge.data.deletedSessions === 0 ? "There were no sessions to delete." : `Deleted ${plural(purge.data.deletedSessions, "session")}.`}</p>
+              <div className="flex justify-end">
+                <DialogClose asChild>
+                  <Button variant="primary">Done</Button>
+                </DialogClose>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {purge.isError ? (
+                <p role="alert" className="text-[13px] text-danger">
+                  Couldn't delete them. Try again.
+                </p>
+              ) : null}
+              <div className="flex justify-end gap-2">
+                <DialogClose asChild>
+                  <Button variant="ghost">Cancel</Button>
+                </DialogClose>
+                <Button variant="danger" disabled={purge.isPending} onClick={() => purge.mutate()}>
+                  {purge.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+                  Delete all sessions
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function Storage() {
+  const storage = useStorage();
+  const backup = useCreateBackup();
+  const s = storage.data;
+
+  return (
+    <section aria-labelledby="storage-heading">
+      <h2 id="storage-heading" className="text-[15px] font-semibold tracking-tight">
+        Storage and backups
+      </h2>
+      <p className="mt-1 text-sm leading-relaxed text-muted">Everything Buddy knows lives in one database file on this computer. A backup is a complete, checked copy of it.</p>
+
+      {storage.isError ? (
+        <p role="alert" className="mt-4 text-sm text-danger">
+          Couldn't read the storage details.
+        </p>
+      ) : !s ? (
+        <Skeleton aria-label="Loading storage" className="mt-4 h-40 w-full" />
+      ) : (
+        <>
+          <dl className="mt-4">
+            <Row label="Data folder">
+              <span className="font-mono text-[12px]">{s.dataDir}</span>
+            </Row>
+            <Row label="Database size">{formatBytes(s.databaseBytes)}</Row>
+            <Row label="Holds">{summaryText(s)}</Row>
+          </dl>
+
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <Button variant="primary" onClick={() => backup.mutate()} disabled={backup.isPending}>
+              {backup.isPending ? <Loader2 className="size-4 animate-spin" /> : <DatabaseBackup className="size-4" />}
+              Back up now
+            </Button>
+            {backup.isError ? (
+              <span role="alert" className="text-[13px] text-danger">
+                The backup failed. Check that the disk has space.
+              </span>
+            ) : backup.data ? (
+              <span role="status" className="text-[13px] text-teal">
+                Saved {backup.data.name} ({formatBytes(backup.data.sizeBytes)}).
+              </span>
+            ) : null}
+          </div>
+
+          <h3 className="mt-6 text-[13px] font-medium">Backups ({s.backups.length})</h3>
+          {s.backups.length === 0 ? (
+            <p className="mt-1.5 text-[13px] text-muted">No backups yet. The newest ten are kept in {s.backupsDir}.</p>
+          ) : (
+            <ul className="mt-1.5 divide-y divide-line/60 text-sm">
+              {s.backups.map((b) => (
+                <li key={b.name} className="flex items-baseline justify-between gap-4 py-2">
+                  <span className="min-w-0 truncate font-mono text-[12px]" title={b.path}>
+                    {b.name}
+                  </span>
+                  <span className="shrink-0 text-[12px] text-muted">
+                    {formatBytes(b.sizeBytes)} · {timeAgo(b.createdAt)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-4 max-w-xl text-[13px] leading-relaxed text-muted">
+            To restore one, quit Buddy and run <code className="font-mono text-[12px]">buddy restore &lt;file&gt;</code> from a terminal. Buddy keeps the database it replaces, so a restore can be undone. The newest ten backups are kept.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function summaryText(s: StorageSummary): string {
+  const c = s.counts;
+  return `${plural(c.projects, "project")}, ${plural(c.memories, "note")}, ${plural(c.sessions, "session")} (${formatNumber(c.sessionEvents)} events), ${formatNumber(c.indexedFiles)} indexed files, ${formatNumber(c.symbols)} definitions`;
+}
+
+function Service() {
+  const { data, isPending, isError } = useHealth();
+  return (
+    <section aria-labelledby="service-heading">
+      <h2 id="service-heading" className="text-[15px] font-semibold tracking-tight">
+        Local service
+      </h2>
+      <p className="mt-1 text-sm text-muted">Buddy runs only on this computer and answers only to apps running here.</p>
+      <dl className="mt-4">
+        {isPending ? (
+          <Skeleton className="h-28 w-full" />
+        ) : isError ? (
+          <p role="alert" className="text-sm text-danger">
+            The service isn't answering. Start it with <code className="font-mono">buddy start</code>.
+          </p>
+        ) : (
+          <>
+            <Row label="Status">
+              <span className="text-teal">Running</span>
+            </Row>
+            <Row label="Version">
+              <span className="font-mono text-[13px]">{data.version}</span>
+            </Row>
+            <Row label="Database">{data.database === "ok" ? <span className="text-teal">Working</span> : <span className="text-danger">Not responding</span>}</Row>
+            <Row label="Running for">{formatUptime(data.uptimeSeconds)}</Row>
+          </>
+        )}
+      </dl>
+    </section>
   );
 }

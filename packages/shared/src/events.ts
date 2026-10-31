@@ -88,5 +88,7 @@ export const IngestResultSchema = z.object({
   duplicate: z.number().int().nonnegative(),
   /** Events from folders that are not in any registered project; deliberately not stored. */
   ignored: z.number().int().nonnegative(),
+  /** Recording is switched off in Settings, so nothing was stored. */
+  paused: z.boolean().default(false),
 });
 export type IngestResult = z.infer<typeof IngestResultSchema>;

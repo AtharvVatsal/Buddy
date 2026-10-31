@@ -1,0 +1,23 @@
+import type { FastifyPluginAsync } from "fastify";
+import { UpdateSettingsSchema, type BackupFile, type Settings, type StorageSummary } from "@buddy/shared";
+import type { SessionService } from "../sessions/service";
+import type { StorageService } from "../storage/service";
+import type { SettingsService } from "./service";
+
+/** Preferences, storage figures and backups. Browser-only: nothing here is reachable by agents. */
+export const settingsRoutes =
+  ({ settings, storage, sessions }: { settings: SettingsService; storage: StorageService; sessions: Pick<SessionService, "purgeOlderThan"> }): FastifyPluginAsync =>
+  async (app) => {
+    app.get("/settings", async (): Promise<Settings> => settings.get());
+
+    app.put("/settings", async (req): Promise<Settings> => {
+      const updated = settings.update(UpdateSettingsSchema.parse(req.body));
+      // Choosing a retention period applies it now, not at the next scheduled sweep.
+      if (updated.privacy.sessionRetentionDays !== null) sessions.purgeOlderThan(updated.privacy.sessionRetentionDays);
+      return updated;
+    });
+
+    app.get("/storage", async (): Promise<StorageSummary> => storage.summary());
+
+    app.post("/storage/backups", async (_req, reply): Promise<BackupFile> => reply.code(201).send(await storage.create()));
+  };

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
-import type { IndexRun, IndexSummary, Memory, Project } from "@buddy/shared";
+import type { ClaudeStatus, ConnectPlan, ConnectResult, IndexRun, IndexSummary, Memory, Project, SessionDetail, SessionEvent, SessionSummary, Verification } from "@buddy/shared";
 import { App } from "@/App";
 
 export const project: Project = {
@@ -72,6 +72,55 @@ export const makeMemory = (over: Partial<Memory> = {}): Memory => ({
   ...over,
 });
 
+export const makeSession = (over: Partial<SessionSummary> = {}): SessionSummary => ({
+  id: "s1",
+  projectId: "p1",
+  agent: "claude-code",
+  state: "ended",
+  startedAt: "2026-10-31T09:00:00.000Z",
+  endedAt: "2026-10-31T09:12:00.000Z",
+  lastEventAt: "2026-10-31T09:12:00.000Z",
+  durationSeconds: 720,
+  counts: { toolCalls: 14, filesRead: 6, filesChanged: 3, commands: 4, failures: 1, testsRun: 2, testsPassed: 1, testsFailed: 1 },
+  lastTest: { passed: true, exitCode: 0, at: "2026-10-31T09:11:00.000Z" },
+  touchedSensitive: false,
+  endReason: "prompt_input_exit",
+  ...over,
+});
+
+let seq = 0;
+export const makeEvent = (over: Partial<SessionEvent> = {}): SessionEvent => ({ seq: ++seq, at: "2026-10-31T09:01:00.000Z", kind: "tool", source: null, tool: null, ...over });
+export const toolEvent = (tool: Partial<NonNullable<SessionEvent["tool"]>>, at = "2026-10-31T09:01:00.000Z"): SessionEvent =>
+  makeEvent({ at, tool: { name: "Read", kind: "read", ok: true, interrupted: false, durationMs: null, path: "src/a.ts", sensitive: false, command: null, ...tool } });
+
+export const makeClaudeStatus = (over: Partial<ClaudeStatus> = {}): ClaudeStatus => ({
+  installed: true,
+  version: "2.1.316 (Claude Code)",
+  hooks: { project: { file: "C:/work/my-app/.claude/settings.local.json", state: "missing" }, user: { file: "C:/Users/dev/.claude/settings.json", state: "missing" } },
+  mcp: { state: "missing", scope: null, detail: null },
+  overall: "not_connected",
+  lastSession: null,
+  ...over,
+});
+
+export const connectedStatus = (): ClaudeStatus =>
+  makeClaudeStatus({
+    hooks: { project: { file: "C:/work/my-app/.claude/settings.local.json", state: "installed" }, user: { file: "C:/Users/dev/.claude/settings.json", state: "missing" } },
+    mcp: { state: "connected", scope: "project", detail: null },
+    overall: "connected",
+  });
+
+export const makePlan = (over: Partial<ConnectPlan> = {}): ConnectPlan => ({
+  scope: "project",
+  steps: [
+    { id: "hooks", title: "Record what Claude Code does", detail: "Adds 6 hooks. They send Buddy only the tool used, never prompts, commands, output or file contents.", available: true, file: "C:/work/my-app/.claude/settings.local.json", fileExists: false, after: '{"hooks":{"Stop":[]}}', changes: ["Create .claude/settings.local.json in the project", "Add a SessionStart hook"] },
+    { id: "mcp", title: "Let Claude read and suggest project memory", detail: 'Registers the "buddy" MCP server with Claude Code (this project only).', available: true, after: "claude mcp add buddy -s local -- node x", changes: ['Register the "buddy" MCP server'] },
+  ],
+  warnings: ["This file is not git-ignored in the project."],
+  willBackUp: ["C:/Users/dev/.claude.json"],
+  ...over,
+});
+
 /** Mutable index state shared with the fake API so tests can steer it. */
 interface FakeIndex {
   run: IndexRun | null;
@@ -79,8 +128,29 @@ interface FakeIndex {
 }
 
 /** A tiny in-memory fake of the Buddy API. */
-export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {}, initialMemories: Memory[] = []) {
+export interface FakeAgents {
+  sessions: SessionSummary[];
+  details: Record<string, SessionDetail>;
+  claude: ClaudeStatus;
+  plan: ConnectPlan;
+  /** When set, previewing fails with this message (HTTP 400). */
+  previewError: string | null;
+  connectResult: ConnectResult | null;
+  verification: Verification;
+}
+
+export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {}, initialMemories: Memory[] = [], agentState: Partial<FakeAgents> = {}) {
   const memories: Memory[] = [...initialMemories];
+  const agents: FakeAgents = {
+    sessions: [],
+    details: {},
+    claude: makeClaudeStatus(),
+    plan: makePlan(),
+    previewError: null,
+    connectResult: null,
+    verification: { hooks: { ok: true, message: 'The hook reached Buddy and recognised this folder as "my-app".' }, mcp: { ok: true, message: "Claude Code started the Buddy MCP server successfully." } },
+    ...agentState,
+  };
   const projects = [...initial];
   const idx: FakeIndex = { run: completedRun, summary, ...index };
   const calls: { method: string; url: string; body?: unknown }[] = [];
@@ -97,6 +167,35 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       const created: Project = { ...project, id: `p${projects.length + 1}`, name: body.name ?? "created", rootPath: body.path };
       projects.push(created);
       return json(created, 201);
+    }
+    const sessionRoute = /^\/api\/projects\/[^/?]+\/sessions(?:\/([^/?]+))?(?:\?.*)?$/.exec(url);
+    if (sessionRoute) {
+      const sid = sessionRoute[1];
+      if (!sid) return json({ sessions: agents.sessions });
+      const found = agents.sessions.find((x) => x.id === sid);
+      if (!found) return json({ error: { code: "not_found", message: "Session not found" } }, 404);
+      if (method === "DELETE") {
+        agents.sessions = agents.sessions.filter((x) => x.id !== sid);
+        return new Response(null, { status: 204 });
+      }
+      return json(agents.details[sid] ?? { session: found, events: [], suggestedMemories: [], truncated: false });
+    }
+    const claudeRoute = /^\/api\/projects\/[^/]+\/integrations\/claude(?:\/(preview|connect|disconnect|verify))?$/.exec(url);
+    if (claudeRoute) {
+      const action = claudeRoute[1];
+      if (!action) return json(agents.claude);
+      if (action === "verify") return json(agents.verification);
+      if (action === "preview") {
+        if (agents.previewError) return json({ error: { code: "validation_error", message: agents.previewError } }, 400);
+        return json({ ...agents.plan, scope: body.scope });
+      }
+      const result: ConnectResult =
+        agents.connectResult ??
+        (action === "connect"
+          ? { ok: true, steps: [{ id: "hooks", ok: true, message: "Hooks written." }, { id: "mcp", ok: true, message: "MCP server registered." }], backups: ["C:/buddy/backups/claude/x-settings.local.json"], verification: agents.verification, status: connectedStatus() }
+          : { ok: true, steps: [{ id: "hooks", ok: true, message: "Removed 6 Buddy hooks." }, { id: "mcp", ok: true, message: "MCP server unregistered." }], backups: [], verification: null, status: makeClaudeStatus() });
+      agents.claude = result.status;
+      return json(result);
     }
     if (/^\/api\/projects\/[^/]+\/context$/.test(url) && method === "POST") {
       const words = String(body.task ?? "").toLowerCase().split(/\W+/).filter((w: string) => w.length >= 4);
@@ -214,7 +313,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     return json({ error: { code: "not_found", message: "nope" } }, 404);
   });
   vi.stubGlobal("fetch", fetchMock);
-  return { calls, idx, memories };
+  return { calls, idx, memories, agents };
 }
 
 export function renderApp(route = "/") {

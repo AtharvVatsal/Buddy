@@ -1,0 +1,202 @@
+import { AlertTriangle, CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { useState } from "react";
+import type { ConnectResult, IntegrationScope, PlanStep } from "@buddy/shared";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { ApiClientError } from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { useClaudeConnect, useClaudeDisconnect, useClaudePreview } from "./queries";
+
+interface Props {
+  projectId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Which action the dialog performs. */
+  mode: "connect" | "disconnect";
+  /** The scope to preselect (e.g. where Buddy is currently installed when disconnecting). */
+  initialScope?: IntegrationScope;
+}
+
+const SCOPES: { id: IntegrationScope; title: string; text: string }[] = [
+  { id: "project", title: "This project only", text: "Recommended. Buddy adds its hooks to the project's own local settings file and registers its MCP server for this project." },
+  { id: "user", title: "All my projects", text: "Buddy adds its hooks to your user-wide Claude Code settings. Projects not added to Buddy are ignored, but the hook still starts for each event." },
+];
+
+export function ConnectDialog({ projectId, open, onOpenChange, mode, initialScope = "project" }: Props) {
+  const title = mode === "connect" ? "Connect Claude Code" : "Disconnect Claude Code";
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent wide title={title} description={mode === "connect" ? "Buddy will show exactly what it is going to change before it changes anything." : "Buddy removes only what it added. Everything else in your settings stays as it is."}>
+        {open ? <Body key={mode} {...{ projectId, mode, initialScope }} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Body({ projectId, mode, initialScope }: { projectId: string; mode: "connect" | "disconnect"; initialScope: IntegrationScope }) {
+  const [scope, setScope] = useState<IntegrationScope>(initialScope);
+  const connect = useClaudeConnect(projectId);
+  const disconnect = useClaudeDisconnect(projectId);
+  const action = mode === "connect" ? connect : disconnect;
+  const preview = useClaudePreview(projectId, scope, mode === "connect" && !action.data);
+
+  if (action.data) return <Result result={action.data} mode={mode} />;
+
+  const previewError = preview.error ? (preview.error instanceof ApiClientError ? preview.error.message : "Couldn't prepare the preview.") : null;
+  const actionError = action.error ? (action.error instanceof ApiClientError ? action.error.message : "That didn't work.") : null;
+  const canGo = !action.isPending && (mode === "disconnect" || (preview.isSuccess && !previewError));
+
+  return (
+    <div className="space-y-5">
+      <fieldset className="space-y-2">
+        <legend className="mb-1 text-[13px] font-medium">Where should this apply?</legend>
+        {SCOPES.map((s) => (
+          <label key={s.id} className={cn("flex cursor-pointer gap-3 rounded-control border px-3.5 py-3 transition-colors", scope === s.id ? "border-accent bg-accent-soft" : "border-line-strong hover:border-faint")}>
+            <input type="radio" name="scope" value={s.id} checked={scope === s.id} onChange={() => setScope(s.id)} className="mt-1 accent-[var(--color-accent)]" />
+            <span>
+              <span className="block text-sm font-medium">{s.title}</span>
+              <span className="mt-0.5 block text-[13px] leading-relaxed text-muted">{s.text}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+
+      {mode === "connect" ? (
+        preview.isPending ? (
+          <p aria-busy="true" className="flex items-center gap-2 text-sm text-muted">
+            <Loader2 className="size-4 animate-spin" /> Checking what would change…
+          </p>
+        ) : previewError ? (
+          <p role="alert" className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+            {previewError}
+          </p>
+        ) : preview.data ? (
+          <div className="space-y-4">
+            {preview.data.steps.map((step) => (
+              <StepView key={step.id} step={step} />
+            ))}
+            {preview.data.warnings.length > 0 ? (
+              <ul className="space-y-1.5">
+                {preview.data.warnings.map((w) => (
+                  <li key={w} className="flex gap-2 rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn">
+                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                    <span>{w}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {preview.data.willBackUp.length > 0 ? (
+              <div className="text-[13px] text-muted">
+                <p>Buddy copies these files to its own backup folder first:</p>
+                <ul className="mt-1 space-y-0.5">
+                  {preview.data.willBackUp.map((f) => (
+                    <li key={f} className="break-all font-mono text-[12px] text-faint">
+                      {f}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : null
+      ) : (
+        <p className="text-sm text-muted">
+          This removes Buddy's hooks from the {scope === "project" ? "project's local" : "user"} settings file and unregisters its MCP server from Claude Code. Notes, memories and recorded sessions in Buddy are kept.
+        </p>
+      )}
+
+      {actionError ? (
+        <p role="alert" className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+          {actionError}
+        </p>
+      ) : null}
+
+      <div className="flex justify-end gap-2">
+        <DialogClose asChild>
+          <Button variant="ghost">Cancel</Button>
+        </DialogClose>
+        <Button variant={mode === "connect" ? "primary" : "danger"} disabled={!canGo} onClick={() => action.mutate(scope)}>
+          {action.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+          {mode === "connect" ? (action.isPending ? "Connecting…" : "Connect Claude Code") : action.isPending ? "Disconnecting…" : "Disconnect"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function StepView({ step }: { step: PlanStep }) {
+  return (
+    <section aria-label={step.title} className={cn("rounded-control border px-4 py-3", step.available ? "border-line-strong" : "border-line opacity-70")}>
+      <h3 className="text-sm font-medium">{step.title}</h3>
+      <p className="mt-0.5 text-[13px] leading-relaxed text-muted">{step.detail}</p>
+      {step.file ? <p className="mt-1.5 break-all font-mono text-[12px] text-faint">{step.file}</p> : null}
+      {step.changes.length > 0 ? (
+        <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[13px] text-fg/90">
+          {step.changes.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+      ) : null}
+      {step.after ? (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-[13px] text-accent-strong">Show exactly what will be written</summary>
+          <pre className="mt-2 max-h-56 overflow-auto rounded-control bg-canvas p-3 font-mono text-[12px] leading-relaxed text-muted">{step.after}</pre>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
+function Result({ result, mode }: { result: ConnectResult; mode: "connect" | "disconnect" }) {
+  return (
+    <div className="space-y-4" aria-live="polite">
+      <p className={cn("text-sm font-medium", result.ok ? "text-teal" : "text-warn")}>
+        {result.ok ? (mode === "connect" ? "Claude Code is connected." : "Claude Code is disconnected.") : mode === "connect" ? "Connected, with problems." : "Disconnected, with problems."}
+      </p>
+
+      <ul className="space-y-2">
+        {result.steps.map((s) => (
+          <Line key={s.id} ok={s.ok} text={s.message} />
+        ))}
+        {result.verification ? (
+          <>
+            <Line ok={result.verification.hooks.ok} text={result.verification.hooks.message} label="Hooks check" />
+            <Line ok={result.verification.mcp.ok} text={result.verification.mcp.message} label="MCP server check" />
+          </>
+        ) : null}
+      </ul>
+
+      {result.backups.length > 0 ? (
+        <div className="text-[13px] text-muted">
+          <p>Copies of the files Buddy changed are in its backup folder:</p>
+          <ul className="mt-1 space-y-0.5">
+            {result.backups.map((b) => (
+              <li key={b} className="break-all font-mono text-[12px] text-faint">
+                {b}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className="flex justify-end">
+        <DialogClose asChild>
+          <Button variant="primary">Done</Button>
+        </DialogClose>
+      </div>
+    </div>
+  );
+}
+
+function Line({ ok, text, label }: { ok: boolean; text: string; label?: string }) {
+  const Icon = ok ? CheckCircle2 : XCircle;
+  return (
+    <li className="flex items-start gap-2 text-[13px]">
+      <Icon className={cn("mt-0.5 size-4 shrink-0", ok ? "text-teal" : "text-danger")} aria-label={ok ? "Succeeded" : "Failed"} />
+      <span className={ok ? "text-fg/90" : "text-danger"}>
+        {label ? <span className="font-medium">{label}: </span> : null}
+        {text}
+      </span>
+    </li>
+  );
+}

@@ -1,4 +1,4 @@
-import { Activity, GitCompareArrows, PlugZap, type LucideIcon } from "lucide-react";
+import { GitCompareArrows, type LucideIcon } from "lucide-react";
 import { State } from "@/components/ui/state";
 import { PageHeader } from "@/layout/PageHeader";
 
@@ -12,26 +12,12 @@ interface ModuleCopy {
 
 /** Modules from the spec that are not built yet. Each says plainly what it will do. */
 const MODULES = {
-  sessions: {
-    title: "Sessions",
-    icon: Activity,
-    tagline: "What your coding agents did, in order.",
-    heading: "No sessions recorded",
-    body: "Once Claude Code is connected, each working session will appear here with a timeline of files read, files changed and test runs. Connecting agents isn't available yet.",
-  },
   changes: {
     title: "Changes",
     icon: GitCompareArrows,
     tagline: "What a change could affect, and why it matters.",
     heading: "No changes to analyse",
     body: "Changes made by agents will be shown with the files they touch, what depends on them and the reasons for any warning. Change analysis isn't available yet.",
-  },
-  integrations: {
-    title: "Integrations",
-    icon: PlugZap,
-    tagline: "Connect Buddy to your coding agents.",
-    heading: "No agents connected",
-    body: "Claude Code will be connected here, with a preview and a backup of any setting Buddy changes. Integrations aren't available yet.",
   },
 } satisfies Record<string, ModuleCopy>;
 

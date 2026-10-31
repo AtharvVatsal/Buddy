@@ -64,8 +64,8 @@ describe("with a registered project", () => {
 
   it("is honest about modules that aren't built yet", async () => {
     fakeApi([project]);
-    renderApp("/sessions");
-    expect(await screen.findByRole("heading", { name: "No sessions recorded" })).toBeInTheDocument();
+    renderApp("/changes");
+    expect(await screen.findByRole("heading", { name: "No changes to analyse" })).toBeInTheDocument();
     expect(screen.getByText(/isn't available yet/i)).toBeInTheDocument();
   });
 

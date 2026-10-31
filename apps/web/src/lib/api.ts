@@ -1,6 +1,9 @@
 import { z } from "zod";
 import {
   ApiErrorSchema,
+  ClaudeStatusSchema,
+  ConnectPlanSchema,
+  ConnectResultSchema,
   ContextPackSchema,
   GitSummarySchema,
   HealthSchema,
@@ -10,11 +13,15 @@ import {
   MemorySchema,
   MemorySummarySchema,
   ProjectSchema,
+  SessionDetailSchema,
+  SessionListSchema,
   SimilarMemoriesSchema,
+  VerificationSchema,
   type ContextRequest,
   type CreateMemoryInput,
   type CreateProjectInput,
   type ErrorCode,
+  type IntegrationScope,
   type MemoryListQuery,
   type UpdateMemoryInput,
 } from "@buddy/shared";
@@ -81,8 +88,23 @@ export const api = {
     request(`${memoriesPath(projectId)}/${encodeURIComponent(memoryId)}`, z.undefined(), { method: "DELETE" }),
   previewContext: (projectId: string, input: ContextRequest) =>
     request(`/projects/${encodeURIComponent(projectId)}/context`, ContextPackSchema, { method: "POST", body: JSON.stringify(input) }),
+  sessions: (projectId: string, limit = 30) => request(`/projects/${encodeURIComponent(projectId)}/sessions?limit=${limit}`, SessionListSchema),
+  session: (projectId: string, sessionId: string, limit = 2000) =>
+    request(`/projects/${encodeURIComponent(projectId)}/sessions/${encodeURIComponent(sessionId)}?limit=${limit}`, SessionDetailSchema),
+  deleteSession: (projectId: string, sessionId: string) =>
+    request(`/projects/${encodeURIComponent(projectId)}/sessions/${encodeURIComponent(sessionId)}`, z.undefined(), { method: "DELETE" }),
+
+  claudeStatus: (projectId: string) => request(`${claudePath(projectId)}`, ClaudeStatusSchema),
+  claudePreview: (projectId: string, scope: IntegrationScope) => request(`${claudePath(projectId)}/preview`, ConnectPlanSchema, { method: "POST", body: JSON.stringify({ scope }) }),
+  claudeConnect: (projectId: string, scope: IntegrationScope) =>
+    request(`${claudePath(projectId)}/connect`, ConnectResultSchema, { method: "POST", body: JSON.stringify({ scope, confirm: true }) }),
+  claudeDisconnect: (projectId: string, scope: IntegrationScope) =>
+    request(`${claudePath(projectId)}/disconnect`, ConnectResultSchema, { method: "POST", body: JSON.stringify({ scope, confirm: true }) }),
+  claudeVerify: (projectId: string) => request(`${claudePath(projectId)}/verify`, VerificationSchema, { method: "POST" }),
+
   similarMemories: (projectId: string, input: { title: string; excludeId?: string }) =>
     request(`${memoriesPath(projectId)}/similar`, SimilarMemoriesSchema, { method: "POST", body: JSON.stringify(input) }),
 };
 
+const claudePath = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/integrations/claude`;
 const memoriesPath = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/memories`;

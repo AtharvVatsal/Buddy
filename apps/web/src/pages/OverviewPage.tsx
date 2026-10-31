@@ -1,4 +1,4 @@
-import { AlertTriangle, FolderX, GitFork, PlugZap, ServerCrash } from "lucide-react";
+import { AlertTriangle, FolderX, GitFork, ServerCrash } from "lucide-react";
 import type { Project } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -6,6 +6,7 @@ import { State } from "@/components/ui/state";
 import { CommitRail, NoCommitsYet, RepositoryHeader } from "@/features/git/CommitRail";
 import { CodebaseSection } from "@/features/indexing/CodebaseSection";
 import { MemorySection } from "@/features/memory/MemorySection";
+import { AgentSection } from "@/features/sessions/AgentSection";
 import { RemoveProjectButton } from "@/features/projects/RemoveProjectDialog";
 import { useCurrentProject, useProjectGit } from "@/features/projects/queries";
 import { PageHeader } from "@/layout/PageHeader";
@@ -30,7 +31,7 @@ export function OverviewPage() {
           <MemorySection project={project} />
           <RepositorySection project={project} />
         </div>
-        <NextSteps />
+        <AgentSection project={project} />
       </div>
     </>
   );
@@ -104,32 +105,5 @@ function RepositorySection({ project }: { project: Project }) {
         )}
       </div>
     </section>
-  );
-}
-
-/** Honest placeholders: these capabilities do not exist yet, so no numbers are shown. */
-function NextSteps() {
-  const steps = [
-    { icon: PlugZap, title: "Connect Claude Code", text: "Let Claude retrieve project context and see what it did." },
-  ];
-
-  return (
-    <aside aria-labelledby="next-heading" className="xl:border-l xl:border-line xl:pl-10">
-      <h2 id="next-heading" className="text-[15px] font-semibold tracking-tight">
-        Coming next
-      </h2>
-      <p className="mt-1 text-sm text-muted">Not available in this version yet.</p>
-      <ul className="mt-5 space-y-5">
-        {steps.map(({ icon: Icon, title, text }) => (
-          <li key={title} className="flex gap-3">
-            <Icon className="mt-0.5 size-[18px] shrink-0 text-faint" strokeWidth={1.6} />
-            <div>
-              <p className="text-sm font-medium text-fg/80">{title}</p>
-              <p className="mt-0.5 text-[13px] leading-relaxed text-faint">{text}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </aside>
   );
 }

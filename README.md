@@ -4,7 +4,7 @@
 
 Buddy is a local-first intelligence layer that runs alongside coding agents such as Claude Code. It keeps what matters about a project — decisions, conventions, lessons, the shape of the code — and makes that history available to you and your agent. Buddy is not a coding agent and never changes your code.
 
-> **Status:** early development — Phase 0 (foundation). You can register local projects and see live Git state. Memory, indexing and agent integrations are not built yet. See `docs/ROADMAP.md`.
+> **Status:** early development — Phases 0–1 done. You can register local projects, see live Git state, and get an index of each project's files (languages, lines, folders) with secret-looking files skipped. Memory and agent integrations are not built yet. See `docs/ROADMAP.md`.
 
 ## Quick start
 ```

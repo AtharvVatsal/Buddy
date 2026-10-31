@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ApiErrorSchema,
+  ContextPackSchema,
   GitSummarySchema,
   HealthSchema,
   IndexRunSchema,
@@ -10,6 +11,7 @@ import {
   MemorySummarySchema,
   ProjectSchema,
   SimilarMemoriesSchema,
+  type ContextRequest,
   type CreateMemoryInput,
   type CreateProjectInput,
   type ErrorCode,
@@ -77,6 +79,8 @@ export const api = {
     request(`${memoriesPath(projectId)}/${encodeURIComponent(memoryId)}`, MemorySchema, { method: "PATCH", body: JSON.stringify(patch) }),
   deleteMemory: (projectId: string, memoryId: string) =>
     request(`${memoriesPath(projectId)}/${encodeURIComponent(memoryId)}`, z.undefined(), { method: "DELETE" }),
+  previewContext: (projectId: string, input: ContextRequest) =>
+    request(`/projects/${encodeURIComponent(projectId)}/context`, ContextPackSchema, { method: "POST", body: JSON.stringify(input) }),
   similarMemories: (projectId: string, input: { title: string; excludeId?: string }) =>
     request(`${memoriesPath(projectId)}/similar`, SimilarMemoriesSchema, { method: "POST", body: JSON.stringify(input) }),
 };

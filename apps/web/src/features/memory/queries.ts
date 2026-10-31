@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CreateMemoryInput, MemoryCategory, MemoryStatus, UpdateMemoryInput } from "@buddy/shared";
+import type { ContextRequest, CreateMemoryInput, MemoryCategory, MemoryStatus, UpdateMemoryInput } from "@buddy/shared";
 import { api } from "@/lib/api";
 
 export interface MemoryFilters {
   q?: string;
   status?: MemoryStatus;
   category?: MemoryCategory;
+  /** false = agent suggestions still waiting for review. */
+  verified?: boolean;
   limit?: number;
 }
 
@@ -23,7 +25,10 @@ export const memoryKeys = {
 export function useMemories(projectId: string, filters: MemoryFilters) {
   return useQuery({
     queryKey: memoryKeys.list(projectId, filters),
-    queryFn: () => api.listMemories(projectId, filters),
+    queryFn: () => {
+      const { verified, ...rest } = filters;
+      return api.listMemories(projectId, { ...rest, ...(verified === undefined ? {} : { verified: verified ? "true" : "false" }) });
+    },
     // Keep the previous results on screen while a new search loads, so typing doesn't flash the list.
     placeholderData: (previous) => previous,
   });
@@ -80,4 +85,9 @@ export function useDeleteMemory(projectId: string) {
       void qc.invalidateQueries({ queryKey: memoryKeys.all(projectId) });
     },
   });
+}
+
+/** Builds the context pack an agent would receive for a task. Read-only: nothing is recorded. */
+export function usePreviewContext(projectId: string) {
+  return useMutation({ mutationFn: (input: ContextRequest) => api.previewContext(projectId, input) });
 }

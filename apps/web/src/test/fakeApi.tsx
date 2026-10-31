@@ -98,6 +98,38 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       projects.push(created);
       return json(created, 201);
     }
+    if (/^\/api\/projects\/[^/]+\/context$/.test(url) && method === "POST") {
+      const words = String(body.task ?? "").toLowerCase().split(/\W+/).filter((w: string) => w.length >= 4);
+      const chosen = memories.filter(
+        (m) => m.verified && m.status !== "archived" && words.some((w: string) => `${m.title} ${m.content}`.toLowerCase().includes(w)),
+      );
+      return json({
+        project: { id: "p1", name: "my-app" },
+        task: body.task ?? "",
+        files: body.files ?? [],
+        generatedAt: new Date().toISOString(),
+        items: chosen.map((m) => ({
+          memoryId: m.id,
+          category: m.category,
+          title: m.title,
+          content: m.content,
+          contentTruncated: false,
+          reason: m.reason,
+          status: m.status,
+          pinned: m.pinned,
+          recordedBy: m.sourceAgent,
+          updatedAt: m.updatedAt,
+          missingFiles: m.missingFiles,
+          why: [`Matches: ${words.find((w: string) => `${m.title} ${m.content}`.toLowerCase().includes(w))}`],
+        })),
+        relatedFiles: (body.files ?? []).length ? [{ path: "tests/jwt.test.ts", isTest: true, why: "Test with a matching name for jwt.ts" }] : [],
+        omitted: 0,
+        otherRestrictions: 2,
+        unreviewedHidden: memories.filter((m) => !m.verified && m.status !== "archived").length,
+        indexed: true,
+        approxChars: chosen.reduce((n, m) => n + m.title.length + m.content.length, 0),
+      });
+    }
     const memoryRoute = /^\/api\/projects\/[^/?]+\/memories(\/[^/?]+)?(\?.*)?$/.exec(url);
     if (memoryRoute) {
       const sub = memoryRoute[1]?.slice(1);
@@ -105,7 +137,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       if (!sub && method === "GET") {
         const needle = query.get("q")?.toLowerCase();
         const out = memories
-          .filter((m) => (!query.get("status") || m.status === query.get("status")) && (!query.get("category") || m.category === query.get("category")))
+          .filter((m) => (!query.get("status") || m.status === query.get("status")) && (!query.get("category") || m.category === query.get("category")) && (query.get("verified") === null || String(m.verified) === query.get("verified")))
           .filter((m) => !needle || `${m.title} ${m.content} ${m.reason ?? ""}`.toLowerCase().includes(needle))
           .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt))
           .slice(0, Number(query.get("limit") ?? 200))
@@ -124,7 +156,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
           byStatus[m.status]++;
           if (m.status !== "archived") byCategory[m.category]++;
         }
-        return json({ total: memories.length, pinned: memories.filter((m) => m.pinned).length, byStatus, byCategory });
+        return json({ total: memories.length, pinned: memories.filter((m) => m.pinned).length, unreviewed: memories.filter((m) => !m.verified && m.status !== "archived").length, byStatus, byCategory });
       }
       if (sub === "similar" && method === "POST") {
         const wanted = String(body.title).trim().toLowerCase();

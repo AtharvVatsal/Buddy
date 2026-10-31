@@ -56,6 +56,13 @@ export function MemorySection({ project }: { project: Project }) {
               ) : null}
               {summary.data!.pinned > 0 ? <>, {summary.data!.pinned} pinned</> : null}
             </p>
+            {summary.data!.unreviewed > 0 ? (
+              <p className="mt-2 text-sm">
+                <Link to="/memory?review=1" className="font-medium text-warn underline-offset-2 hover:underline">
+                  {summary.data!.unreviewed === 1 ? "1 note suggested by an agent needs" : `${summary.data!.unreviewed} notes suggested by agents need`} your review
+                </Link>
+              </p>
+            ) : null}
             {recent.data && recent.data.length > 0 ? (
               <ul className="mt-3 divide-y divide-line/60 border-y border-line/60">
                 {recent.data.map((m) => (

@@ -1,10 +1,11 @@
-import { ArrowLeft, Brain, Plus, Search, SearchX, ServerCrash, X } from "lucide-react";
+import { ArrowLeft, Brain, Eye, Inbox, Plus, Search, SearchX, ServerCrash, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { Memory, MemoryCategory, MemoryStatus } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
+import { ContextPreviewDialog } from "@/features/memory/ContextPreview";
 import { MemoryDetail } from "@/features/memory/MemoryDetail";
 import { MemoryFormDialog, type MemoryFormTarget } from "@/features/memory/MemoryForm";
 import { MemoryList } from "@/features/memory/MemoryList";
@@ -34,13 +35,25 @@ function MemoryContent({ projectId }: { projectId: string }) {
   const [status, setStatus] = useState<StatusFilter>("active");
   const [category, setCategory] = useState<MemoryCategory | "">("");
   const [form, setForm] = useState<MemoryFormTarget | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  // Review mode lists only the notes agents have suggested and the developer hasn't approved yet.
+  const review = params.get("review") === "1";
 
   const summary = useMemorySummary(projectId);
   const list = useMemories(projectId, {
     ...(q ? { q } : {}),
-    ...(status !== "all" ? { status } : {}),
+    ...(review ? { verified: false } : status !== "all" ? { status } : {}),
     ...(category ? { category } : {}),
   });
+
+  const setReview = (on: boolean) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (on) next.set("review", "1");
+      else next.delete("review");
+      next.delete("m");
+      return next;
+    });
 
   const select = (id: string | null) =>
     setParams((prev) => {
@@ -63,7 +76,7 @@ function MemoryContent({ projectId }: { projectId: string }) {
   }, [params, setParams]);
 
   const total = summary.data?.total ?? 0;
-  const filtering = q !== "" || category !== "" || status !== "active";
+  const filtering = q !== "" || category !== "" || (!review && status !== "active");
   const noMemoriesAtAll = summary.isSuccess && total === 0 && q === "";
 
   const clearFilters = () => {
@@ -73,9 +86,14 @@ function MemoryContent({ projectId }: { projectId: string }) {
   };
 
   const actions = (
-    <Button variant="primary" size="sm" onClick={() => setForm({})}>
-      <Plus className="size-4" /> New memory
-    </Button>
+    <>
+      <Button size="sm" onClick={() => setPreviewOpen(true)}>
+        <Eye className="size-4" /> Preview context
+      </Button>
+      <Button variant="primary" size="sm" onClick={() => setForm({})}>
+        <Plus className="size-4" /> New memory
+      </Button>
+    </>
   );
 
   return (
@@ -106,7 +124,11 @@ function MemoryContent({ projectId }: { projectId: string }) {
           <FirstMemory onStart={(category) => setForm({ category })} />
         ) : (
           <div className="space-y-5">
+            {summary.data!.unreviewed > 0 && !review ? <ReviewBanner count={summary.data!.unreviewed} onReview={() => setReview(true)} /> : null}
             <Toolbar
+              review={review}
+              onExitReview={() => setReview(false)}
+              unreviewed={summary.data!.unreviewed}
               text={text}
               onText={setText}
               status={status}
@@ -128,7 +150,7 @@ function MemoryContent({ projectId }: { projectId: string }) {
                 ) : list.data && list.data.length > 0 ? (
                   <MemoryList memories={list.data} selectedId={selectedId} onSelect={select} />
                 ) : (
-                  <NoResults query={q} status={status} filtering={filtering} onClear={clearFilters} />
+                  <NoResults query={q} status={status} filtering={filtering} review={review} onClear={clearFilters} onExitReview={() => setReview(false)} />
                 )}
               </div>
 
@@ -145,6 +167,8 @@ function MemoryContent({ projectId }: { projectId: string }) {
           </div>
         )}
       </div>
+
+      <ContextPreviewDialog projectId={projectId} open={previewOpen} onOpenChange={setPreviewOpen} />
 
       <MemoryFormDialog
         projectId={projectId}
@@ -165,7 +189,29 @@ function MemoryContent({ projectId }: { projectId: string }) {
   );
 }
 
+function ReviewBanner({ count, onReview }: { count: number; onReview: () => void }) {
+  return (
+    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-warn/30 bg-warn-soft px-4 py-3">
+      <div className="flex items-start gap-3 text-[13px]">
+        <Inbox className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
+        <p>
+          <span className="font-medium text-warn">
+            {count === 1 ? "1 note suggested by an agent is" : `${count} notes suggested by agents are`} waiting for your review.
+          </span>{" "}
+          <span className="text-muted">Agents can't see {count === 1 ? "it" : "them"} until you approve.</span>
+        </p>
+      </div>
+      <Button size="sm" onClick={onReview}>
+        Review {count === 1 ? "it" : "them"}
+      </Button>
+    </div>
+  );
+}
+
 function Toolbar(props: {
+  review: boolean;
+  onExitReview: () => void;
+  unreviewed: number;
   text: string;
   onText: (v: string) => void;
   status: StatusFilter;
@@ -200,6 +246,14 @@ function Toolbar(props: {
         ) : null}
       </div>
 
+      {props.review ? (
+        <div className="inline-flex items-center gap-2 rounded-control border border-warn/30 bg-warn-soft px-3 py-1.5 text-[13px]">
+          <span className="font-medium text-warn">Reviewing agent suggestions ({props.unreviewed})</span>
+          <button type="button" onClick={props.onExitReview} className="font-medium text-accent-strong underline-offset-2 hover:underline">
+            Exit review
+          </button>
+        </div>
+      ) : (
       <div role="group" aria-label="Filter by status" className="inline-flex rounded-control border border-line-strong bg-surface p-0.5">
         {STATUS_TABS.map((s) => (
           <button
@@ -216,6 +270,7 @@ function Toolbar(props: {
           </button>
         ))}
       </div>
+      )}
 
       <select
         aria-label="Filter by kind"
@@ -234,7 +289,36 @@ function Toolbar(props: {
   );
 }
 
-function NoResults({ query, status, filtering, onClear }: { query: string; status: StatusFilter; filtering: boolean; onClear: () => void }) {
+function NoResults({
+  query,
+  status,
+  filtering,
+  review,
+  onClear,
+  onExitReview,
+}: {
+  query: string;
+  status: StatusFilter;
+  filtering: boolean;
+  review: boolean;
+  onClear: () => void;
+  onExitReview: () => void;
+}) {
+  if (review && !query) {
+    return (
+      <State
+        icon={Inbox}
+        title="Nothing waiting for review"
+        action={
+          <Button size="sm" onClick={onExitReview}>
+            Back to all memories
+          </Button>
+        }
+      >
+        When an agent suggests a note, it appears here and stays hidden from agents until you approve it.
+      </State>
+    );
+  }
   const title = query ? `No memories match “${query}”` : status === "archived" ? "No archived memories" : status === "outdated" ? "Nothing is marked outdated" : "No memories here";
   return (
     <State

@@ -1,0 +1,75 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import Fastify, { type FastifyInstance } from "fastify";
+import fastifyStatic from "@fastify/static";
+import { ZodError } from "zod";
+import type { DatabaseHandle } from "@buddy/database";
+import type { ApiError } from "@buddy/shared";
+import type { Config } from "./config";
+import { AppError } from "./lib/errors";
+import { assertLocalRequest } from "./lib/local-guard";
+import { healthRoutes } from "./modules/health/routes";
+import { GitService } from "./modules/git/service";
+import { ProjectService } from "./modules/projects/service";
+import { projectRoutes } from "./modules/projects/routes";
+import pkg from "../package.json" with { type: "json" };
+
+export interface AppDeps {
+  config: Config;
+  database: DatabaseHandle;
+  /** Fastify logger option; tests pass `false`. */
+  logger?: boolean;
+}
+
+function errorBody(code: ApiError["error"]["code"], message: string): ApiError {
+  return { error: { code, message } };
+}
+
+export async function createApp({ config, database, logger = true }: AppDeps): Promise<FastifyInstance> {
+  const app = Fastify({ logger, bodyLimit: 256 * 1024 });
+  const trustedPorts = [config.port, ...config.trustedPorts];
+
+  // Applies to every route, including static files.
+  app.addHook("onRequest", async (req) => assertLocalRequest(req, trustedPorts));
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof AppError) {
+      return reply.code(err.status).send(errorBody(err.code, err.message));
+    }
+    if (err instanceof ZodError) {
+      const issue = err.issues[0];
+      const where = issue && issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
+      return reply.code(400).send(errorBody("validation_error", `${where}${issue?.message ?? "Invalid request"}`));
+    }
+    const status = (err as { statusCode?: number }).statusCode;
+    if (typeof status === "number" && status >= 400 && status < 500) {
+      // Fastify's own client errors (bad JSON, wrong content type, body too large…)
+      return reply.code(status).send(errorBody("validation_error", "Malformed request"));
+    }
+    req.log.error({ err }, "unhandled error");
+    return reply.code(500).send(errorBody("internal_error", "Something went wrong inside Buddy"));
+  });
+
+  const projects = new ProjectService(database.db);
+  const git = new GitService();
+
+  await app.register(
+    async (api) => {
+      await api.register(healthRoutes(database, pkg.version));
+      await api.register(projectRoutes({ projects, git }));
+      api.setNotFoundHandler((_req, reply) => reply.code(404).send(errorBody("not_found", "Unknown API route")));
+    },
+    { prefix: "/api" },
+  );
+
+  if (config.webDistDir && existsSync(join(config.webDistDir, "index.html"))) {
+    await app.register(fastifyStatic, { root: config.webDistDir, wildcard: false });
+    // Single-page-app fallback for client-side routes.
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method === "GET" && !req.url.startsWith("/api/")) return reply.sendFile("index.html");
+      return reply.code(404).send(errorBody("not_found", "Not found"));
+    });
+  }
+
+  return app;
+}

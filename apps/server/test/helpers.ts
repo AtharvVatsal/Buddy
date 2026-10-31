@@ -1,0 +1,69 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from "fastify";
+import { openDatabase } from "@buddy/database";
+import { createApp } from "../src/app";
+import type { Config } from "../src/config";
+
+export const TEST_PORT = 47321;
+export const LOCAL_HOST = `127.0.0.1:${TEST_PORT}`;
+
+export interface TestApp {
+  app: FastifyInstance;
+  /** Real (canonical) temp directory for fixtures. */
+  workDir: string;
+  /** inject() with a valid loopback Host header by default. */
+  call(opts: string | InjectOptions): Promise<LightMyRequestResponse>;
+  close(): Promise<void>;
+}
+
+export async function createTestApp(overrides: Partial<Config> = {}): Promise<TestApp> {
+  const workDir = realpathSync(mkdtempSync(join(tmpdir(), "buddy-test-")));
+  const config: Config = {
+    host: "127.0.0.1",
+    port: TEST_PORT,
+    trustedPorts: [5173],
+    dataDir: join(workDir, "data"),
+    dbFile: ":memory:",
+    webDistDir: null,
+    ...overrides,
+  };
+  const database = openDatabase(config.dbFile);
+  const app = await createApp({ config, database, logger: false });
+
+  return {
+    app,
+    workDir,
+    call(opts) {
+      const o: InjectOptions = typeof opts === "string" ? { url: opts } : opts;
+      return app.inject({ ...o, headers: { host: LOCAL_HOST, ...o.headers } });
+    },
+    async close() {
+      await app.close();
+      database.close();
+      rmSync(workDir, { recursive: true, force: true });
+    },
+  };
+}
+
+export function git(cwd: string, ...args: string[]): string {
+  return execFileSync("git", args, { cwd, stdio: "pipe", encoding: "utf8" });
+}
+
+/** Creates a git repo with `commits` commits and returns its path. */
+export function createGitRepo(parent: string, name: string, commits = 2): string {
+  const dir = join(parent, name);
+  mkdirSync(dir, { recursive: true });
+  git(dir, "init", "-b", "main");
+  git(dir, "config", "user.name", "Test User");
+  git(dir, "config", "user.email", "test@example.com");
+  git(dir, "config", "commit.gpgsign", "false");
+  for (let i = 1; i <= commits; i++) {
+    writeFileSync(join(dir, `file${i}.txt`), `content ${i}\n`);
+    git(dir, "add", "-A");
+    git(dir, "commit", "-m", `commit number ${i}`);
+  }
+  return dir;
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@buddy/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser tests: the built app, started with `buddy start`, driven in real Chrome",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@playwright/test": "^1.64.1"
+  }
+}

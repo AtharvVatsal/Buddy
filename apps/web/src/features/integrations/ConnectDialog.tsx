@@ -116,7 +116,7 @@ function Body({ projectId, agent, mode, initialScope }: { projectId: string; age
         </p>
       ) : null}
 
-      <div className="flex justify-end gap-2">
+      <div className="sticky -bottom-6 -mx-6 -mb-6 flex justify-end gap-2 border-t border-line bg-surface px-6 py-4">
         <DialogClose asChild>
           <Button variant="ghost">Cancel</Button>
         </DialogClose>

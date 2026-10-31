@@ -27,3 +27,7 @@ playwright-report/
 test-results/
 CLAUDE.md
 context.md
+
+# Browser test output
+e2e/test-results/
+e2e/playwright-report/

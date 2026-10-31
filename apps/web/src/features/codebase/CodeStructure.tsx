@@ -102,7 +102,7 @@ function Result({ projectId, summary, analysedAt, onInspect }: { projectId: stri
     <div className="space-y-8">
       <p className="text-[13px] leading-relaxed text-muted">
         {summary.analysis?.finishedAt ? `Read ${timeAgo(summary.analysis.finishedAt)}. ` : ""}
-        {plural(summary.languages.reduce((n, l) => n + l.files, 0), "file")} ({summary.languages.map((l) => l.language).join(", ") || "none"}), {formatNumber(summary.symbols)} definitions,{" "}
+        {plural(summary.languages.reduce((n, l) => n + l.files, 0), "file")} ({summary.languages.map((l) => l.language).join(", ") || "none"}), {plural(summary.symbols, "definition")},{" "}
         {formatNumber(i.internal)} imports between project files, {formatNumber(i.external)} from outside packages
         {i.unresolved > 0 ? <span className="text-warn">, {plural(i.unresolved, "import")} that could not be matched to a file</span> : null}.{" "}
         {summary.inferredLinks > 0 ? `${plural(summary.inferredLinks, "test link")} inferred from file names. ` : ""}
@@ -160,7 +160,7 @@ function ModulePanel({ module: m, total, truncated, onSelect }: { module: CodeMo
       <div>
         <h3 className="font-mono text-sm font-semibold">{m.name}</h3>
         <p className="mt-0.5 text-muted">
-          {plural(m.codeFiles, "source file")}, {formatNumber(m.lines)} lines, {formatNumber(m.symbols)} definitions{m.testFiles > 0 ? `, ${plural(m.testFiles, "test file")}` : ""}
+          {plural(m.codeFiles, "source file")}, {plural(m.lines, "line")}, {plural(m.symbols, "definition")}{m.testFiles > 0 ? `, ${plural(m.testFiles, "test file")}` : ""}
         </p>
       </div>
       <div>

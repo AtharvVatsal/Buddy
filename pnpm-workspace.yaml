@@ -1,6 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+  - "e2e"
 
 # Native build scripts we explicitly allow (everything else is blocked by pnpm 10 defaults)
 onlyBuiltDependencies:

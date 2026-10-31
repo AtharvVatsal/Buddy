@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
-import type { ClaudeStatus, ConnectPlan, ConnectResult, IndexRun, IndexSummary, Memory, Project, SessionDetail, SessionEvent, SessionSummary, Verification } from "@buddy/shared";
+import type { ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
 import { App } from "@/App";
 
 export const project: Project = {
@@ -151,6 +151,102 @@ export const makeCodexPlan = (over: Partial<ConnectPlan> = {}): ConnectPlan => (
   ...over,
 });
 
+export const makeAnalysis = (over: Partial<NonNullable<CodeSummary["analysis"]>> = {}): NonNullable<CodeSummary["analysis"]> => ({
+  status: "completed",
+  phase: null,
+  startedAt: "2026-10-31T09:00:00.000Z",
+  finishedAt: "2026-10-31T09:00:02.000Z",
+  filesTotal: 24,
+  filesParsed: 24,
+  filesUnchanged: 0,
+  filesFailed: 0,
+  error: null,
+  ...over,
+});
+
+export const makeCodeSummary = (over: Partial<CodeSummary> = {}): CodeSummary => ({
+  analysis: makeAnalysis(),
+  languages: [
+    { language: "TypeScript", files: 20 },
+    { language: "Python", files: 4 },
+  ],
+  symbols: 130,
+  imports: { total: 90, internal: 60, external: 29, unresolved: 1 },
+  inferredLinks: 3,
+  externalPackages: [{ name: "react", files: 12 }],
+  skipped: { tooLarge: 0, unreadable: 0, syntaxErrors: 0 },
+  unsupportedCodeFiles: 2,
+  ...over,
+});
+
+const moduleOf = (name: string, over: Partial<CodeModule> = {}): CodeModule => ({ name, files: 8, codeFiles: 8, lines: 900, symbols: 40, testFiles: 1, dependsOn: [], usedBy: [], packages: [], ...over });
+export const makeModules = (): ModuleMap => ({
+  modules: [
+    moduleOf("apps/web", { dependsOn: [{ module: "packages/shared", imports: 12 }], packages: [{ name: "react", files: 9 }] }),
+    moduleOf("apps/server", { dependsOn: [{ module: "packages/shared", imports: 20 }, { module: "packages/database", imports: 6 }] }),
+    moduleOf("packages/database", { dependsOn: [{ module: "packages/shared", imports: 2 }], usedBy: [{ module: "apps/server", imports: 6 }] }),
+    moduleOf("packages/shared", { usedBy: [{ module: "apps/web", imports: 12 }, { module: "apps/server", imports: 20 }, { module: "packages/database", imports: 2 }] }),
+  ],
+  truncated: false,
+});
+
+export const makeFileDetail = (over: Partial<FileDetail> = {}): FileDetail => ({
+  path: "src/auth.ts",
+  language: "TypeScript",
+  lines: 120,
+  isTest: false,
+  state: "parsed",
+  symbols: [
+    { name: "login", kind: "function", line: 10, endLine: 30, exported: true, container: null },
+    { name: "Session", kind: "class", line: 40, endLine: 90, exported: true, container: null },
+    { name: "refresh", kind: "method", line: 50, endLine: 60, exported: false, container: "Session" },
+  ],
+  imports: [
+    { specifier: "./token", kind: "import", line: 1, to: "src/token.ts", package: null },
+    { specifier: "zod", kind: "import", line: 2, to: null, package: "zod" },
+    { specifier: "./gone", kind: "import", line: 3, to: null, package: null },
+  ],
+  usedBy: [{ path: "src/routes.ts", origin: "detected", reason: "imports this file", isTest: false }],
+  relatedTests: [{ path: "src/auth.test.ts", origin: "inferred", reason: "same folder and matching name (auth.test.ts ↔ auth.ts)", isTest: true }],
+  ...over,
+});
+
+export const makeRisk = (over: Partial<RiskAssessment> = {}): RiskAssessment => ({
+  score: 42,
+  level: "moderate",
+  factors: [
+    { id: "sensitive", label: "Touches sensitive code", points: 12, max: 20, evidence: ["src/auth.ts (authentication)"] },
+    { id: "dependents", label: "Other files depend on what changed", points: 10, max: 25, evidence: ["4 files depend on the changed files (2 directly)"] },
+    { id: "tests_not_run", label: "Related tests not seen running since the change", points: 10, max: 10, evidence: ["No command that looked like a test run was recorded after the latest change"] },
+    { id: "size", label: "Large change", points: 0, max: 20, evidence: [] },
+  ],
+  uncertainty: ["Imports added with dynamic names, generated code, and runtime relationships are invisible to static analysis."],
+  note: "A rule-based attention indicator to help decide where to look first. It is not a probability that the change will fail.",
+  ...over,
+});
+
+export const makeChanges = (over: Partial<ChangeAnalysis> = {}): ChangeAnalysis => ({
+  isGitRepo: true,
+  analysisCompletedAt: "2026-10-31T09:00:02.000Z",
+  changed: [
+    { path: "src/auth.ts", status: "modified", added: 12, removed: 3, language: "TypeScript", isTest: false, analyzed: true, directDependents: 2 },
+    { path: "src/new.ts", status: "untracked", added: 5, removed: 0, language: "TypeScript", isTest: false, analyzed: false, directDependents: 0 },
+  ],
+  changedTruncated: false,
+  affected: [
+    { path: "src/routes.ts", distance: 1, via: "src/auth.ts", isTest: false },
+    { path: "src/auth.test.ts", distance: 1, via: "src/auth.ts", isTest: true },
+    { path: "src/server.ts", distance: 2, via: "src/auth.ts", isTest: false },
+  ],
+  affectedTruncated: false,
+  relatedTests: [{ path: "src/auth.test.ts", origin: "detected", reason: "this test imports the file", isTest: true, forFile: "src/auth.ts" }],
+  memories: [{ id: "m1", title: "Tokens expire after 15 minutes", category: "decision", verified: true, path: "src/auth.ts" }],
+  testEvidence: { changedAt: "2026-10-31T09:10:00.000Z", testRunObserved: false, lastResult: null, lastAt: null },
+  history: { failedToolCalls: 0, sessions: 0, files: [] },
+  risk: makeRisk(),
+  ...over,
+});
+
 /** Mutable index state shared with the fake API so tests can steer it. */
 interface FakeIndex {
   run: IndexRun | null;
@@ -161,6 +257,11 @@ interface FakeIndex {
 export interface FakeAgents {
   sessions: SessionSummary[];
   details: Record<string, SessionDetail>;
+  code: CodeSummary;
+  modules: ModuleMap;
+  files: Record<string, FileDetail>;
+  symbols: SymbolHit[];
+  changes: ChangeAnalysis;
   claude: ClaudeStatus;
   codex: ClaudeStatus;
   plan: ConnectPlan;
@@ -176,6 +277,11 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
   const agents: FakeAgents = {
     sessions: [],
     details: {},
+    code: makeCodeSummary(),
+    modules: makeModules(),
+    files: { "src/auth.ts": makeFileDetail() },
+    symbols: [],
+    changes: makeChanges({ changed: [], affected: [], relatedTests: [], memories: [], risk: null }),
     claude: makeClaudeStatus(),
     codex: makeCodexStatus(),
     plan: makePlan(),
@@ -213,6 +319,24 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
         return new Response(null, { status: 204 });
       }
       return json(agents.details[sid] ?? { session: found, events: [], suggestedMemories: [], truncated: false });
+    }
+    const codeRoute = /^\/api\/projects\/[^/]+\/(codebase|changes)(?:\/(analyze|modules|file|symbols))?(?:\?.*)?$/.exec(url);
+    if (codeRoute) {
+      const [, area, action] = codeRoute;
+      if (area === "changes") return json(agents.changes);
+      if (!action) return json(agents.code);
+      if (action === "analyze") {
+        agents.code = { ...agents.code, analysis: makeAnalysis({ status: "running", phase: "parsing", finishedAt: null, filesParsed: 0 }) };
+        return json(agents.code.analysis, 202);
+      }
+      if (action === "modules") return json(agents.modules);
+      const query = new URLSearchParams(url.split("?")[1] ?? "");
+      if (action === "file") {
+        const found = agents.files[query.get("path") ?? ""];
+        return found ? json(found) : json({ error: { code: "not_found", message: "That file is not in the project's index" } }, 404);
+      }
+      const q = (query.get("q") ?? "").toLowerCase();
+      return json({ symbols: agents.symbols.filter((x) => x.name.toLowerCase().includes(q)), truncated: false });
     }
     const agentRoute = /^\/api\/projects\/[^/]+\/integrations\/(claude|codex)(?:\/(preview|connect|disconnect|verify))?$/.exec(url);
     if (agentRoute) {

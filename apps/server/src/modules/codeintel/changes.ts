@@ -110,6 +110,8 @@ export class ChangeService {
     }
 
     const graph = this.queries.graph(projectId);
+    const run0 = this.db.select().from(analysisRuns).where(eq(analysisRuns.projectId, projectId)).get();
+    const analysisCompletedAt = run0?.status === "completed" && run0.finishedAt ? run0.finishedAt : null;
     const changed: ChangedFile[] = raw.map((c) => {
       const m = meta.get(c.path);
       const state = analysedStates.get(c.path);
@@ -121,7 +123,8 @@ export class ChangeService {
         removed: c.removed ?? (added !== null && c.status === "untracked" ? 0 : null),
         language: m?.language ?? null,
         isTest: m?.isTest ?? graph.isTest.has(c.path),
-        analyzed: state === "parsed" || state === "syntax_errors" || (c.status === "deleted" && graph.importedBy.has(c.path)),
+        // a deleted file has no source left to read, but who imported it is known from the last analysis
+        analyzed: c.status === "deleted" ? analysisCompletedAt !== null : state === "parsed" || state === "syntax_errors",
         directDependents: graph.importedBy.get(c.path)?.size ?? 0,
       };
     });
@@ -211,9 +214,6 @@ export class ChangeService {
     }
 
     // ---- the analysis this rests on --------------------------------------------------------------------------
-    const run0 = this.db.select().from(analysisRuns).where(eq(analysisRuns.projectId, projectId)).get();
-    const analysisCompletedAt = run0?.status === "completed" && run0.finishedAt ? run0.finishedAt : null;
-
     const risk =
       changed.length === 0
         ? null

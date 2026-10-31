@@ -93,6 +93,13 @@ describe("uncommitted changes", () => {
     expect(c.changed[0]).toMatchObject({ path: "src/old.ts", status: "deleted", analyzed: true });
   });
 
+  it("a deleted file nothing imported is still analysed: its (empty) set of dependents is known", async () => {
+    unlinkSync(join(dir, "src", "standalone.ts"));
+    const c = await changes();
+    expect(c.changed[0]).toMatchObject({ path: "src/standalone.ts", status: "deleted", analyzed: true, directDependents: 0 });
+    expect(c.affected).toEqual([]);
+  });
+
   it("lists related tests, saying whether each was detected or inferred, and which changed files have none", async () => {
     writeFileSync(join(dir, "src", "greet.ts"), "export function greet(n: string) {\n  return n + '?';\n}\n");
     writeFileSync(join(dir, "src", "standalone.ts"), "export const alone = 2;\n");

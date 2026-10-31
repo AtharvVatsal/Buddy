@@ -1,5 +1,6 @@
 import { FileCode2, FolderTree } from "lucide-react";
 import type { IndexRun, IndexSummary } from "@buddy/shared";
+import { CodeStructure } from "@/features/codebase/CodeStructure";
 import { IndexGate } from "@/features/indexing/IndexGate";
 import { IndexFootnote, ReindexButton } from "@/features/indexing/IndexParts";
 import { LanguageBar, formatShare, toSlices } from "@/features/indexing/LanguageBar";
@@ -22,11 +23,18 @@ function CodebaseContent({ projectId, missing }: { projectId: string; missing: b
     <>
       <PageHeader
         title="Codebase"
-        description="What is in this project, by language and folder."
+        description="What is in this project, and how its parts depend on each other."
         actions={run ? <ReindexButton onStart={() => start.mutate()} disabled={isRunning || start.isPending || missing} /> : null}
       />
-      <div className="max-w-4xl px-6 py-8 lg:px-10">
-        <IndexGate index={index}>{({ run, summary }) => <Breakdown summary={summary} run={run} />}</IndexGate>
+      <div className="max-w-5xl px-6 py-8 lg:px-10">
+        <IndexGate index={index}>
+          {({ run, summary }) => (
+            <div className="space-y-10">
+              <Breakdown summary={summary} run={run} />
+              <CodeStructure projectId={projectId} missing={missing} />
+            </div>
+          )}
+        </IndexGate>
       </div>
     </>
   );

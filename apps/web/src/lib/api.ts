@@ -1,7 +1,13 @@
 import { z } from "zod";
 import {
   ApiErrorSchema,
+  AnalysisStatusSchema,
+  ChangeAnalysisSchema,
+  CodeSummarySchema,
+  FileDetailSchema,
   IntegrationStatusSchema,
+  ModuleMapSchema,
+  SymbolSearchResultSchema,
   ConnectPlanSchema,
   ConnectResultSchema,
   ContextPackSchema,
@@ -103,6 +109,13 @@ export const api = {
   integrationDisconnect: (agent: IntegrationAgent, projectId: string, scope: IntegrationScope) =>
     request(`${integrationPath(agent, projectId)}/disconnect`, ConnectResultSchema, { method: "POST", body: JSON.stringify({ scope, confirm: true }) }),
   integrationVerify: (agent: IntegrationAgent, projectId: string) => request(`${integrationPath(agent, projectId)}/verify`, VerificationSchema, { method: "POST" }),
+
+  codeSummary: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase`, CodeSummarySchema),
+  analyzeCode: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase/analyze`, AnalysisStatusSchema, { method: "POST" }),
+  codeModules: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase/modules`, ModuleMapSchema),
+  codeFile: (projectId: string, path: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase/file?${new URLSearchParams({ path })}`, FileDetailSchema),
+  codeSymbols: (projectId: string, q: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase/symbols?${new URLSearchParams({ q })}`, SymbolSearchResultSchema),
+  changes: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/changes`, ChangeAnalysisSchema),
 
   similarMemories: (projectId: string, input: { title: string; excludeId?: string }) =>
     request(`${memoriesPath(projectId)}/similar`, SimilarMemoriesSchema, { method: "POST", body: JSON.stringify(input) }),

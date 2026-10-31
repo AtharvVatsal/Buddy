@@ -1,0 +1,231 @@
+import { GitBranch, GitCompareArrows, Loader2, RefreshCw, ServerCrash } from "lucide-react";
+import { Link } from "react-router-dom";
+import type { ChangeAnalysis, ChangedFile } from "@buddy/shared";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { State } from "@/components/ui/state";
+import { OriginTag } from "@/features/codebase/FileInspector";
+import { useChanges } from "@/features/codebase/queries";
+import { RiskPanel } from "@/features/changes/RiskPanel";
+import { useCurrentProject } from "@/features/projects/queries";
+import { cn } from "@/lib/cn";
+import { plural, timeAgo } from "@/lib/format";
+import { PageHeader } from "@/layout/PageHeader";
+
+export function ChangesPage() {
+  const { project } = useCurrentProject();
+  if (!project) return null;
+  return <Content key={project.id} projectId={project.id} />;
+}
+
+function Content({ projectId }: { projectId: string }) {
+  const q = useChanges(projectId);
+  const c = q.data;
+
+  return (
+    <>
+      <PageHeader
+        title="Changes"
+        description="What your uncommitted changes could affect, and why it matters."
+        actions={
+          <Button size="sm" onClick={() => void q.refetch()} disabled={q.isFetching}>
+            {q.isFetching ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+            Refresh
+          </Button>
+        }
+      />
+      <div className="max-w-4xl px-6 py-8 lg:px-10">
+        {q.isError ? (
+          <State
+            tone="danger"
+            icon={ServerCrash}
+            title="Couldn't analyse the changes"
+            action={
+              <Button size="sm" onClick={() => void q.refetch()}>
+                Try again
+              </Button>
+            }
+          >
+            The Buddy service didn't answer.
+          </State>
+        ) : !c ? (
+          <div aria-busy="true" aria-label="Analysing changes" className="space-y-4">
+            <Skeleton className="h-28 w-full" />
+            <Skeleton className="h-5 w-64" />
+            <Skeleton className="h-5 w-80" />
+          </div>
+        ) : !c.isGitRepo ? (
+          <State icon={GitBranch} title="This project isn't a git repository">
+            Buddy finds changes by asking git what is uncommitted, so there is nothing to show here. Initialise a repository, or ask an agent to name the files it changed.
+          </State>
+        ) : c.changed.length === 0 ? (
+          <State icon={GitCompareArrows} title="No uncommitted changes">
+            The working tree matches the last commit. When an agent or you change files, what they could affect appears here.
+          </State>
+        ) : (
+          <Analysis c={c} />
+        )}
+      </div>
+    </>
+  );
+}
+
+function Analysis({ c }: { c: ChangeAnalysis }) {
+  const direct = c.affected.filter((a) => a.distance === 1);
+  const further = c.affected.filter((a) => a.distance > 1);
+
+  return (
+    <div className="space-y-10">
+      {c.analysisCompletedAt === null ? (
+        <p className="rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn">
+          The code hasn't been analysed yet, so what depends on these files is unknown.{" "}
+          <Link to="/codebase" className="underline underline-offset-2">
+            Open Codebase to analyse it
+          </Link>
+          .
+        </p>
+      ) : null}
+
+      {c.risk ? <RiskPanel risk={c.risk} /> : null}
+
+      <section aria-labelledby="changed-heading">
+        <h2 id="changed-heading" className="text-[15px] font-semibold tracking-tight">
+          Changed ({c.changed.length}
+          {c.changedTruncated ? "+" : ""})
+        </h2>
+        <ul className="mt-3 divide-y divide-line/60 text-sm">
+          {c.changed.map((f) => (
+            <ChangedRow key={f.path} f={f} />
+          ))}
+        </ul>
+        {c.changedTruncated ? <p className="mt-2 text-[13px] text-muted">More files changed than are listed here.</p> : null}
+      </section>
+
+      <section aria-labelledby="affected-heading">
+        <h2 id="affected-heading" className="text-[15px] font-semibold tracking-tight">
+          Files that depend on the change ({c.affected.length}
+          {c.affectedTruncated ? "+" : ""})
+        </h2>
+        {c.affected.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">No other file imports the changed files, as far as static analysis can see.</p>
+        ) : (
+          <div className="mt-3 space-y-5">
+            {direct.length > 0 ? <AffectedGroup title="Import a changed file directly" items={direct} /> : null}
+            {further.length > 0 ? <AffectedGroup title="Reach it through other files" items={further} /> : null}
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="tests-heading">
+        <h2 id="tests-heading" className="text-[15px] font-semibold tracking-tight">
+          Tests worth running
+        </h2>
+        {c.relatedTests.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">Buddy found no test related to the changed files.</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-line/60 text-sm">
+            {c.relatedTests.map((t) => (
+              <li key={`${t.path}.${t.forFile}`} className="py-2">
+                <div className="flex items-baseline gap-2">
+                  <span className="min-w-0 truncate font-mono text-[13px]">{t.path}</span>
+                  <OriginTag origin={t.origin} />
+                </div>
+                <p className="text-[12px] text-faint">
+                  for {t.forFile} — {t.reason}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <TestEvidence evidence={c.testEvidence} />
+      </section>
+
+      {c.memories.length > 0 ? (
+        <section aria-labelledby="notes-heading">
+          <h2 id="notes-heading" className="text-[15px] font-semibold tracking-tight">
+            Notes about these files
+          </h2>
+          <ul className="mt-3 divide-y divide-line/60 text-sm">
+            {c.memories.map((m) => (
+              <li key={`${m.id}.${m.path}`}>
+                <Link to={`/memory?m=${m.id}`} className="flex items-baseline justify-between gap-4 py-2 transition-colors hover:text-accent-strong">
+                  <span className="min-w-0 truncate">
+                    {m.title}
+                    {!m.verified ? <span className="ml-2 text-[12px] text-warn">awaiting review</span> : null}
+                  </span>
+                  <span className="shrink-0 font-mono text-[12px] text-faint">{m.path}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {c.analysisCompletedAt ? <p className="text-[12px] text-faint">Dependencies are from the code analysis made {timeAgo(c.analysisCompletedAt)}.</p> : null}
+    </div>
+  );
+}
+
+const STATUS_STYLE: Record<ChangedFile["status"], string> = {
+  modified: "text-warn",
+  added: "text-teal",
+  untracked: "text-teal",
+  deleted: "text-danger",
+  renamed: "text-accent-strong",
+};
+
+function ChangedRow({ f }: { f: ChangedFile }) {
+  return (
+    <li className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">
+      <span className={cn("w-20 shrink-0 text-[12px]", STATUS_STYLE[f.status])}>{f.status}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-[13px]">
+        {f.path}
+        {f.isTest ? <span className="ml-2 text-[12px] text-faint">test</span> : null}
+      </span>
+      <span className="shrink-0 font-mono text-[12px] tabular-nums text-muted">
+        {f.added !== null || f.removed !== null ? (
+          <>
+            <span className="text-teal">+{f.added ?? 0}</span> <span className="text-danger">−{f.removed ?? 0}</span>
+          </>
+        ) : null}
+      </span>
+      <span className="w-36 shrink-0 text-right text-[12px] text-muted">{f.analyzed ? plural(f.directDependents, "direct dependent") : "not analysed"}</span>
+    </li>
+  );
+}
+
+function AffectedGroup({ title, items }: { title: string; items: ChangeAnalysis["affected"] }) {
+  return (
+    <div>
+      <h3 className="text-[13px] font-medium">
+        {title} ({items.length})
+      </h3>
+      <ul className="mt-1.5 divide-y divide-line/60 text-sm">
+        {items.map((a) => (
+          <li key={a.path} className="flex items-baseline justify-between gap-4 py-1.5">
+            <span className="min-w-0 truncate font-mono text-[13px]">
+              {a.path}
+              {a.isTest ? <span className="ml-2 text-[12px] text-faint">test</span> : null}
+            </span>
+            <span className="shrink-0 truncate font-mono text-[12px] text-faint">{a.distance === 1 ? "imports" : `${a.distance} steps from`} {a.via}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function TestEvidence({ evidence }: { evidence: ChangeAnalysis["testEvidence"] }) {
+  if (!evidence.changedAt) return null;
+  let text: string;
+  let tone = "text-muted";
+  if (!evidence.testRunObserved) text = "No command that looked like a test run has been recorded since the latest change.";
+  else if (evidence.lastResult === "passed") {
+    text = `A command that looked like a test run passed ${evidence.lastAt ? timeAgo(evidence.lastAt) : ""} after the latest change.`;
+    tone = "text-teal";
+  } else if (evidence.lastResult === "failed") {
+    text = `A command that looked like a test run failed ${evidence.lastAt ? timeAgo(evidence.lastAt) : ""} after the latest change.`;
+    tone = "text-danger";
+  } else text = "A command that looked like a test run was recorded after the latest change, but the agent doesn't report whether it passed.";
+  return <p className={cn("mt-3 text-[13px]", tone)}>{text}</p>;
+}

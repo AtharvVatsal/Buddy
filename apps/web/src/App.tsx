@@ -5,7 +5,7 @@ import { PageHeader } from "@/layout/PageHeader";
 import { CodebasePage } from "@/pages/CodebasePage";
 import { IntegrationsPage } from "@/pages/IntegrationsPage";
 import { MemoryPage } from "@/pages/MemoryPage";
-import { ModulePage } from "@/pages/ModulePage";
+import { ChangesPage } from "@/pages/ChangesPage";
 import { OverviewPage } from "@/pages/OverviewPage";
 import { SessionsPage } from "@/pages/SessionsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -20,7 +20,7 @@ export function App() {
         <Route path="sessions" element={<SessionsPage />} />
         <Route path="memory" element={<MemoryPage />} />
         <Route path="codebase" element={<CodebasePage />} />
-        <Route path="changes" element={<ModulePage module="changes" />} />
+        <Route path="changes" element={<ChangesPage />} />
         <Route path="integrations" element={<IntegrationsPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route

@@ -62,13 +62,6 @@ describe("with a registered project", () => {
     expect(await screen.findByText("Buddy service running")).toBeInTheDocument();
   });
 
-  it("is honest about modules that aren't built yet", async () => {
-    fakeApi([project]);
-    renderApp("/changes");
-    expect(await screen.findByRole("heading", { name: "No changes to analyse" })).toBeInTheDocument();
-    expect(screen.getByText(/isn't available yet/i)).toBeInTheDocument();
-  });
-
   it("redirects / to the overview and renders a not-found page for unknown routes", async () => {
     fakeApi([project]);
     const first = renderApp("/");

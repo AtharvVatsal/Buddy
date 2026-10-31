@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+/*
+ * Design tokens. Dark-first (D-011); a light theme would redefine these
+ * variables under a `.light` class without touching components.
+ */
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --color-canvas: #0a0f1f;
+  --color-surface: #10172b;
+  --color-raised: #172037;
+  --color-line: #1f2942;
+  --color-line-strong: #2d3a5c;
+
+  --color-fg: #e4e8f4;
+  --color-muted: #8590ae;
+  --color-faint: #5d6888;
+
+  --color-accent: #8e7cff;
+  --color-accent-strong: #a597ff;
+  --color-accent-soft: #8e7cff1f;
+  --color-teal: #3ccfbf;
+  --color-teal-soft: #3ccfbf1c;
+  --color-warn: #f0b24a;
+  --color-warn-soft: #f0b24a1c;
+  --color-danger: #ef7686;
+  --color-danger-soft: #ef76861c;
+
+  --radius-control: 8px;
+  --radius-panel: 12px;
+
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  @keyframes shimmer {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 0.9; }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body { min-height: 100vh; margin: 0; }
+  ::selection { background: var(--color-accent-soft); color: var(--color-fg); }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent-strong);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* Quiet, dark scrollbars */
+  * { scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translate(-50%, 6px) scale(0.985); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}

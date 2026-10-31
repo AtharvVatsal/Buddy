@@ -1,0 +1,53 @@
+import { z } from "zod";
+import {
+  ApiErrorSchema,
+  GitSummarySchema,
+  HealthSchema,
+  ProjectSchema,
+  type CreateProjectInput,
+  type ErrorCode,
+} from "@buddy/shared";
+
+/** Thrown for any failed API call. `code` is `network` when the service is unreachable. */
+export class ApiClientError extends Error {
+  constructor(
+    readonly code: ErrorCode | "network" | "bad_response",
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = "ApiClientError";
+  }
+}
+
+async function request<S extends z.ZodType>(path: string, schema: S, init?: RequestInit): Promise<z.output<S>> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...init,
+      headers: { ...(init?.body ? { "content-type": "application/json" } : {}), ...init?.headers },
+    });
+  } catch {
+    throw new ApiClientError("network", "Can't reach the Buddy service.");
+  }
+
+  if (!res.ok) {
+    const parsed = ApiErrorSchema.safeParse(await res.json().catch(() => null));
+    if (parsed.success) throw new ApiClientError(parsed.data.error.code, parsed.data.error.message, res.status);
+    throw new ApiClientError("bad_response", `Unexpected response from Buddy (${res.status}).`, res.status);
+  }
+
+  const body = res.status === 204 ? undefined : await res.json().catch(() => undefined);
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) throw new ApiClientError("bad_response", "Buddy returned data this version of the app doesn't understand.");
+  return parsed.data;
+}
+
+export const api = {
+  health: () => request("/health", HealthSchema),
+  listProjects: () => request("/projects", z.array(ProjectSchema)),
+  createProject: (input: CreateProjectInput) =>
+    request("/projects", ProjectSchema, { method: "POST", body: JSON.stringify(input) }),
+  deleteProject: (id: string) => request(`/projects/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
+  projectGit: (id: string) => request(`/projects/${encodeURIComponent(id)}/git`, GitSummarySchema),
+};

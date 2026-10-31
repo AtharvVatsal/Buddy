@@ -134,15 +134,15 @@ describe("which events are kept", () => {
     const outside = join(t.workDir, "elsewhere");
     mkdirSync(outside);
     const result = await ingest([ev({ cwd: dir }), ev({ cwd: join(dir, "src", "deep") }), ev({ cwd: outside }), ev({ cwd: join(t.workDir, "shop-other") }), ev({ cwd: "relative/path" })]);
-    expect(result).toEqual({ accepted: 2, duplicate: 0, ignored: 3 });
+    expect(result).toEqual({ accepted: 2, duplicate: 0, ignored: 3, paused: false });
     expect((await sessions())[0]!.counts.toolCalls).toBe(2);
   });
 
   it("is idempotent: replaying a batch changes nothing", async () => {
     const batch = [ev({ kind: "session_start", source: "startup" }), ev(), ev({ tool: { name: "Edit", kind: "edit", path: "src/a.ts" } })];
-    expect(await ingest(batch)).toEqual({ accepted: 3, duplicate: 0, ignored: 0 });
+    expect(await ingest(batch)).toEqual({ accepted: 3, duplicate: 0, ignored: 0, paused: false });
     const before = (await sessions())[0]!;
-    expect(await ingest(batch)).toEqual({ accepted: 0, duplicate: 3, ignored: 0 });
+    expect(await ingest(batch)).toEqual({ accepted: 0, duplicate: 3, ignored: 0, paused: false });
     expect((await sessions())[0]).toEqual(before);
     expect(await sessions()).toHaveLength(1);
   });

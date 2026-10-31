@@ -12,6 +12,8 @@ import { healthRoutes } from "./modules/health/routes";
 import { GitService } from "./modules/git/service";
 import { indexRoutes } from "./modules/indexing/routes";
 import { IndexService } from "./modules/indexing/service";
+import { memoryRoutes } from "./modules/memory/routes";
+import { MemoryService } from "./modules/memory/service";
 import { ProjectService } from "./modules/projects/service";
 import { projectRoutes } from "./modules/projects/routes";
 import pkg from "../package.json" with { type: "json" };
@@ -54,6 +56,7 @@ export async function createApp({ config, database, logger = true }: AppDeps): P
 
   const projects = new ProjectService(database.db);
   const git = new GitService();
+  const memory = new MemoryService(database.db);
   const index = new IndexService(database.db, (id) => projects.getRootPath(id), {
     onError: (err, projectId) => app.log.error({ err, projectId }, "indexing failed"),
   });
@@ -67,6 +70,7 @@ export async function createApp({ config, database, logger = true }: AppDeps): P
       await api.register(healthRoutes(database, pkg.version));
       await api.register(projectRoutes({ projects, git, index }));
       await api.register(indexRoutes({ projects, index }));
+      await api.register(memoryRoutes({ projects, memory }));
       api.setNotFoundHandler((_req, reply) => reply.code(404).send(errorBody("not_found", "Unknown API route")));
     },
     { prefix: "/api" },

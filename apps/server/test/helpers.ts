@@ -78,3 +78,14 @@ export function createGitRepo(parent: string, name: string, commits = 2): string
   }
   return dir;
 }
+
+/** Polls the index status API until the project's latest run has finished. */
+export async function waitForIndexDone(t: TestApp, projectId: string, timeoutMs = 20_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const run = (await t.call(`/api/projects/${projectId}/index`)).json().run;
+    if (run && run.status !== "running") return;
+    if (Date.now() > deadline) throw new Error("index did not finish in time");
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}

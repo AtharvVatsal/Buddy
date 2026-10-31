@@ -1,4 +1,4 @@
-import type { AgentMemory, AgentMemoryList, AgentOverview, ContextItem, ContextPack, MemoryCategory, RememberResult } from "@buddy/shared";
+import type { AgentMemory, AgentMemoryList, AgentOverview, ChangeAnalysis, ContextItem, ContextPack, FileDetail, MemoryCategory, RememberResult, SymbolSearchResult } from "@buddy/shared";
 
 /**
  * Plain-text renderings for the model. Memories are written by people (and, after review, by agents), so the
@@ -145,4 +145,80 @@ export function formatUnavailable(message: string, kind: "unreachable" | "unauth
     default:
       return `${message} ${carryOn}`;
   }
+}
+
+// ---- code intelligence ---------------------------------------------------------------------------
+
+/** Said in every code answer: these are derived by static analysis, and some links are guesses. */
+const CODE_FRAME = "Derived by Buddy's static analysis of the source (imports read with tree-sitter). 'detected' = found in the code; 'inferred' = guessed from file names. Dynamic imports with computed names and generated code are not seen.";
+
+const more = (shown: number, total: number) => (total > shown ? [`   … and ${total - shown} more`] : []);
+
+export function formatRelatedFiles(f: FileDetail): string {
+  const lines = [CODE_FRAME, "", `## ${f.path}`];
+  if (f.state === "unsupported") return [...lines, "Buddy does not read this kind of file, so it has no dependency information for it."].join("\n");
+  if (f.state === "not_analyzed") return [...lines, "This file has not been analysed yet (the developer can start an analysis in Buddy). Nothing is known about what uses it."].join("\n");
+  if (f.state === "too_large" || f.state === "unreadable") return [...lines, `This file could not be read into the graph (${f.state.replace("_", " ")}).`].join("\n");
+  if (f.state === "syntax_errors") lines.push("⚠ The file has syntax errors, so what follows may be incomplete.");
+
+  const exported = f.symbols.filter((s) => s.exported && !s.container);
+  lines.push(`${f.language ?? "Source"}, ${f.lines ?? "?"} lines${f.isTest ? ", a test file" : ""}.`);
+  if (exported.length) lines.push("", "Exports:", ...exported.slice(0, 25).map((s) => `   ${s.kind} ${s.name} (line ${s.line})`), ...more(25, exported.length));
+
+  const internal = f.imports.filter((i) => i.to);
+  if (internal.length) lines.push("", "Imports from the project:", ...[...new Set(internal.map((i) => i.to))].slice(0, 25).map((p) => `   ${p}`));
+  const external = [...new Set(f.imports.filter((i) => i.package && !i.to).map((i) => i.package!))];
+  if (external.length) lines.push("", `External packages: ${external.slice(0, 20).join(", ")}${external.length > 20 ? ", …" : ""}`);
+
+  lines.push("", f.usedBy.length ? `Used by ${f.usedBy.length} file${f.usedBy.length === 1 ? "" : "s"} (detected imports):` : "Nothing in the project imports this file (as far as static analysis can see).");
+  lines.push(...f.usedBy.slice(0, 25).map((u) => `   ${u.path}${u.isTest ? "  [test]" : ""}`), ...more(25, f.usedBy.length));
+
+  lines.push("", f.relatedTests.length ? (f.isTest ? "Source file this test is for:" : "Related tests:") : f.isTest ? "No source file could be matched to this test." : "No related test found.");
+  lines.push(...f.relatedTests.slice(0, 10).map((t) => `   ${t.path}  (${t.origin}: ${t.reason})`));
+  return lines.join("\n");
+}
+
+export function formatSymbols(r: SymbolSearchResult, query: string): string {
+  if (r.symbols.length === 0) return `No function, class, type or constant named like “${query}” was found in the analysed code. (Only TypeScript, JavaScript and Python are read.)`;
+  const lines = [CODE_FRAME, "", `Symbols matching “${query}”:`];
+  for (const s of r.symbols) lines.push(`   ${s.kind} ${s.container ? `${s.container}.` : ""}${s.name} — ${s.path}:${s.line}${s.exported ? " (exported)" : ""}`);
+  if (r.truncated) lines.push("   … more matches exist; use a more specific name.");
+  return lines.join("\n");
+}
+
+export function formatImpact(c: ChangeAnalysis): string {
+  if (!c.isGitRepo && c.changed.length === 0) return "This project is not a git repository, so Buddy cannot tell what changed. Pass the paths you changed to check their impact.";
+  if (c.changed.length === 0) return "No uncommitted changes (and no paths were given), so there is nothing to assess.";
+  const lines = [CODE_FRAME, ""];
+  if (c.analysisCompletedAt === null) lines.push("⚠ The code has not been analysed yet, so dependents and related tests are unknown.", "");
+
+  lines.push(`## Changed (${c.changed.length}${c.changedTruncated ? "+" : ""})`);
+  for (const f of c.changed.slice(0, 25)) {
+    const size = f.added !== null || f.removed !== null ? ` +${f.added ?? 0}/-${f.removed ?? 0}` : "";
+    lines.push(`   ${f.status} ${f.path}${size}${f.isTest ? "  [test]" : ""}${f.analyzed ? `  (${f.directDependents} direct dependents)` : "  (not analysed)"}`);
+  }
+  lines.push(...more(25, c.changed.length));
+
+  const sources = c.affected.filter((a) => !a.isTest);
+  if (sources.length) {
+    lines.push("", `## Files that depend on the change (${sources.length}${c.affectedTruncated ? "+" : ""}, through imports)`);
+    lines.push(...sources.slice(0, 25).map((a) => `   ${a.path}  (${a.distance === 1 ? "imports" : `${a.distance} steps from`} ${a.via})`), ...more(25, sources.length));
+  }
+  if (c.relatedTests.length) {
+    lines.push("", "## Tests worth running");
+    lines.push(...c.relatedTests.slice(0, 20).map((t) => `   ${t.path}  (${t.origin}: ${t.reason})`), ...more(20, c.relatedTests.length));
+  } else {
+    lines.push("", "## Tests worth running", "   Buddy found no test related to the changed files.");
+  }
+  if (c.testEvidence.testRunObserved) lines.push("", `A test command was seen after the change; its result: ${c.testEvidence.lastResult === "not_reported" ? "not reported by the agent" : c.testEvidence.lastResult}.`);
+  else if (c.testEvidence.changedAt) lines.push("", "No test command has been seen running since the change.");
+  if (c.memories.length) lines.push("", "## Notes about these files", ...c.memories.slice(0, 8).map((m) => `   [${m.category}] ${m.title} (${m.path})`));
+
+  if (c.risk) {
+    lines.push("", `## Attention: ${c.risk.level} (${c.risk.score}/100)`);
+    for (const f of c.risk.factors.filter((x) => x.points > 0)) lines.push(`   +${f.points} ${f.label}`, ...f.evidence.slice(0, 4).map((e) => `      ${e}`));
+    if (c.risk.uncertainty.length) lines.push("   Not assessed:", ...c.risk.uncertainty.map((u) => `      ${u}`));
+    lines.push(`   ${c.risk.note}`);
+  }
+  return lines.join("\n");
 }

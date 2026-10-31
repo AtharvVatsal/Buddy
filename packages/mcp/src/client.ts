@@ -9,16 +9,22 @@ import {
   AgentMemoryListSchema,
   AgentOverviewSchema,
   ApiErrorSchema,
+  ChangeAnalysisSchema,
   ContextPackSchema,
+  FileDetailSchema,
   RememberResultSchema,
   ResolvedProjectSchema,
+  SymbolSearchResultSchema,
   type AgentMemoryList,
   type AgentOverview,
+  type ChangeAnalysis,
   type ContextPack,
   type ContextRequest,
+  type FileDetail,
   type RememberInput,
   type RememberResult,
   type ResolvedProject,
+  type SymbolSearchResult,
 } from "@buddy/shared";
 
 export const DEFAULT_PORT = 47321;
@@ -109,6 +115,20 @@ export class BuddyClient {
 
   context(projectId: string, request: ContextRequest): Promise<Result<ContextPack>> {
     return this.request(`/projects/${enc(projectId)}/context`, ContextPackSchema, { method: "POST", body: request });
+  }
+
+  relatedFiles(projectId: string, path: string): Promise<Result<FileDetail>> {
+    return this.request(`/projects/${enc(projectId)}/code/related?${new URLSearchParams({ path })}`, FileDetailSchema);
+  }
+
+  findSymbols(projectId: string, q: string, limit?: number): Promise<Result<SymbolSearchResult>> {
+    const params = new URLSearchParams({ q });
+    if (limit) params.set("limit", String(limit));
+    return this.request(`/projects/${enc(projectId)}/code/symbols?${params}`, SymbolSearchResultSchema);
+  }
+
+  changeImpact(projectId: string, paths?: string[]): Promise<Result<ChangeAnalysis>> {
+    return this.request(`/projects/${enc(projectId)}/code/impact`, ChangeAnalysisSchema, { method: "POST", body: paths?.length ? { paths } : {} });
   }
 
   remember(projectId: string, input: RememberInput): Promise<Result<RememberResult>> {

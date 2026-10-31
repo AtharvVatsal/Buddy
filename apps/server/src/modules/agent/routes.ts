@@ -6,7 +6,10 @@ import {
   AgentIdSchema,
   AgentSearchQuerySchema,
   ContextRequestSchema,
+  FilePathQuerySchema,
+  ImpactQuerySchema,
   IngestRequestSchema,
+  SymbolSearchQuerySchema,
   type IngestResult,
   ProjectIdParamsSchema,
   RememberInputSchema,
@@ -14,12 +17,17 @@ import {
   type AgentMemory,
   type AgentMemoryList,
   type AgentOverview,
+  type ChangeAnalysis,
+  type FileDetail,
+  type SymbolSearchResult,
   type Memory,
   type MemoryCategory,
   type RememberResult,
   type ResolvedProject,
 } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
+import type { ChangeService } from "../codeintel/changes";
+import type { CodeQueries } from "../codeintel/graph";
 import { AGENT_VISIBLE, type ContextService } from "../context/builder";
 import type { GitService } from "../git/service";
 import type { IndexService } from "../indexing/service";
@@ -34,6 +42,8 @@ export interface AgentRoutesDeps {
   index: IndexService;
   git: GitService;
   sessions: SessionService;
+  queries: CodeQueries;
+  changes: ChangeService;
 }
 
 const AGENT_CONTENT_CAP = 1500;
@@ -63,7 +73,7 @@ function toAgentMemory(m: Memory): AgentMemory {
  * pin, verify or see anything unreviewed. Authorisation is enforced by the app-wide hook in `app.ts`.
  */
 export const agentRoutes =
-  ({ projects, memory, context, index, git, sessions }: AgentRoutesDeps): FastifyPluginAsync =>
+  ({ projects, memory, context, index, git, sessions, queries, changes }: AgentRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     const projectOf = (params: unknown): string => {
       const { id } = ProjectIdParamsSchema.parse(params);
@@ -148,6 +158,27 @@ export const agentRoutes =
       // A topic must never make it look as if nothing exists: say how many decisions it left out.
       const notShown = topic ? Math.max(0, memory.list(id, { ...filters, limit: 500 }).length - memories.length) : 0;
       return { memories: ordered.map(toAgentMemory), unreviewedHidden: memory.unreviewedCount(id), relaxed, notShown };
+    });
+
+    /** What a file contains, what uses it and which tests belong to it. Trimmed: an agent needs the shape, not the whole table. */
+    app.get("/projects/:id/code/related", async (req): Promise<FileDetail> => {
+      const id = projectOf(req.params);
+      const d = queries.fileDetail(id, FilePathQuerySchema.parse(req.query).path);
+      return { ...d, symbols: d.symbols.slice(0, 60), imports: d.imports.slice(0, 60), usedBy: d.usedBy.slice(0, 40), relatedTests: d.relatedTests.slice(0, 20) };
+    });
+
+    app.get("/projects/:id/code/symbols", async (req): Promise<SymbolSearchResult> => {
+      const id = projectOf(req.params);
+      const { q, limit } = SymbolSearchQuerySchema.parse(req.query);
+      return queries.findSymbols(id, q, Math.min(limit ?? 15, 30));
+    });
+
+    /** Impact of the named files, or of the working tree's uncommitted changes. Only reviewed notes are included. */
+    app.post("/projects/:id/code/impact", async (req): Promise<ChangeAnalysis> => {
+      const id = projectOf(req.params);
+      const { paths } = ImpactQuerySchema.parse(req.body ?? {});
+      const result = await changes.analyze(id, { forAgent: true, ...(paths?.length ? { explicitPaths: paths } : {}) });
+      return { ...result, changed: result.changed.slice(0, 60), affected: result.affected.slice(0, 80), relatedTests: result.relatedTests.slice(0, 40) };
     });
 
     app.post("/projects/:id/context", async (req) => context.build(projectOf(req.params), ContextRequestSchema.parse(req.body)));

@@ -132,7 +132,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
       await api.register(contextPreviewRoutes({ projects, context }));
       await api.register(sessionRoutes({ projects, sessions }));
       await api.register(integrationRoutes({ projects, agents: { claude, codex } }));
-      await api.register(agentRoutes({ projects, memory, context, index, git, sessions }), { prefix: "/agent" });
+      await api.register(agentRoutes({ projects, memory, context, index, git, sessions, queries: codeQueries, changes }), { prefix: "/agent" });
       api.setNotFoundHandler((_req, reply) => reply.code(404).send(errorBody("not_found", "Unknown API route")));
     },
     { prefix: "/api" },

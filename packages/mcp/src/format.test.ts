@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ContextPack } from "@buddy/shared";
-import { formatContextPack, formatMemoryList, formatOverview, formatRemember, formatUnavailable } from "./format";
+import type { ChangeAnalysis, ContextPack, FileDetail } from "@buddy/shared";
+import { formatContextPack, formatImpact, formatMemoryList, formatOverview, formatRelatedFiles, formatRemember, formatSymbols, formatUnavailable } from "./format";
 
 const item = (over: Partial<ContextPack["items"][number]> = {}): ContextPack["items"][number] => ({
   memoryId: "m1",
@@ -145,5 +145,110 @@ describe("other formatters", () => {
     expect(formatUnavailable("Buddy is not running.", "unreachable")).toMatch(/Continue the task without it/);
     expect(formatUnavailable("No project here.", "not_registered")).toMatch(/Continue the task without it/);
     expect(formatUnavailable("Bad words.", "rejected")).not.toMatch(/Continue/);
+  });
+});
+
+const detail = (over: Partial<FileDetail> = {}): FileDetail => ({
+  path: "src/a.ts",
+  language: "TypeScript",
+  lines: 40,
+  isTest: false,
+  state: "parsed",
+  symbols: [{ name: "run", kind: "function", line: 3, endLine: 9, exported: true, container: null }],
+  imports: [{ specifier: "./b", kind: "import", line: 1, to: "src/b.ts", package: null }, { specifier: "zod", kind: "import", line: 2, to: null, package: "zod" }],
+  usedBy: [{ path: "src/main.ts", origin: "detected", reason: "imports this file", isTest: false }],
+  relatedTests: [{ path: "src/a.test.ts", origin: "inferred", reason: "same folder and matching name", isTest: true }],
+  ...over,
+});
+
+describe("formatRelatedFiles", () => {
+  it("says where each link came from, and frames the answer as static analysis", () => {
+    const out = formatRelatedFiles(detail());
+    expect(out).toMatch(/static analysis/);
+    expect(out).toContain("function run (line 3)");
+    expect(out).toContain("src/b.ts");
+    expect(out).toContain("External packages: zod");
+    expect(out).toContain("Used by 1 file (detected imports):");
+    expect(out).toContain("src/a.test.ts  (inferred: same folder and matching name)");
+  });
+
+  it("does not claim anything about files it could not read", () => {
+    expect(formatRelatedFiles(detail({ state: "unsupported" }))).toMatch(/does not read this kind of file/);
+    expect(formatRelatedFiles(detail({ state: "not_analyzed" }))).toMatch(/not been analysed yet/);
+    expect(formatRelatedFiles(detail({ state: "too_large" }))).toMatch(/could not be read into the graph \(too large\)/);
+    expect(formatRelatedFiles(detail({ state: "syntax_errors" }))).toMatch(/syntax errors, so what follows may be incomplete/);
+  });
+
+  it("says so when nothing uses a file, rather than leaving the section out", () => {
+    const out = formatRelatedFiles(detail({ usedBy: [], relatedTests: [] }));
+    expect(out).toMatch(/Nothing in the project imports this file/);
+    expect(out).toMatch(/No related test found/);
+  });
+
+  it("describes a test by the source file it is for", () => {
+    const out = formatRelatedFiles(detail({ isTest: true, relatedTests: [{ path: "src/a.ts", origin: "inferred", reason: "r", isTest: false }] }));
+    expect(out).toContain("Source file this test is for:");
+  });
+});
+
+describe("formatSymbols", () => {
+  it("lists definitions with file and line, and admits when there are none", () => {
+    const hit = { path: "src/a.ts", name: "run", kind: "function" as const, line: 3, endLine: 9, exported: true, container: null };
+    expect(formatSymbols({ symbols: [hit, { ...hit, name: "go", kind: "method", container: "K", exported: false }], truncated: true }, "r")).toContain("method K.go — src/a.ts:3");
+    expect(formatSymbols({ symbols: [], truncated: false }, "zzz")).toMatch(/No function, class, type or constant named like “zzz”/);
+  });
+});
+
+const change = (over: Partial<ChangeAnalysis> = {}): ChangeAnalysis => ({
+  isGitRepo: true,
+  analysisCompletedAt: "2026-10-31T10:00:00.000Z",
+  changed: [{ path: "src/a.ts", status: "modified", added: 4, removed: 1, language: "TypeScript", isTest: false, analyzed: true, directDependents: 2 }],
+  changedTruncated: false,
+  affected: [{ path: "src/main.ts", distance: 1, via: "src/a.ts", isTest: false }, { path: "src/app.ts", distance: 2, via: "src/a.ts", isTest: false }],
+  affectedTruncated: false,
+  relatedTests: [{ path: "src/a.test.ts", origin: "detected", reason: "this test imports the file", isTest: true, forFile: "src/a.ts" }],
+  memories: [{ id: "m", title: "Keep it pure", category: "convention", verified: true, path: "src/a.ts" }],
+  testEvidence: { changedAt: "2026-10-31T10:05:00.000Z", testRunObserved: false, lastResult: null, lastAt: null },
+  history: { failedToolCalls: 0, sessions: 0, files: [] },
+  risk: {
+    score: 40,
+    level: "moderate",
+    factors: [{ id: "dependents", label: "Other files depend on what changed", points: 10, max: 25, evidence: ["2 files depend on the changed files"] }, { id: "size", label: "Large change", points: 0, max: 20, evidence: [] }],
+    uncertainty: ["Imports added with dynamic names are invisible."],
+    note: "A rule-based attention indicator. It is not a probability that the change will fail.",
+  },
+  ...over,
+});
+
+describe("formatImpact", () => {
+  it("shows what changed, who depends on it, the tests, the notes, and the reasons behind the score", () => {
+    const out = formatImpact(change());
+    expect(out).toContain("modified src/a.ts +4/-1  (2 direct dependents)");
+    expect(out).toContain("src/main.ts  (imports src/a.ts)");
+    expect(out).toContain("src/app.ts  (2 steps from src/a.ts)");
+    expect(out).toContain("src/a.test.ts  (detected: this test imports the file)");
+    expect(out).toContain("[convention] Keep it pure");
+    expect(out).toContain("No test command has been seen running since the change.");
+    expect(out).toContain("## Attention: moderate (40/100)");
+    expect(out).toContain("+10 Other files depend on what changed");
+    expect(out).not.toContain("Large change"); // quiet factors stay out of the agent's way
+    expect(out).toContain("Not assessed:");
+    expect(out).toContain("not a probability");
+  });
+
+  it("handles a clean tree and a folder that is not a repository", () => {
+    expect(formatImpact(change({ changed: [], risk: null, affected: [], relatedTests: [] }))).toMatch(/No uncommitted changes/);
+    expect(formatImpact(change({ changed: [], isGitRepo: false, risk: null }))).toMatch(/not a git repository/);
+  });
+
+  it("warns when the code was never analysed, and reports test results honestly", () => {
+    expect(formatImpact(change({ analysisCompletedAt: null }))).toMatch(/has not been analysed yet/);
+    const run = (lastResult: "passed" | "failed" | "not_reported") => formatImpact(change({ testEvidence: { changedAt: "x", testRunObserved: true, lastResult, lastAt: "y" } }));
+    expect(run("failed")).toContain("its result: failed");
+    expect(run("not_reported")).toContain("not reported by the agent");
+  });
+
+  it("says when no related test was found", () => {
+    expect(formatImpact(change({ relatedTests: [] }))).toContain("Buddy found no test related to the changed files.");
   });
 });

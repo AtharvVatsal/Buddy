@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BuddyClient, createBuddyMcpServer, defaultDataDir as mcpDefaultDataDir } from "@buddy/mcp";
 import { defaultDataDir as serverDefaultDataDir } from "../src/config";
 import { TOKEN_FILE_NAME } from "../src/modules/agent/token";
-import { createTestApp, TEST_PORT, TEST_TOKEN, waitForIndexDone, writeFiles, type TestApp } from "./helpers";
+import { createTestApp, TEST_PORT, TEST_TOKEN, waitForAnalysisDone, waitForIndexDone, writeFiles, type TestApp } from "./helpers";
 
 /** A free loopback port. (Tiny race between closing and re-binding; acceptable for tests.) */
 function freePort(): Promise<number> {
@@ -79,13 +79,22 @@ describe("tools exposed to agents", () => {
   it("offers a small, clearly described set", async () => {
     const client = await connect();
     const { tools } = await client.listTools();
-    expect(tools.map((x) => x.name).sort()).toEqual(["buddy_get_context", "buddy_get_decisions", "buddy_get_project_overview", "buddy_remember", "buddy_search_memory"]);
+    expect(tools.map((x) => x.name).sort()).toEqual([
+      "buddy_check_change_impact",
+      "buddy_find_symbol",
+      "buddy_get_context",
+      "buddy_get_decisions",
+      "buddy_get_project_overview",
+      "buddy_get_related_files",
+      "buddy_remember",
+      "buddy_search_memory",
+    ]);
     for (const tool of tools) {
       expect(tool.description!.length, tool.name).toBeGreaterThan(60);
       expect(tool.inputSchema.type).toBe("object");
     }
     const byName = Object.fromEntries(tools.map((x) => [x.name, x]));
-    for (const name of ["buddy_get_context", "buddy_search_memory", "buddy_get_decisions", "buddy_get_project_overview"]) {
+    for (const name of ["buddy_get_context", "buddy_search_memory", "buddy_get_decisions", "buddy_get_project_overview", "buddy_get_related_files", "buddy_check_change_impact", "buddy_find_symbol"]) {
       expect(byName[name]!.annotations?.readOnlyHint, name).toBe(true);
     }
     expect(byName["buddy_remember"]!.annotations?.readOnlyHint).toBe(false);
@@ -286,7 +295,7 @@ describe("the stdio server, as an agent would launch it", () => {
     const client = await spawnServer({ BUDDY_DATA_DIR: dataDirWithToken(), BUDDY_PORT: String(port) }, projectDir);
 
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(5);
+    expect(tools).toHaveLength(8);
 
     const ctx = textOf(await client.callTool({ name: "buddy_get_context", arguments: { task: "change the authentication", files: ["src/auth/jwt.ts"] } }));
     expect(ctx).toContain('# Buddy context for "shop"');
@@ -324,5 +333,80 @@ describe("the data folder the MCP server looks in", () => {
     ] as const) {
       expect(mcpDefaultDataDir(platform, env, home), `${platform} ${JSON.stringify(env)}`).toBe(serverDefaultDataDir(platform, env, home));
     }
+  });
+});
+
+describe("code intelligence tools", () => {
+  beforeEach(async () => {
+    writeFiles(projectDir, {
+      "src/auth/jwt.ts": "export const sign = (x: string) => x;\nexport function verify() {}\n",
+      "src/api.ts": 'import { sign } from "./auth/jwt";\nexport const handler = () => sign("a");\n',
+      "src/api.test.ts": 'import { handler } from "./api";\ntest("h", () => handler());\n',
+    });
+    await t.call({ method: "POST", url: `/api/projects/${projectId}/index` });
+    await waitForIndexDone(t, projectId);
+    await new Promise((r) => setTimeout(r, 50));
+    await waitForAnalysisDone(t, projectId);
+  });
+
+  it("get_related_files says what a file exports, what uses it, and which tests belong to it — with where each link came from", async () => {
+    const client = await connect();
+    const out = textOf(await client.callTool({ name: "buddy_get_related_files", arguments: { path: "src/auth/jwt.ts" } }));
+    expect(out).toContain("static analysis");
+    expect(out).toContain("## src/auth/jwt.ts");
+    expect(out).toContain("function verify (line 2)");
+    expect(out).toContain("Used by 1 file (detected imports):");
+    expect(out).toContain("src/api.ts");
+    expect(out).toMatch(/No related test found|Related tests/);
+    const api = textOf(await client.callTool({ name: "buddy_get_related_files", arguments: { path: "src/api.ts" } }));
+    expect(api).toContain("Related tests:");
+    expect(api).toContain("src/api.test.ts  (detected: this test imports the file)");
+    expect(api).toContain("src/auth/jwt.ts");
+  });
+
+  it("get_related_files is plain about files it cannot know about", async () => {
+    const client = await connect();
+    expect(textOf(await client.callTool({ name: "buddy_get_related_files", arguments: { path: "README.md" } }))).toContain("does not read this kind of file");
+    const gone = await client.callTool({ name: "buddy_get_related_files", arguments: { path: "src/nope.ts" } });
+    expect(textOf(gone)).toMatch(/not in the project's index/);
+    expect((gone as { isError?: boolean }).isError).toBeFalsy(); // a normal answer, never an error that derails the agent
+  });
+
+  it("find_symbol returns file and line", async () => {
+    const client = await connect();
+    expect(textOf(await client.callTool({ name: "buddy_find_symbol", arguments: { query: "verify" } }))).toContain("function verify — src/auth/jwt.ts:2 (exported)");
+    expect(textOf(await client.callTool({ name: "buddy_find_symbol", arguments: { query: "zzz" } }))).toMatch(/No function, class, type or constant named like/);
+  });
+
+  it("check_change_impact for named files lists dependents, tests, and the reasoning behind the score", async () => {
+    const client = await connect();
+    const out = textOf(await client.callTool({ name: "buddy_check_change_impact", arguments: { paths: ["src/auth/jwt.ts"] } }));
+    expect(out).toContain("## Changed (1)");
+    expect(out).toContain("src/api.ts  (imports src/auth/jwt.ts)");
+    expect(out).toContain("## Tests worth running");
+    expect(out).toContain("src/api.test.ts");
+    expect(out).toMatch(/## Attention: (low|moderate|high) \(\d+\/100\)/);
+    expect(out).toContain("authentication"); // the path is in a sensitive area, and the evidence says so
+    expect(out).toContain("not a probability");
+    expect(out).toContain("Not assessed:");
+  });
+
+  it("check_change_impact only mentions notes the developer has reviewed", async () => {
+    await t.call({ method: "POST", url: `/api/projects/${projectId}/memories`, payload: { category: "known_issue", title: "Unreviewed suggestion", content: "x", relatedFiles: ["src/auth/jwt.ts"], verified: false } });
+    t.database.db.run(`update memories set verified = 0 where title = 'Unreviewed suggestion'` as never);
+    const client = await connect();
+    const out = textOf(await client.callTool({ name: "buddy_check_change_impact", arguments: { paths: ["src/auth/jwt.ts"] } }));
+    expect(out).not.toContain("Unreviewed suggestion");
+  });
+
+  it("check_change_impact with no changes and no paths says there is nothing to assess", async () => {
+    const client = await connect();
+    expect(textOf(await client.callTool({ name: "buddy_check_change_impact", arguments: {} }))).toMatch(/not a git repository/);
+  });
+
+  it("rejects paths that point outside the project instead of analysing them", async () => {
+    const client = await connect();
+    const out = textOf(await client.callTool({ name: "buddy_check_change_impact", arguments: { paths: ["../../etc/passwd", "C:/Windows/win.ini", ".env"] } }));
+    expect(out).toMatch(/not a git repository|nothing to assess/);
   });
 });

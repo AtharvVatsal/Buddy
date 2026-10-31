@@ -144,6 +144,8 @@ importers:
         specifier: ^0.31.11
         version: 0.31.11
 
+  packages/hook: {}
+
   packages/mcp:
     dependencies:
       '@buddy/shared':

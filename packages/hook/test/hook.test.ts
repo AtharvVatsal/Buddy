@@ -412,12 +412,12 @@ describe("as a real process", () => {
 
 describe("command-line flags", () => {
   it("parses the event name and flags in any order", () => {
-    expect(parseArgs(["PostToolUse"])).toEqual({ event: "PostToolUse", check: false });
-    expect(parseArgs(["--data-dir", "C:/d", "--port", "5000", "Stop"])).toEqual({ event: "Stop", dataDir: "C:/d", port: 5000, check: false });
-    expect(parseArgs(["--check", "--port", "47321"])).toEqual({ check: true, port: 47321 });
+    expect(parseArgs(["PostToolUse"])).toEqual({ event: "PostToolUse", check: false, agent: "claude-code" });
+    expect(parseArgs(["--data-dir", "C:/d", "--port", "5000", "Stop"])).toEqual({ event: "Stop", dataDir: "C:/d", port: 5000, check: false, agent: "claude-code" });
+    expect(parseArgs(["--check", "--port", "47321"])).toEqual({ check: true, port: 47321, agent: "claude-code" });
     expect(parseArgs(["--unknown", "SessionEnd"])).toMatchObject({ event: "SessionEnd" });
-    expect(parseArgs(["--data-dir"])).toEqual({ check: false }); // a flag without a value is ignored
-    expect(parseArgs([])).toEqual({ check: false });
+    expect(parseArgs(["--data-dir"])).toEqual({ check: false, agent: "claude-code" }); // a flag without a value is ignored
+    expect(parseArgs([])).toEqual({ check: false, agent: "claude-code" });
   });
 
   it("uses --data-dir and --port ahead of the environment", async () => {

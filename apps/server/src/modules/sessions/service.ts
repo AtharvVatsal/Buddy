@@ -38,6 +38,9 @@ interface AggregateRow {
   failures: number;
   tests_run: number;
   tests_passed: number;
+  tests_failed: number;
+  tests_unreported: number;
+  unreported: number;
   sensitive: number;
 }
 
@@ -101,7 +104,7 @@ export class SessionService {
             path,
             sensitive,
             commandCategory: event.tool?.command?.category ?? null,
-            exitCode: event.tool?.command ? (event.tool.command.exitCode ?? (event.tool.ok ? 0 : null)) : null,
+            exitCode: event.tool?.command ? (event.tool.command.exitCode ?? (event.tool.ok === true ? 0 : null)) : null,
           })
           .onConflictDoNothing()
           .run();
@@ -146,7 +149,7 @@ export class SessionService {
           ? {
               name: r.toolName,
               kind: r.toolKind,
-              ok: r.ok ?? false,
+              ok: r.ok,
               interrupted: r.interrupted,
               durationMs: r.durationMs,
               path: r.path,
@@ -214,12 +217,15 @@ export class SessionService {
     const rows = this.db.all<AggregateRow>(sql`
       select s.id, s.project_id, s.agent, s.started_at, s.ended_at, s.last_event_at, s.end_reason,
         coalesce(sum(e.kind = 'tool'), 0) as tool_calls,
-        count(distinct case when e.tool_kind = 'read' and e.ok = 1 and e.path is not null then e.path end) as files_read,
-        count(distinct case when e.tool_kind in ('write', 'edit') and e.ok = 1 and e.path is not null then e.path end) as files_changed,
+        count(distinct case when e.tool_kind = 'read' and e.ok is not 0 and e.path is not null then e.path end) as files_read,
+        count(distinct case when e.tool_kind in ('write', 'edit') and e.ok is not 0 and e.path is not null then e.path end) as files_changed,
         coalesce(sum(e.tool_kind = 'shell'), 0) as commands,
         coalesce(sum(e.kind = 'tool' and e.ok = 0), 0) as failures,
         coalesce(sum(e.command_category = 'test'), 0) as tests_run,
         coalesce(sum(e.command_category = 'test' and e.ok = 1), 0) as tests_passed,
+        coalesce(sum(e.command_category = 'test' and e.ok = 0), 0) as tests_failed,
+        coalesce(sum(e.command_category = 'test' and e.ok is null), 0) as tests_unreported,
+        coalesce(sum(e.kind = 'tool' and e.ok is null), 0) as unreported,
         coalesce(max(e.sensitive), 0) as sensitive
       from sessions s left join session_events e on e.session_id = s.id
       where ${filter}
@@ -230,14 +236,14 @@ export class SessionService {
 
     // The latest observed test result per session.
     const ids = rows.map((r) => r.id);
-    const lastTests = new Map<string, { passed: boolean; exitCode: number | null; at: number }>();
+    const lastTests = new Map<string, { passed: boolean | null; exitCode: number | null; at: number }>();
     for (const t of this.db
       .select({ sessionId: sessionEvents.sessionId, ok: sessionEvents.ok, exitCode: sessionEvents.exitCode, at: sessionEvents.at })
       .from(sessionEvents)
       .where(and(inArray(sessionEvents.sessionId, ids), eq(sessionEvents.commandCategory, "test")))
       .orderBy(desc(sessionEvents.at), desc(sessionEvents.seq))
       .all()) {
-      if (!lastTests.has(t.sessionId)) lastTests.set(t.sessionId, { passed: t.ok === true, exitCode: t.exitCode, at: t.at });
+      if (!lastTests.has(t.sessionId)) lastTests.set(t.sessionId, { passed: t.ok, exitCode: t.exitCode, at: t.at });
     }
 
     const now = this.clock();
@@ -262,7 +268,9 @@ export class SessionService {
           failures: r.failures,
           testsRun: r.tests_run,
           testsPassed: r.tests_passed,
-          testsFailed: r.tests_run - r.tests_passed,
+          testsFailed: r.tests_failed,
+          testsUnreported: r.tests_unreported,
+          unreportedOutcomes: r.unreported,
         },
         lastTest: test ? { passed: test.passed, exitCode: test.exitCode, at: new Date(test.at).toISOString() } : null,
         touchedSensitive: r.sensitive === 1,

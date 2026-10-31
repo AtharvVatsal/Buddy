@@ -4,7 +4,12 @@ import type { HooksState } from "@buddy/shared";
 export const HOOK_MARKER = "buddy-hook.mjs";
 
 /** `matcher` is only meaningful for tool events. */
-export const HOOK_EVENTS: { event: string; matcher?: string }[] = [
+export interface HookEvent {
+  event: string;
+  matcher?: string;
+}
+
+export const HOOK_EVENTS: HookEvent[] = [
   { event: "SessionStart" },
   { event: "UserPromptSubmit" },
   { event: "PostToolUse", matcher: "*" },
@@ -13,7 +18,25 @@ export const HOOK_EVENTS: { event: string; matcher?: string }[] = [
   { event: "SessionEnd" },
 ];
 
-/** Seconds Claude Code may wait for the hook. The hook itself gives up after ~1.5 s; this is a backstop. */
+/**
+ * Codex has no failure event (a failed tool call still arrives as PostToolUse, without an outcome), and it
+ * does not need a matcher: omitting one matches every tool.
+ */
+export const CODEX_HOOK_EVENTS: HookEvent[] = [{ event: "SessionStart" }, { event: "UserPromptSubmit" }, { event: "PostToolUse" }, { event: "Stop" }, { event: "SessionEnd" }];
+
+/**
+ * What differs between agents. `handler` builds the hook handler object for a command (Codex on Windows wants the
+ * command repeated as `commandWindows`).
+ */
+export interface HookSpec {
+  events: HookEvent[];
+  handler(command: string): Record<string, unknown>;
+}
+
+export const CLAUDE_HOOKS: HookSpec = { events: HOOK_EVENTS, handler: (command) => ({ type: "command", command, timeout: HOOK_TIMEOUT_S }) };
+export const CODEX_HOOKS: HookSpec = { events: CODEX_HOOK_EVENTS, handler: (command) => ({ type: "command", command, commandWindows: command, timeout: HOOK_TIMEOUT_S }) };
+
+/** Seconds the agent may wait for the hook. The hook itself gives up after ~1.5 s; this is a backstop. */
 export const HOOK_TIMEOUT_S = 10;
 
 export type Settings = Record<string, unknown>;
@@ -83,13 +106,14 @@ function groupsOf(hooks: Record<string, unknown>, event: string, create: boolean
  * removed without disturbing the user's groups for the same event. If Buddy's entry already exists it is
  * updated in place (e.g. after the repository moved).
  */
-export function applyHooks(settings: Settings, commandFor: (event: string) => string): { settings: Settings; changes: string[] } {
+export function applyHooks(settings: Settings, commandFor: (event: string) => string, spec: HookSpec = CLAUDE_HOOKS): { settings: Settings; changes: string[] } {
   const next = structuredClone(settings);
   const hooks = hooksOf(next, true)!;
   const changes: string[] = [];
 
-  for (const { event, matcher } of HOOK_EVENTS) {
+  for (const { event, matcher } of spec.events) {
     const command = commandFor(event);
+    const wanted = spec.handler(command);
     const groups = groupsOf(hooks, event, true)!;
 
     let found = false;
@@ -98,15 +122,14 @@ export function applyHooks(settings: Settings, commandFor: (event: string) => st
       for (const handler of group.hooks as HookHandler[]) {
         if (!isOurs(handler)) continue;
         found = true;
-        if (handler.command !== command || handler.timeout !== HOOK_TIMEOUT_S) {
-          handler.command = command;
-          handler.timeout = HOOK_TIMEOUT_S;
+        if (Object.entries(wanted).some(([k, v]) => handler[k] !== v)) {
+          Object.assign(handler, wanted);
           changes.push(`Update the Buddy ${event} hook`);
         }
       }
     }
     if (!found) {
-      groups.push({ ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command, timeout: HOOK_TIMEOUT_S }] });
+      groups.push({ ...(matcher ? { matcher } : {}), hooks: [wanted] });
       changes.push(`Add a ${event} hook`);
     }
   }
@@ -140,7 +163,7 @@ export function removeHooks(settings: Settings): { settings: Settings; removed: 
 }
 
 /** What state are Buddy's hooks in? `commandFor` is the command Buddy would write today. */
-export function inspectHooks(settings: Settings, commandFor: (event: string) => string): HooksState {
+export function inspectHooks(settings: Settings, commandFor: (event: string) => string, spec: HookSpec = CLAUDE_HOOKS): HooksState {
   let hooks: Record<string, unknown> | undefined;
   try {
     hooks = hooksOf(settings, false);
@@ -149,7 +172,7 @@ export function inspectHooks(settings: Settings, commandFor: (event: string) => 
   }
   let present = 0;
   let current = 0;
-  for (const { event } of HOOK_EVENTS) {
+  for (const { event } of spec.events) {
     let groups: HookGroup[] | undefined;
     try {
       groups = hooks ? groupsOf(hooks, event, false) : undefined;
@@ -162,15 +185,15 @@ export function inspectHooks(settings: Settings, commandFor: (event: string) => 
     if (ours.some((h) => h.command === commandFor(event))) current++;
   }
   if (present === 0) return "missing";
-  if (present < HOOK_EVENTS.length) return "partial";
-  return current === HOOK_EVENTS.length ? "installed" : "outdated";
+  if (present < spec.events.length) return "partial";
+  return current === spec.events.length ? "installed" : "outdated";
 }
 
 /** The hooks Buddy would add, as text for the preview. */
-export function previewBlock(commandFor: (event: string) => string): string {
+export function previewBlock(commandFor: (event: string) => string, spec: HookSpec = CLAUDE_HOOKS): string {
   const block: Record<string, unknown[]> = {};
-  for (const { event, matcher } of HOOK_EVENTS) {
-    block[event] = [{ ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command: commandFor(event), timeout: HOOK_TIMEOUT_S }] }];
+  for (const { event, matcher } of spec.events) {
+    block[event] = [{ ...(matcher ? { matcher } : {}), hooks: [spec.handler(commandFor(event))] }];
   }
   return JSON.stringify({ hooks: block }, null, 2);
 }

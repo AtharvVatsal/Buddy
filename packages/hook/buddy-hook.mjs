@@ -1,8 +1,9 @@
 // @ts-check
 /**
- * Buddy's hook for Claude Code: turns hook events into minimal activity records and sends them to Buddy.
+ * Buddy's hook for Claude Code and Codex: turns hook events into minimal activity records and sends them to Buddy.
  *
- * Invoked by the agent as `node buddy-hook.mjs <EventName>` with the event JSON on stdin.
+ * Invoked by the agent as `node buddy-hook.mjs <EventName> [--agent codex]` with the event JSON on stdin
+ * (Claude Code is the default agent). Both agents send the same payload shape; the differences are in `normalize`.
  *
  * Non-negotiable behaviour:
  *  - FAIL OPEN. Whatever happens — Buddy is down, stdin is garbage, the network hangs — this exits 0 and
@@ -48,6 +49,7 @@ export function toolKind(name) {
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
+    case "apply_patch": // Codex's file-editing tool
       return "edit";
     case "Grep":
     case "Glob":
@@ -120,22 +122,27 @@ export function parseExitCode(error) {
   return m ? Number(m[1]) : null;
 }
 
-const SOURCES = ["startup", "resume", "clear", "compact"];
+const SOURCES = ["startup", "resume", "clear", "compact", "fork"];
+export const AGENTS = /** @type {const} */ (["claude-code", "codex"]);
 const END_REASONS = ["clear", "logout", "prompt_input_exit", "resume"];
 
 /**
- * Maps one Claude Code hook payload to a Buddy event, or null for events Buddy doesn't record.
+ * Maps one hook payload to a Buddy event, or null for events Buddy doesn't record.
  * Every field of the result is assigned explicitly here — nothing is copied wholesale from the payload.
- * @param {any} payload @param {number} [now] @param {typeof path} [api]
+ *
+ * Codex (verified against 0.164): same payload shape, but a tool call has no failure event, no exit code in
+ * `tool_response` (it is only the output text) and no duration, so its outcome is recorded as *unknown*
+ * (`ok: null`) rather than guessed. Its shell tool is called `Bash` even on Windows.
+ * @param {any} payload @param {number} [now] @param {typeof path} [api] @param {"claude-code"|"codex"} [agent]
  * @returns {Record<string, any> | null}
  */
-export function normalize(payload, now = Date.now(), api = path) {
+export function normalize(payload, now = Date.now(), api = path, agent = "claude-code") {
   if (!payload || typeof payload !== "object") return null;
   const sessionId = typeof payload.session_id === "string" && /^[\w.:-]{1,100}$/.test(payload.session_id) ? payload.session_id : null;
   const cwd = typeof payload.cwd === "string" && payload.cwd ? payload.cwd : null;
   if (!sessionId || !cwd) return null;
 
-  const base = { id: randomUUID(), agent: "claude-code", sessionId, at: now, cwd };
+  const base = { id: randomUUID(), agent, sessionId, at: now, cwd };
   switch (payload.hook_event_name) {
     case "SessionStart":
       return { ...base, kind: "session_start", source: SOURCES.includes(payload.source) ? payload.source : "other" };
@@ -149,7 +156,8 @@ export function normalize(payload, now = Date.now(), api = path) {
     case "PostToolUseFailure": {
       const name = typeof payload.tool_name === "string" && /^[\w.:-]{1,80}$/.test(payload.tool_name) ? payload.tool_name : "unknown";
       const kind = toolKind(name);
-      const ok = payload.hook_event_name === "PostToolUse";
+      // Claude Code reports failures as a separate event; Codex reports nothing, so its outcome stays unknown.
+      const ok = agent === "codex" ? null : payload.hook_event_name === "PostToolUse";
       const input = payload.tool_input && typeof payload.tool_input === "object" ? payload.tool_input : {};
 
       /** @type {Record<string, unknown>} */
@@ -161,7 +169,7 @@ export function normalize(payload, now = Date.now(), api = path) {
         if (rel) tool.path = rel;
       }
       if (kind === "shell") {
-        tool.command = { category: categorizeCommand(input.command), exitCode: ok ? null : parseExitCode(payload.error) };
+        tool.command = { category: categorizeCommand(input.command), exitCode: ok === false ? parseExitCode(payload.error) : null };
       }
       return { ...base, kind: "tool", tool };
     }
@@ -279,19 +287,23 @@ export async function drainSpool(dataDir, target) {
 // ---- entry point -----------------------------------------------------------
 
 /**
- * `buddy-hook.mjs <Event> [--data-dir <path>] [--port <n>] [--check]`. Flags (not env prefixes) because they
+ * `buddy-hook.mjs <Event> [--agent claude-code|codex] [--data-dir <path>] [--port <n>] [--check]`. Flags (not env prefixes) because they
  * work the same in every shell the agent may use to launch a hook, including cmd and PowerShell.
  * @param {string[]} argv
- * @returns {{ event?: string, dataDir?: string, port?: number, check: boolean }}
+ * @returns {{ event?: string, agent: "claude-code"|"codex", dataDir?: string, port?: number, check: boolean }}
  */
 export function parseArgs(argv) {
-  /** @type {{ event?: string, dataDir?: string, port?: number, check: boolean }} */
-  const out = { check: false };
+  /** @type {{ event?: string, agent: "claude-code"|"codex", dataDir?: string, port?: number, check: boolean }} */
+  const out = { check: false, agent: "claude-code" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--check") out.check = true;
     else if (a === "--data-dir" && argv[i + 1]) out.dataDir = argv[++i];
     else if (a === "--port" && argv[i + 1]) out.port = Number(argv[++i]);
+    else if (a === "--agent" && argv[i + 1]) {
+      const v = argv[++i];
+      if (v === "codex") out.agent = "codex"; // anything else keeps the default: an unknown agent must not be recorded
+    }
     else if (a && !a.startsWith("--") && out.event === undefined) out.event = a;
   }
   return out;
@@ -351,7 +363,7 @@ export async function main({ stdin = process.stdin, env = process.env, now = Dat
     } catch {
       return; // not JSON: nothing we can record
     }
-    const event = normalize(payload, now);
+    const event = normalize(payload, now, path, args.agent);
     if (!event) return;
 
     const dataDir = path.resolve(args.dataDir ?? env.BUDDY_DATA_DIR ?? defaultDataDir());

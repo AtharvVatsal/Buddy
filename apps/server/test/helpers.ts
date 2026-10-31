@@ -7,6 +7,7 @@ import { openDatabase, type DatabaseHandle } from "@buddy/database";
 import { createApp } from "../src/app";
 import type { Config } from "../src/config";
 import { FakeClaudeCli } from "./fake-claude";
+import { FakeCodexCli } from "./fake-codex";
 
 export const TEST_PORT = 47321;
 export const LOCAL_HOST = `127.0.0.1:${TEST_PORT}`;
@@ -17,6 +18,10 @@ export interface TestApp {
   database: DatabaseHandle;
   /** The stand-in for the `claude` command (tests never run the real one unless they build their own app). */
   claude: FakeClaudeCli;
+  /** The stand-in for the `codex` command. */
+  codex: FakeCodexCli;
+  /** Where the app believes Codex keeps its configuration (inside the temp work dir, never the real one). */
+  codexDir: string;
   /** Real (canonical) temp directory for fixtures. */
   workDir: string;
   /** inject() with a valid loopback Host header by default. */
@@ -37,12 +42,16 @@ export async function createTestApp(overrides: Partial<Config> = {}): Promise<Te
   };
   const database = openDatabase(config.dbFile);
   const claude = new FakeClaudeCli();
-  const app = await createApp({ config, database, agentToken: TEST_TOKEN, claudeCli: claude, logger: false });
+  const codex = new FakeCodexCli();
+  const codexDir = join(workDir, "codex-home");
+  const app = await createApp({ config, database, agentToken: TEST_TOKEN, claudeCli: claude, codexCli: codex, codexConfigDir: codexDir, logger: false });
 
   return {
     app,
     database,
     claude,
+    codex,
+    codexDir,
     workDir,
     call(opts) {
       const o: InjectOptions = typeof opts === "string" ? { url: opts } : opts;

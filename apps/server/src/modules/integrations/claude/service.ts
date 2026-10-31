@@ -1,5 +1,3 @@
-import { execFile } from "node:child_process";
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -7,14 +5,13 @@ import { fileURLToPath } from "node:url";
 import type { ClaudeStatus, ConnectPlan, ConnectResult, HooksState, IntegrationScope, PlanStep, Verification } from "@buddy/shared";
 import { AppError } from "../../../lib/errors";
 import { defaultDataDir, DEFAULT_PORT } from "../../../config";
-import { runGit } from "../../git/run-git";
 import type { ProjectService } from "../../projects/service";
 import type { SessionService } from "../../sessions/service";
 import type { ClaudeCli } from "./cli";
-import { applyHooks, HOOK_MARKER, inspectHooks, parseSettings, previewBlock, removeHooks, SettingsShapeError, stringifySettings, type ParseResult, type Settings } from "./settings-edit";
+import { backupFile, fwd, HOOK_CHECK_MESSAGES, isGitIgnored, readSettingsFile, runHookCheck, Serial, writeAtomic } from "../common";
+import { applyHooks, HOOK_MARKER, inspectHooks, previewBlock, removeHooks, SettingsShapeError, stringifySettings, type Settings } from "./settings-edit";
 
 export const MCP_SERVER_NAME = "buddy";
-const BACKUPS_KEPT = 30;
 
 export interface ClaudeIntegrationOptions {
   projects: Pick<ProjectService, "getRootPath">;
@@ -31,8 +28,6 @@ export interface ClaudeIntegrationOptions {
   nodeBin?: string;
 }
 
-const fwd = (p: string) => p.replaceAll("\\", "/");
-
 /**
  * The connect wizard's brains: shows exactly what will change, backs files up, makes the minimum edit,
  * verifies, and can undo only what Buddy added. It never edits a file it cannot parse, never writes a path
@@ -43,7 +38,7 @@ export class ClaudeIntegration {
   private readonly home: string;
   private readonly repoRoot: string;
   private readonly claudeConfigDir: string | undefined;
-  private queue: Promise<unknown> = Promise.resolve();
+  private readonly serial = new Serial();
 
   constructor(private readonly o: ClaudeIntegrationOptions) {
     this.home = o.homeDir ?? homedir();
@@ -89,16 +84,6 @@ export class ClaudeIntegration {
 
   // ---- reading -------------------------------------------------------------
 
-  private async readSettings(file: string): Promise<{ exists: boolean; text: string; parsed: ParseResult }> {
-    try {
-      const text = await readFile(file, "utf8");
-      return { exists: true, text, parsed: parseSettings(text) };
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return { exists: false, text: "", parsed: parseSettings("") };
-      return { exists: true, text: "", parsed: { ok: false, error: `could not be read (${(err as NodeJS.ErrnoException).code ?? "error"})` } };
-    }
-  }
-
   async status(projectId: string): Promise<ClaudeStatus> {
     const root = this.o.projects.getRootPath(projectId);
     const [version, mcp] = await Promise.all([this.o.cli.version(), this.o.cli.mcpGet(root, MCP_SERVER_NAME)]);
@@ -106,7 +91,7 @@ export class ClaudeIntegration {
     const hooks = {} as ClaudeStatus["hooks"];
     for (const scope of ["project", "user"] as const) {
       const file = this.settingsFile(scope, root);
-      const { exists, parsed } = await this.readSettings(file);
+      const { exists, parsed } = await readSettingsFile(file);
       const state: HooksState = !exists ? "missing" : !parsed.ok ? "unreadable" : inspectHooks(parsed.value, this.hookCommand);
       hooks[scope] = { file, state };
     }
@@ -114,7 +99,7 @@ export class ClaudeIntegration {
     const hooksOn = (["project", "user"] as const).some((s) => hooks[s].state === "installed" || hooks[s].state === "outdated" || hooks[s].state === "partial");
     const mcpState = mcp.exists === true ? mcp.state : mcp.exists === false ? "missing" : "unknown";
     const mcpOn = mcp.exists === true;
-    const last = this.o.sessions.list(projectId, 1)[0];
+    const last = this.o.sessions.list(projectId, 100).find((s) => s.agent === "claude-code");
 
     return {
       installed: version !== null,
@@ -132,7 +117,7 @@ export class ClaudeIntegration {
     this.assertSafePaths();
     const root = this.o.projects.getRootPath(projectId);
     const file = this.settingsFile(scope, root);
-    const { exists, parsed } = await this.readSettings(file);
+    const { exists, parsed } = await readSettingsFile(file);
     if (!parsed.ok) throw AppError.validation(`Buddy will not edit ${file}: it ${parsed.error}. Fix or remove it, then try again.`);
 
     let changes: string[];
@@ -154,7 +139,7 @@ export class ClaudeIntegration {
 
     if (scope === "project") {
       if (!exists) changes.unshift(`Create ${basename(dirname(file))}/${basename(file)} in the project`);
-      const ignored = await this.isGitIgnored(root, file);
+      const ignored = await isGitIgnored(root, file);
       if (ignored === false) warnings.push("This file is not git-ignored in the project, and it contains paths specific to this computer. Add `.claude/settings.local.json` to the project's .gitignore so it is not committed.");
     } else {
       warnings.push("These hooks run for every project you open in Claude Code. Buddy ignores projects you haven't added to it, but the hook still starts (about a tenth of a second per event).");
@@ -185,29 +170,13 @@ export class ClaudeIntegration {
         changes: mcpAvailable ? [replacing ? `Replace the existing "${MCP_SERVER_NAME}" registration` : `Register the "${MCP_SERVER_NAME}" MCP server`] : [],
       },
     ];
-    return { scope, steps, warnings, willBackUp };
-  }
-
-  /** `true` ignored, `false` not ignored, `null` not applicable (not a git repository, or git unavailable). */
-  private async isGitIgnored(root: string, file: string): Promise<boolean | null> {
-    const rel = fwd(file).slice(fwd(root).length + 1);
-    const r = await runGit(root, ["check-ignore", "-q", "--", rel], 5_000);
-    if (r.ok) return true;
-    if (r.reason === "failed" && r.stderr.trim() === "") return false; // exit 1: not ignored
-    return null;
+    return { scope, steps, warnings, willBackUp, afterwards: [] };
   }
 
   // ---- doing ---------------------------------------------------------------
 
-  /** One wizard action at a time per Buddy, so a double click can't interleave two edits of the same file. */
-  private serialized<T>(fn: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(fn, fn);
-    this.queue = next.catch(() => undefined);
-    return next;
-  }
-
   connect(projectId: string, scope: IntegrationScope): Promise<ConnectResult> {
-    return this.serialized(async () => {
+    return this.serial.run(async () => {
       const plan = await this.plan(projectId, scope); // also validates the target file
       const root = this.o.projects.getRootPath(projectId);
       const file = this.settingsFile(scope, root);
@@ -222,10 +191,10 @@ export class ClaudeIntegration {
 
       // 2. hooks: minimal edit, atomic write
       try {
-        const { parsed } = await this.readSettings(file);
+        const { parsed } = await readSettingsFile(file);
         if (!parsed.ok) throw new Error(parsed.error);
         const { settings } = applyHooks(parsed.value, this.hookCommand);
-        await this.writeAtomic(file, stringifySettings(settings, parsed));
+        await writeAtomic(file, stringifySettings(settings, parsed));
         steps.push({ id: "hooks", ok: true, message: `Hooks written to ${file}.` });
       } catch (err) {
         steps.push({ id: "hooks", ok: false, message: `Could not write the hooks: ${err instanceof Error ? err.message : "unknown error"}.` });
@@ -245,18 +214,18 @@ export class ClaudeIntegration {
 
       const verification = await this.verifyInternal(root, scope);
       const status = await this.status(projectId);
-      return { ok: steps.every((s) => s.ok) && verification.hooks.ok && verification.mcp.ok, steps, backups, verification, status };
+      return { ok: steps.every((s) => s.ok) && verification.hooks.ok && verification.mcp.ok, steps, backups, verification, status, afterwards: [] };
     });
   }
 
   disconnect(projectId: string, scope: IntegrationScope): Promise<ConnectResult> {
-    return this.serialized(async () => {
+    return this.serial.run(async () => {
       const root = this.o.projects.getRootPath(projectId);
       const file = this.settingsFile(scope, root);
       const steps: ConnectResult["steps"] = [];
       const backups: string[] = [];
 
-      const { exists, parsed } = await this.readSettings(file);
+      const { exists, parsed } = await readSettingsFile(file);
       if (!exists) {
         steps.push({ id: "hooks", ok: true, message: "No settings file; nothing to remove." });
       } else if (!parsed.ok) {
@@ -267,7 +236,7 @@ export class ClaudeIntegration {
           if (removed > 0) {
             const copy = await this.backup(file);
             if (copy) backups.push(copy);
-            await this.writeAtomic(file, stringifySettings(settings, parsed));
+            await writeAtomic(file, stringifySettings(settings, parsed));
           }
           steps.push({ id: "hooks", ok: true, message: removed > 0 ? `Removed ${removed} Buddy hook${removed === 1 ? "" : "s"} from ${file}. Your other settings were left as they were.` : "No Buddy hooks were present." });
         } catch (err) {
@@ -285,12 +254,12 @@ export class ClaudeIntegration {
         steps.push({ id: "mcp", ok: true, message: info.exists === null ? "Could not check the MCP server (the `claude` command was unavailable)." : "No Buddy MCP server was registered here." });
       }
 
-      return { ok: steps.every((s) => s.ok), steps, backups, verification: null, status: await this.status(projectId) };
+      return { ok: steps.every((s) => s.ok), steps, backups, verification: null, status: await this.status(projectId), afterwards: [] };
     });
   }
 
   verify(projectId: string): Promise<Verification> {
-    return this.serialized(async () => {
+    return this.serial.run(async () => {
       const root = this.o.projects.getRootPath(projectId);
       const status = await this.status(projectId);
       const scope: IntegrationScope = status.hooks.project.state !== "missing" ? "project" : "user";
@@ -301,27 +270,15 @@ export class ClaudeIntegration {
   /** Proves the pieces work: the hook can reach Buddy and Buddy recognises this folder; Claude Code can start the MCP server. */
   private async verifyInternal(root: string, scope: IntegrationScope): Promise<Verification> {
     const file = this.settingsFile(scope, root);
-    const { parsed } = await this.readSettings(file);
+    const { parsed } = await readSettingsFile(file);
     const state = parsed.ok ? inspectHooks(parsed.value, this.hookCommand) : "unreadable";
 
     let hooks: Verification["hooks"];
     if (state !== "installed") {
       hooks = { ok: false, message: state === "missing" ? "No Buddy hooks are installed." : state === "unreadable" ? "The settings file can't be read." : "The hooks are only partly installed or point somewhere else." };
     } else {
-      const r = await this.runHookCheck(root);
-      if (r.ok) {
-        hooks = { ok: true, message: `The hook reached Buddy and recognised this folder as "${r.project}".` };
-      } else {
-        const why: Record<typeof r.reason, string> = {
-          no_token: "Buddy has no access token yet. Start Buddy once, then try again.",
-          not_running: "The hook could not reach Buddy. Is it running on the expected port?",
-          token_rejected: "Buddy rejected the hook's token.",
-          not_a_project: "Buddy does not recognise this folder as a project.",
-          buddy_error: "Buddy answered with an error.",
-          script_error: "The hook script could not be run. Is Node.js on the PATH?",
-        };
-        hooks = { ok: false, message: why[r.reason] };
-      }
+      const r = await runHookCheck({ nodeBin: this.o.nodeBin ?? "node", hookScript: this.hookScript, dataDir: this.o.dataDir, port: this.o.port, cwd: root });
+      hooks = r.ok ? { ok: true, message: `The hook reached Buddy and recognised this folder as "${r.project}".` } : { ok: false, message: HOOK_CHECK_MESSAGES[r.reason] };
     }
 
     const mcp = await this.o.cli.mcpGet(root, MCP_SERVER_NAME);
@@ -336,60 +293,7 @@ export class ClaudeIntegration {
     return { hooks, mcp: mcpResult };
   }
 
-  /** Runs the real hook script in "check" mode, from the project folder, exactly as Claude Code would start it. */
-  private runHookCheck(cwd: string): Promise<{ ok: true; project: string } | { ok: false; reason: "no_token" | "not_running" | "token_rejected" | "not_a_project" | "buddy_error" | "script_error" }> {
-    const args = [this.hookScript, "--check", "--data-dir", resolve(this.o.dataDir), "--port", String(this.o.port)];
-    return new Promise((done) => {
-      execFile(this.o.nodeBin ?? "node", args, { cwd, timeout: 8_000, windowsHide: true, encoding: "utf8" }, (error, stdout) => {
-        if (error) return done({ ok: false, reason: "script_error" });
-        try {
-          const parsed = JSON.parse(stdout.trim().split(/\r?\n/).pop() ?? "");
-          done(parsed.ok ? { ok: true, project: String(parsed.project ?? "") } : { ok: false, reason: parsed.reason ?? "buddy_error" });
-        } catch {
-          done({ ok: false, reason: "script_error" });
-        }
-      });
-    });
-  }
-
-  // ---- files ---------------------------------------------------------------
-
-  /** Copies `file` into Buddy's backup folder. Returns the copy's path, or null if there was nothing to copy. */
-  private async backup(file: string): Promise<string | null> {
-    try {
-      await stat(file);
-    } catch {
-      return null;
-    }
-    const dir = join(this.o.dataDir, "backups", "claude");
-    await mkdir(dir, { recursive: true });
-    const copy = join(dir, `${new Date().toISOString().replace(/[:.]/g, "-")}-${basename(file).replace(/^\./, "")}`);
-    await copyFile(file, copy);
-    await this.pruneBackups(dir);
-    return copy;
-  }
-
-  private async pruneBackups(dir: string): Promise<void> {
-    try {
-      const names = (await readdir(dir)).sort();
-      for (const old of names.slice(0, Math.max(0, names.length - BACKUPS_KEPT))) await rm(join(dir, old), { force: true });
-    } catch {
-      /* housekeeping only */
-    }
-  }
-
-  /** Writes next to the target and renames, so a crash can never leave a half-written settings file. */
-  private async writeAtomic(file: string, text: string): Promise<void> {
-    await mkdir(dirname(file), { recursive: true });
-    const tmp = `${file}.buddy-${process.pid}.tmp`;
-    await writeFile(tmp, text, "utf8");
-    try {
-      await rename(tmp, file);
-    } catch (err) {
-      await rm(tmp, { force: true });
-      throw err;
-    }
-  }
+  private backup = (file: string) => backupFile(this.o.dataDir, "claude", file);
 }
 
 export type { Settings };

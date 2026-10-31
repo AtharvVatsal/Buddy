@@ -27,15 +27,18 @@ export const COMMAND_CATEGORIES = ["test", "build", "git", "install", "lint", "r
 export const CommandCategorySchema = z.enum(COMMAND_CATEGORIES);
 export type CommandCategory = z.infer<typeof CommandCategorySchema>;
 
-export const SESSION_SOURCES = ["startup", "resume", "clear", "compact", "other"] as const;
+export const SESSION_SOURCES = ["startup", "resume", "clear", "compact", "fork", "other"] as const;
 export const SESSION_END_REASONS = ["clear", "logout", "prompt_input_exit", "resume", "other"] as const;
 
 const ToolSchema = z.object({
   /** The agent's tool name, e.g. "Read", "Edit", "PowerShell", "mcp__buddy__buddy_get_context". */
   name: z.string().regex(/^[\w.:-]{1,80}$/),
   kind: ToolKindSchema,
-  /** Did the tool call succeed? For shell commands: exit code 0. */
-  ok: z.boolean(),
+  /**
+   * Did the tool call succeed? For shell commands: exit code 0. **Null = the agent did not report it** (Codex
+   * sends no failure event and no exit code); Buddy never guesses an outcome.
+   */
+  ok: z.boolean().nullable(),
   interrupted: z.boolean().default(false),
   durationMs: z
     .number()
@@ -49,7 +52,7 @@ const ToolSchema = z.object({
   command: z
     .object({
       category: CommandCategorySchema,
-      /** Observed for failures ("Exit code 3"); 0 is implied for a successful call. */
+      /** Observed for failures ("Exit code 3"); 0 is implied for a successful call; null when not reported. */
       exitCode: z.number().int().min(-1).max(65535).nullable(),
     })
     .optional(),

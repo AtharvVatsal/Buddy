@@ -26,9 +26,14 @@ export const SessionSummarySchema = z.object({
     testsRun: z.number().int().nonnegative(),
     testsPassed: z.number().int().nonnegative(),
     testsFailed: z.number().int().nonnegative(),
+    /** Test commands whose result the agent did not report (Codex). Not counted as passed or failed. */
+    testsUnreported: z.number().int().nonnegative().default(0),
+    /** Tool calls whose outcome the agent did not report. */
+    unreportedOutcomes: z.number().int().nonnegative().default(0),
   }),
   /** The most recent command that looked like a test run, with its observed result. Null if none was observed. */
-  lastTest: z.object({ passed: z.boolean(), exitCode: z.number().int().nullable(), at: z.iso.datetime() }).nullable(),
+  /** `passed` is null when the agent did not report the result. */
+  lastTest: z.object({ passed: z.boolean().nullable(), exitCode: z.number().int().nullable(), at: z.iso.datetime() }).nullable(),
   /** The agent touched a file whose name looks like it holds secrets (the name itself is not kept). */
   touchedSensitive: z.boolean(),
   endReason: z.string().nullable(),
@@ -44,7 +49,8 @@ export const SessionEventSchema = z.object({
     .object({
       name: z.string(),
       kind: ToolKindSchema,
-      ok: z.boolean(),
+      /** Null = the agent did not report whether the call succeeded. */
+      ok: z.boolean().nullable(),
       interrupted: z.boolean(),
       durationMs: z.number().int().nullable(),
       /** Null when the file was outside the project or looked secret. */

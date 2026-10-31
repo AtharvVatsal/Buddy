@@ -1,0 +1,131 @@
+{
+  "capturedWith": "Codex CLI 0.164.0-alpha.11.1 (codex exec), Windows 11; shell tool is reported as Bash",
+  "fakeCwd": "C:\\work\\demo",
+  "session": "11111111-2222-7333-8444-555555555555",
+  "payloads": [
+    {
+      "session_id": "11111111-2222-7333-8444-555555555555",
+      "transcript_path": null,
+      "cwd": "C:\\work\\demo",
+      "hook_event_name": "SessionStart",
+      "model": "gpt-6-luna",
+      "permission_mode": "bypassPermissions",
+      "source": "startup"
+    },
+    {
+      "session_id": "11111111-2222-7333-8444-555555555555",
+      "turn_id": "11111111-2222-7333-8444-666666666666",
+      "transcript_path": null,
+      "cwd": "C:\\work\\demo",
+      "hook_event_name": "UserPromptSubmit",
+      "model": "gpt-6-luna",
+      "permission_mode": "bypassPermissions",
+      "prompt": "Please fix the bug. SENTINEL_PROMPT_SECRET sk-live-should-never-leave"
+    },
+    {
+      "session_id": "11111111-2222-7333-8444-555555555555",
+      "turn_id": "11111111-2222-7333-8444-666666666666",
+      "transcript_path": null,
+      "cwd": "C:\\work\\demo",
+      "hook_event_name": "PreToolUse",
+      "model": "gpt-6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "node test.js"
+      },
+      "tool_use_id": "exec-29406b756afd"
+    },
+    {
+      "session_id": "11111111-2222-7333-8444-555555555555",
+      "turn_id": "11111111-2222-7333-8444-666666666666",
+      "transcript_path": null,
+      "cwd": "C:\\work\\demo",
+      "hook_event_name": "PostToolUse",
+      "model": "gpt-6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "node test.js"
+      },
+      "tool_response": "FAIL\nSENTINEL_OUTPUT_SECRET",
+      "tool_use_id": "exec-29406b756afd"
+    },
+    {
+      "session_id": "11111111-2222-7333-8444-555555555555",
+      "turn_id": "11111111-2222-7333-8444-666666666666",
+      "transcript_path": null,
+      "cwd": "C:\\work\\demo",
+      "hook_event_name": "PreToolUse",
+      "model": "gpt-6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "Get-Content add.js"
+      },
+      "tool_use_id": "exec-7ab18993820e"
+    },
+    {
+      "session_id": "11111111-2222-7333-8444-555555555555",
+      "turn_id": "11111111-2222-7333-8444-666666666666",
+      "transcript_path": null,
+      "cwd": "C:\\work\\demo",
+      "hook_event_name": "PostToolUse",
+      "model": "gpt-6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "Get-Content add.js"
+      },
+      "tool_response": "function add(a,b){return a-b}\r\nmodule.exports={add}\r\nSENTINEL_OUTPUT_SECRET",
+      "tool_use_id": "exec-7ab18993820e"
+    },
+    {
+      "session_id": "11111111-2222-7333-8444-555555555555",
+      "turn_id": "11111111-2222-7333-8444-666666666666",
+      "transcript_path": null,
+      "cwd": "C:\\work\\demo",
+      "hook_event_name": "PreToolUse",
+      "model": "gpt-6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "(Get-Content add.js -Raw).Replace('return a-b','return a+b') | Set-Content add.js; node test.js"
+      },
+      "tool_use_id": "exec-ed76ccfd2b62"
+    },
+    {
+      "session_id": "11111111-2222-7333-8444-555555555555",
+      "turn_id": "11111111-2222-7333-8444-666666666666",
+      "transcript_path": null,
+      "cwd": "C:\\work\\demo",
+      "hook_event_name": "PostToolUse",
+      "model": "gpt-6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "(Get-Content add.js -Raw).Replace('return a-b','return a+b') | Set-Content add.js; node test.js"
+      },
+      "tool_response": "ok\nSENTINEL_OUTPUT_SECRET",
+      "tool_use_id": "exec-ed76ccfd2b62"
+    },
+    {
+      "session_id": "11111111-2222-7333-8444-555555555555",
+      "turn_id": "11111111-2222-7333-8444-666666666666",
+      "transcript_path": null,
+      "cwd": "C:\\work\\demo",
+      "hook_event_name": "Stop",
+      "model": "gpt-6-luna",
+      "permission_mode": "bypassPermissions",
+      "stop_hook_active": false,
+      "last_assistant_message": "Done. SENTINEL_ASSISTANT_SECRET"
+    },
+    {
+      "session_id": "11111111-2222-7333-8444-555555555555",
+      "transcript_path": null,
+      "cwd": "C:\\work\\demo",
+      "hook_event_name": "SessionEnd",
+      "reason": "other"
+    }
+  ]
+}

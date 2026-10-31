@@ -17,8 +17,10 @@ import { ContextService } from "./modules/context/builder";
 import { contextPreviewRoutes } from "./modules/context/routes";
 import { IndexService } from "./modules/indexing/service";
 import { createClaudeCli, type ClaudeCli } from "./modules/integrations/claude/cli";
-import { claudeIntegrationRoutes } from "./modules/integrations/claude/routes";
 import { ClaudeIntegration } from "./modules/integrations/claude/service";
+import { codexHome, createCodexCli, type CodexCli } from "./modules/integrations/codex/cli";
+import { CodexIntegration } from "./modules/integrations/codex/service";
+import { integrationRoutes } from "./modules/integrations/routes";
 import { memoryRoutes } from "./modules/memory/routes";
 import { MemoryService } from "./modules/memory/service";
 import { sessionRoutes } from "./modules/sessions/routes";
@@ -34,6 +36,10 @@ export interface AppDeps {
   agentToken: string;
   /** The `claude` command line. Tests substitute a fake so they never touch real Claude Code configuration. */
   claudeCli?: ClaudeCli;
+  /** The `codex` command line; likewise replaced in tests. */
+  codexCli?: CodexCli;
+  /** Where Codex keeps its configuration; defaults to `CODEX_HOME` or ~/.codex. Tests point it at a temp folder. */
+  codexConfigDir?: string;
   /** Fastify logger option; tests pass `false`. */
   logger?: boolean;
 }
@@ -42,7 +48,7 @@ function errorBody(code: ApiError["error"]["code"], message: string): ApiError {
   return { error: { code, message } };
 }
 
-export async function createApp({ config, database, agentToken, claudeCli, logger = true }: AppDeps): Promise<FastifyInstance> {
+export async function createApp({ config, database, agentToken, claudeCli, codexCli, codexConfigDir, logger = true }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger, bodyLimit: 256 * 1024 });
   const trustedPorts = [config.port, ...config.trustedPorts];
 
@@ -85,6 +91,14 @@ export async function createApp({ config, database, agentToken, claudeCli, logge
     port: config.port,
     claudeConfigDir: process.env.CLAUDE_CONFIG_DIR || undefined,
   });
+  const codex = new CodexIntegration({
+    projects,
+    sessions,
+    cli: codexCli ?? createCodexCli(),
+    dataDir: config.dataDir,
+    port: config.port,
+    codexHome: codexConfigDir ?? codexHome(),
+  });
   const index = new IndexService(database.db, (id) => projects.getRootPath(id), {
     onError: (err, projectId) => app.log.error({ err, projectId }, "indexing failed"),
   });
@@ -101,7 +115,7 @@ export async function createApp({ config, database, agentToken, claudeCli, logge
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(contextPreviewRoutes({ projects, context }));
       await api.register(sessionRoutes({ projects, sessions }));
-      await api.register(claudeIntegrationRoutes({ projects, claude }));
+      await api.register(integrationRoutes({ projects, agents: { claude, codex } }));
       await api.register(agentRoutes({ projects, memory, context, index, git, sessions }), { prefix: "/agent" });
       api.setNotFoundHandler((_req, reply) => reply.code(404).send(errorBody("not_found", "Unknown API route")));
     },

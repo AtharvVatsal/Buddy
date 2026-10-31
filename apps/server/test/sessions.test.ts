@@ -325,3 +325,45 @@ describe("deleting recorded activity", () => {
     expect(t.database.db.all<{ n: number }>(sql`select count(*) as n from session_events`)[0]!.n).toBe(0);
   });
 });
+
+describe("agents that do not report outcomes (Codex)", () => {
+  const codex = (over: Omit<Partial<AgentEventInput>, "tool"> & { tool?: ToolOver } = {}) => ev({ agent: "codex", sessionId: "codex-1", ...over });
+  const shell = (category: "test" | "other", ok: boolean | null = null): ToolOver => ({ name: "Bash", kind: "shell", ok, path: undefined, command: { category, exitCode: null } });
+
+  it("accepts a null outcome and stores it as unknown, never as success or failure", async () => {
+    const res = await ingest([codex({ kind: "session_start", source: "fork" }), codex({ tool: shell("test") })]);
+    expect(res.accepted).toBe(2);
+    const [s] = await sessions();
+    const d = await detail(s!.id);
+    expect(s!.agent).toBe("codex");
+    expect(d.events.find((e) => e.kind === "tool")!.tool).toMatchObject({ ok: null, command: { category: "test", exitCode: null } });
+    expect(d.events[0]!.source).toBe("fork");
+  });
+
+  it("counts unknown results separately: not as failures, not as passes", async () => {
+    await ingest([codex({ tool: shell("test") }), codex({ tool: shell("other") }), codex({ tool: shell("test") })]);
+    const [s] = await sessions();
+    expect(s!.counts).toMatchObject({ toolCalls: 3, commands: 3, failures: 0, testsRun: 2, testsPassed: 0, testsFailed: 0, testsUnreported: 2, unreportedOutcomes: 3 });
+    expect(s!.lastTest).toMatchObject({ passed: null, exitCode: null });
+  });
+
+  it("keeps Claude Code's observed outcomes exact when both agents work in one project", async () => {
+    await ingest([ev({ tool: { name: "PowerShell", kind: "shell", ok: false, path: undefined, command: { category: "test", exitCode: 1 } } }), codex({ tool: shell("test") })]);
+    const all = await sessions();
+    const claude = all.find((x) => x.agent === "claude-code")!;
+    const other = all.find((x) => x.agent === "codex")!;
+    expect(claude.counts).toMatchObject({ failures: 1, testsFailed: 1, testsUnreported: 0, unreportedOutcomes: 0 });
+    expect(claude.lastTest).toMatchObject({ passed: false, exitCode: 1 });
+    expect(other.counts).toMatchObject({ failures: 0, testsFailed: 0, testsUnreported: 1, unreportedOutcomes: 1 });
+  });
+
+  it("counts a file edit whose outcome is unknown as touched, but a reported failure as nothing", async () => {
+    await ingest([
+      codex({ tool: { name: "apply_patch", kind: "edit", ok: null, path: "src/a.ts" } }),
+      ev({ sessionId: "sess-2", tool: { name: "Edit", kind: "edit", ok: false, path: "src/a.ts" } }),
+    ]);
+    const all = await sessions();
+    expect(all.find((x) => x.agent === "codex")!.counts.filesChanged).toBe(1);
+    expect(all.find((x) => x.agent === "claude-code")!.counts.filesChanged).toBe(0);
+  });
+});

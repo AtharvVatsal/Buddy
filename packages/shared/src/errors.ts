@@ -6,6 +6,7 @@ export const ErrorCodeSchema = z.enum([
   "not_found",
   "conflict",
   "forbidden",
+  "unauthorized",
   "internal_error",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;

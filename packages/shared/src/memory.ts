@@ -120,6 +120,11 @@ export const MemoryListQuerySchema = z.object({
     .enum(["true", "false"])
     .transform((v) => v === "true")
     .optional(),
+  /** `false` lists agent suggestions that are still waiting for review. */
+  verified: z
+    .enum(["true", "false"])
+    .transform((v) => v === "true")
+    .optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
 });
 export type MemoryListQuery = z.input<typeof MemoryListQuerySchema>;
@@ -127,6 +132,8 @@ export type MemoryListQuery = z.input<typeof MemoryListQuerySchema>;
 export const MemorySummarySchema = z.object({
   total: z.number().int().nonnegative(),
   pinned: z.number().int().nonnegative(),
+  /** Agent-written memories the developer has not reviewed yet. */
+  unreviewed: z.number().int().nonnegative(),
   byStatus: z.object({ active: z.number().int(), outdated: z.number().int(), archived: z.number().int() }),
   byCategory: z.record(MemoryCategorySchema, z.number().int().nonnegative()),
 });

@@ -1,21 +1,29 @@
 import type { FastifyPluginAsync } from "fastify";
 import { CreateProjectInputSchema, ProjectIdParamsSchema } from "@buddy/shared";
 import type { GitService } from "../git/service";
+import type { IndexService } from "../indexing/service";
 import type { ProjectService } from "./service";
 
 export interface ProjectRoutesDeps {
   projects: ProjectService;
   git: GitService;
+  index: IndexService;
 }
 
 export const projectRoutes =
-  ({ projects, git }: ProjectRoutesDeps): FastifyPluginAsync =>
+  ({ projects, git, index }: ProjectRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     app.get("/projects", async () => projects.list());
 
     app.post("/projects", async (req, reply) => {
       const input = CreateProjectInputSchema.parse(req.body);
       const project = await projects.create(input);
+      // Build the first index in the background; registration must succeed even if indexing can't start.
+      try {
+        index.start(project.id, "auto");
+      } catch (err) {
+        req.log.error({ err }, "could not start the initial index");
+      }
       return reply.code(201).send(project);
     });
 
@@ -26,6 +34,7 @@ export const projectRoutes =
 
     app.delete("/projects/:id", async (req, reply) => {
       const { id } = ProjectIdParamsSchema.parse(req.params);
+      index.cancel(id);
       projects.remove(id);
       return reply.code(204).send();
     });

@@ -10,6 +10,8 @@ import { AppError } from "./lib/errors";
 import { assertLocalRequest } from "./lib/local-guard";
 import { healthRoutes } from "./modules/health/routes";
 import { GitService } from "./modules/git/service";
+import { indexRoutes } from "./modules/indexing/routes";
+import { IndexService } from "./modules/indexing/service";
 import { ProjectService } from "./modules/projects/service";
 import { projectRoutes } from "./modules/projects/routes";
 import pkg from "../package.json" with { type: "json" };
@@ -52,11 +54,19 @@ export async function createApp({ config, database, logger = true }: AppDeps): P
 
   const projects = new ProjectService(database.db);
   const git = new GitService();
+  const index = new IndexService(database.db, (id) => projects.getRootPath(id), {
+    onError: (err, projectId) => app.log.error({ err, projectId }, "indexing failed"),
+  });
+  index.recoverInterrupted();
+
+  // Stop background work before the caller closes the database.
+  app.addHook("onClose", async () => index.shutdown());
 
   await app.register(
     async (api) => {
       await api.register(healthRoutes(database, pkg.version));
-      await api.register(projectRoutes({ projects, git }));
+      await api.register(projectRoutes({ projects, git, index }));
+      await api.register(indexRoutes({ projects, index }));
       api.setNotFoundHandler((_req, reply) => reply.code(404).send(errorBody("not_found", "Unknown API route")));
     },
     { prefix: "/api" },

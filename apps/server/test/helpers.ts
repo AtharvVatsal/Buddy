@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from "fastify";
-import { openDatabase } from "@buddy/database";
+import { openDatabase, type DatabaseHandle } from "@buddy/database";
 import { createApp } from "../src/app";
 import type { Config } from "../src/config";
 
@@ -12,6 +12,7 @@ export const LOCAL_HOST = `127.0.0.1:${TEST_PORT}`;
 
 export interface TestApp {
   app: FastifyInstance;
+  database: DatabaseHandle;
   /** Real (canonical) temp directory for fixtures. */
   workDir: string;
   /** inject() with a valid loopback Host header by default. */
@@ -35,6 +36,7 @@ export async function createTestApp(overrides: Partial<Config> = {}): Promise<Te
 
   return {
     app,
+    database,
     workDir,
     call(opts) {
       const o: InjectOptions = typeof opts === "string" ? { url: opts } : opts;
@@ -46,6 +48,15 @@ export async function createTestApp(overrides: Partial<Config> = {}): Promise<Te
       rmSync(workDir, { recursive: true, force: true });
     },
   };
+}
+
+/** Writes files (relative path → content) under `dir`, creating folders as needed. */
+export function writeFiles(dir: string, spec: Record<string, string | Buffer>): void {
+  for (const [rel, content] of Object.entries(spec)) {
+    const abs = join(dir, ...rel.split("/"));
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, content);
+  }
 }
 
 export function git(cwd: string, ...args: string[]): string {

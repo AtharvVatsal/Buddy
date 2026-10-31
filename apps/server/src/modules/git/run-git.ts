@@ -10,7 +10,7 @@ const MAX_BUFFER = 8 * 1024 * 1024;
  * Runs a git command. No shell is involved (`execFile`), so arguments cannot be
  * interpreted as shell syntax. Callers must only pass read-only subcommands.
  */
-export function runGit(cwd: string, args: readonly string[], timeoutMs = 10_000): Promise<GitResult> {
+export function runGit(cwd: string, args: readonly string[], timeoutMs = 10_000, maxBuffer = MAX_BUFFER): Promise<GitResult> {
   return new Promise((resolve) => {
     execFile(
       "git",
@@ -18,7 +18,7 @@ export function runGit(cwd: string, args: readonly string[], timeoutMs = 10_000)
       {
         cwd,
         timeout: timeoutMs,
-        maxBuffer: MAX_BUFFER,
+        maxBuffer,
         windowsHide: true,
         encoding: "utf8",
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" },

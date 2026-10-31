@@ -1,0 +1,24 @@
+{
+  "name": "buddy",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Buddy — the intelligence layer around AI coding agents",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @buddy/server --filter @buddy/web dev",
+    "build": "pnpm --filter @buddy/web build",
+    "start": "pnpm --filter @buddy/server start",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:generate": "pnpm --filter @buddy/database generate"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}

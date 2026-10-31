@@ -11,6 +11,10 @@ import { assertLocalRequest } from "./lib/local-guard";
 import { healthRoutes } from "./modules/health/routes";
 import { GitService } from "./modules/git/service";
 import { indexRoutes } from "./modules/indexing/routes";
+import { agentRoutes } from "./modules/agent/routes";
+import { authorizeAgentRequest, isAgentPath } from "./modules/agent/token";
+import { ContextService } from "./modules/context/builder";
+import { contextPreviewRoutes } from "./modules/context/routes";
 import { IndexService } from "./modules/indexing/service";
 import { memoryRoutes } from "./modules/memory/routes";
 import { MemoryService } from "./modules/memory/service";
@@ -21,6 +25,8 @@ import pkg from "../package.json" with { type: "json" };
 export interface AppDeps {
   config: Config;
   database: DatabaseHandle;
+  /** Shared secret for `/api/agent/*`. Tests pass a fixed value; `main` loads or creates the real one. */
+  agentToken: string;
   /** Fastify logger option; tests pass `false`. */
   logger?: boolean;
 }
@@ -29,12 +35,17 @@ function errorBody(code: ApiError["error"]["code"], message: string): ApiError {
   return { error: { code, message } };
 }
 
-export async function createApp({ config, database, logger = true }: AppDeps): Promise<FastifyInstance> {
+export async function createApp({ config, database, agentToken, logger = true }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger, bodyLimit: 256 * 1024 });
   const trustedPorts = [config.port, ...config.trustedPorts];
 
   // Applies to every route, including static files.
   app.addHook("onRequest", async (req) => assertLocalRequest(req, trustedPorts));
+
+  // Everything under /api/agent needs the token, including URLs that match no route.
+  app.addHook("onRequest", async (req) => {
+    if (isAgentPath(req.url)) authorizeAgentRequest(req, agentToken);
+  });
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof AppError) {
@@ -57,6 +68,7 @@ export async function createApp({ config, database, logger = true }: AppDeps): P
   const projects = new ProjectService(database.db);
   const git = new GitService();
   const memory = new MemoryService(database.db);
+  const context = new ContextService(database.db, memory);
   const index = new IndexService(database.db, (id) => projects.getRootPath(id), {
     onError: (err, projectId) => app.log.error({ err, projectId }, "indexing failed"),
   });
@@ -71,6 +83,8 @@ export async function createApp({ config, database, logger = true }: AppDeps): P
       await api.register(projectRoutes({ projects, git, index }));
       await api.register(indexRoutes({ projects, index }));
       await api.register(memoryRoutes({ projects, memory }));
+      await api.register(contextPreviewRoutes({ projects, context }));
+      await api.register(agentRoutes({ projects, memory, context, index, git }), { prefix: "/agent" });
       api.setNotFoundHandler((_req, reply) => reply.code(404).send(errorBody("not_found", "Unknown API route")));
     },
     { prefix: "/api" },

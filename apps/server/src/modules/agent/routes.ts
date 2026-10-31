@@ -1,0 +1,162 @@
+import type { FastifyPluginAsync, FastifyRequest } from "fastify";
+import {
+  AGENT_ID_HEADER,
+  AGENT_SESSION_HEADER,
+  AgentDecisionsQuerySchema,
+  AgentIdSchema,
+  AgentSearchQuerySchema,
+  ContextRequestSchema,
+  ProjectIdParamsSchema,
+  RememberInputSchema,
+  ResolveQuerySchema,
+  type AgentMemory,
+  type AgentMemoryList,
+  type AgentOverview,
+  type Memory,
+  type MemoryCategory,
+  type RememberResult,
+  type ResolvedProject,
+} from "@buddy/shared";
+import { AppError } from "../../lib/errors";
+import { AGENT_VISIBLE, type ContextService } from "../context/builder";
+import type { GitService } from "../git/service";
+import type { IndexService } from "../indexing/service";
+import type { MemoryService } from "../memory/service";
+import type { ProjectService } from "../projects/service";
+
+export interface AgentRoutesDeps {
+  projects: ProjectService;
+  memory: MemoryService;
+  context: ContextService;
+  index: IndexService;
+  git: GitService;
+}
+
+const AGENT_CONTENT_CAP = 1500;
+const SESSION_PATTERN = /^[\w.:-]{1,80}$/;
+
+function toAgentMemory(m: Memory): AgentMemory {
+  const truncated = m.content.length > AGENT_CONTENT_CAP;
+  return {
+    id: m.id,
+    category: m.category,
+    title: m.title,
+    content: truncated ? `${m.content.slice(0, AGENT_CONTENT_CAP).trimEnd()}…` : m.content,
+    contentTruncated: truncated,
+    reason: m.reason,
+    status: m.status,
+    pinned: m.pinned,
+    recordedBy: m.sourceAgent,
+    updatedAt: m.updatedAt,
+    relatedFiles: m.relatedFiles,
+    missingFiles: m.missingFiles,
+  };
+}
+
+/**
+ * `/api/agent/*` — the surface used by local agent tooling (the MCP server). Narrower than the browser API on
+ * purpose: agents can read *reviewed* project knowledge and *suggest* memories; they cannot edit, delete,
+ * pin, verify or see anything unreviewed. Authorisation is enforced by the app-wide hook in `app.ts`.
+ */
+export const agentRoutes =
+  ({ projects, memory, context, index, git }: AgentRoutesDeps): FastifyPluginAsync =>
+  async (app) => {
+    const projectOf = (params: unknown): string => {
+      const { id } = ProjectIdParamsSchema.parse(params);
+      projects.getRootPath(id); // 404 for unknown projects
+      return id;
+    };
+
+    app.get("/resolve", async (req): Promise<ResolvedProject> => {
+      const { path } = ResolveQuerySchema.parse(req.query);
+      const project = await projects.findContaining(path);
+      if (!project) throw AppError.notFound("No registered Buddy project contains this folder");
+      return { project };
+    });
+
+    app.get("/projects/:id/overview", async (req): Promise<AgentOverview> => {
+      const id = projectOf(req.params);
+      const project = await projects.get(id);
+      const summary = index.summary(id);
+      const gitSummary = await git.summarize(project.rootPath);
+
+      const visible = memory.list(id, { ...AGENT_VISIBLE, limit: 500 });
+      const byCategory = Object.fromEntries(
+        ["architecture", "decision", "convention", "debugging_lesson", "known_issue", "restriction"].map((c) => [c, 0]),
+      ) as Record<MemoryCategory, number>;
+      for (const m of visible) if (m.status === "active") byCategory[m.category]++;
+
+      return {
+        project: { name: project.name, rootPath: project.rootPath },
+        git:
+          gitSummary.state === "ok"
+            ? {
+                branch: gitSummary.branch,
+                uncommittedFiles: gitSummary.changes.staged + gitSummary.changes.unstaged + gitSummary.changes.untracked + gitSummary.changes.conflicted,
+              }
+            : null,
+        index: {
+          indexedAt: summary.indexedAt,
+          fileCount: summary.fileCount,
+          totalLines: summary.totalLines,
+          testFileCount: summary.testFileCount,
+          languages: summary.languages.slice(0, 6),
+          notableFiles: summary.notableFiles.slice(0, 10),
+        },
+        memory: {
+          active: visible.filter((m) => m.status === "active").length,
+          outdated: visible.filter((m) => m.status === "outdated").length,
+          byCategory,
+          unreviewedHidden: memory.unreviewedCount(id),
+        },
+      };
+    });
+
+    app.get("/projects/:id/memories/search", async (req): Promise<AgentMemoryList> => {
+      const id = projectOf(req.params);
+      const { q, category, limit } = AgentSearchQuerySchema.parse(req.query);
+      const { memories, relaxed } = memory.searchWithFallback(id, q, { ...AGENT_VISIBLE, ...(category ? { category } : {}) }, limit ?? 8);
+      return { memories: memories.map(toAgentMemory), unreviewedHidden: memory.unreviewedCount(id), relaxed, notShown: 0 };
+    });
+
+    app.get("/projects/:id/decisions", async (req): Promise<AgentMemoryList> => {
+      const id = projectOf(req.params);
+      const { topic, limit } = AgentDecisionsQuerySchema.parse(req.query);
+      const filters = { ...AGENT_VISIBLE, categories: ["decision", "restriction"] as MemoryCategory[] };
+      const wanted = limit ?? 15;
+      const { memories, relaxed } = topic ? memory.searchWithFallback(id, topic, filters, wanted) : { memories: memory.list(id, { ...filters, limit: wanted }), relaxed: false };
+      // Restrictions first: they are the things an agent must not do.
+      const ordered = [...memories].sort((a, b) => Number(b.category === "restriction") - Number(a.category === "restriction"));
+      // A topic must never make it look as if nothing exists: say how many decisions it left out.
+      const notShown = topic ? Math.max(0, memory.list(id, { ...filters, limit: 500 }).length - memories.length) : 0;
+      return { memories: ordered.map(toAgentMemory), unreviewedHidden: memory.unreviewedCount(id), relaxed, notShown };
+    });
+
+    app.post("/projects/:id/context", async (req) => context.build(projectOf(req.params), ContextRequestSchema.parse(req.body)));
+
+    app.post("/projects/:id/memories", async (req, reply): Promise<RememberResult> => {
+      const id = projectOf(req.params);
+      const input = RememberInputSchema.parse(req.body);
+      const agent = AgentIdSchema.parse(headerValue(req, AGENT_ID_HEADER) ?? "agent");
+      const rawSession = headerValue(req, AGENT_SESSION_HEADER);
+      const session = rawSession && SESSION_PATTERN.test(rawSession) ? rawSession : null;
+
+      // An agent re-saving something already known must not create noise; the developer's copy wins.
+      const [duplicate] = memory.similar(id, { title: input.title }).filter((m) => m.exact);
+      if (duplicate) {
+        reply.code(200);
+        const m = duplicate.memory;
+        return { created: false, memory: { id: m.id, title: m.title, category: m.category, status: m.status }, awaitingReview: !m.verified };
+      }
+
+      // Always unreviewed: it is invisible to agents until the developer approves it in Buddy.
+      const created = memory.create(id, input, { agent, session, verified: false });
+      reply.code(201);
+      return { created: true, memory: { id: created.id, title: created.title, category: created.category, status: created.status }, awaitingReview: true };
+    });
+  };
+
+function headerValue(req: FastifyRequest, name: string): string | undefined {
+  const v = req.headers[name];
+  return Array.isArray(v) ? v[0] : v;
+}

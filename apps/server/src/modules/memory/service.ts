@@ -14,7 +14,7 @@ import {
   UpdateMemoryInputSchema,
 } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
-import { toMatchQuery, tokenize } from "./fts-query";
+import { toMatchQuery, toTaskQuery, tokenize } from "./fts-query";
 
 export const DEFAULT_LIST_LIMIT = 200;
 const IN_CHUNK = 400;
@@ -23,8 +23,14 @@ const MAX_SIMILAR = 3;
 export interface MemoryFilters {
   q?: string | undefined;
   category?: MemoryCategory | undefined;
+  /** Any of these categories (used by agent-facing reads). */
+  categories?: MemoryCategory[] | undefined;
   status?: MemoryStatus | undefined;
+  /** Any of these statuses (used by agent-facing reads to exclude archived). */
+  statuses?: MemoryStatus[] | undefined;
   pinned?: boolean | undefined;
+  /** true = reviewed memories only; false = agent suggestions still awaiting review. */
+  verified?: boolean | undefined;
   limit?: number | undefined;
 }
 
@@ -71,9 +77,7 @@ export class MemoryService {
     }
 
     const conditions: SQL[] = [sql`memories_fts match ${match}`, sql`m.project_id = ${projectId}`];
-    if (filters.category) conditions.push(sql`m.category = ${filters.category}`);
-    if (filters.status) conditions.push(sql`m.status = ${filters.status}`);
-    if (filters.pinned !== undefined) conditions.push(sql`m.pinned = ${filters.pinned ? 1 : 0}`);
+    conditions.push(...this.ftsFilters(filters));
 
     // Title matters most, then the reason, then the body. Pinned memories win ties.
     const hits = this.db.all<{ id: string; snippet: string }>(sql`
@@ -94,6 +98,21 @@ export class MemoryService {
     );
     const ordered = hits.flatMap((h) => (rows.has(h.id) ? [rows.get(h.id)!] : []));
     return this.hydrate(projectId, ordered, new Map(hits.map((h) => [h.id, h.snippet])));
+  }
+
+  /**
+   * Search for callers that cannot be expected to phrase a query precisely (agents): notes containing
+   * *all* the words first; if there are none, the best matches on *any* significant word. `relaxed`
+   * says which one happened, so the caller can be honest about it.
+   */
+  searchWithFallback(projectId: string, text: string, filters: MemoryFilters, limit: number): { memories: Memory[]; relaxed: boolean } {
+    const strict = this.list(projectId, { ...filters, q: text, limit });
+    if (strict.length > 0) return { memories: strict, relaxed: false };
+
+    const query = toTaskQuery(text);
+    if (!query) return { memories: [], relaxed: false };
+    const ids = this.rankedIds(projectId, query.match, filters, limit);
+    return { memories: this.getMany(projectId, ids), relaxed: ids.length > 0 };
   }
 
   get(projectId: string, id: string): Memory {
@@ -175,7 +194,50 @@ export class MemoryService {
       .where(and(eq(memories.projectId, projectId), eq(memories.pinned, true)))
       .get()!.n;
 
-    return { total, pinned, byStatus, byCategory };
+    return { total, pinned, unreviewed: this.unreviewedCount(projectId), byStatus, byCategory };
+  }
+
+  /** Agent-written memories the developer has not reviewed yet (archived ones don't count). */
+  unreviewedCount(projectId: string): number {
+    return this.db
+      .select({ n: count() })
+      .from(memories)
+      .where(and(eq(memories.projectId, projectId), eq(memories.verified, false), inArray(memories.status, ["active", "outdated"])))
+      .get()!.n;
+  }
+
+  /** Several memories by id, in the order given. Unknown ids (or other projects') are skipped. */
+  getMany(projectId: string, ids: string[]): Memory[] {
+    if (ids.length === 0) return [];
+    const byId = new Map(this.rowsByIds(projectId, ids).map((r) => [r.id, r]));
+    return this.hydrate(projectId, ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])));
+  }
+
+  /**
+   * Ids of memories matching a prepared FTS expression, best first. Used by the context builder, which
+   * builds an OR query from a task description. `match` must come from `fts-query.ts`, never from raw text.
+   */
+  rankedIds(projectId: string, match: string, filters: MemoryFilters = {}, limit = 20): string[] {
+    const conditions: SQL[] = [sql`memories_fts match ${match}`, sql`m.project_id = ${projectId}`, ...this.ftsFilters(filters)];
+    return this.db
+      .all<{ id: string }>(sql`
+        select m.id as id
+        from memories_fts join memories m on m.rowid = memories_fts.rowid
+        where ${sql.join(conditions, sql` and `)}
+        order by bm25(memories_fts, 8.0, 1.0, 2.0), m.pinned desc, m.updated_at desc
+        limit ${limit}`)
+      .map((r) => r.id);
+  }
+
+  /** Ids of memories that list any of these project-relative paths as a related file. */
+  idsLinkedToFiles(projectId: string, paths: string[], filters: MemoryFilters = {}): { id: string; path: string }[] {
+    if (paths.length === 0) return [];
+    const conditions: SQL[] = [sql`m.project_id = ${projectId}`, sql`mf.path in (${sql.join(paths.map((p) => sql`${p}`), sql`, `)})`, ...this.ftsFilters(filters)];
+    return this.db.all<{ id: string; path: string }>(sql`
+      select m.id as id, mf.path as path
+      from memory_files mf join memories m on m.id = mf.memory_id
+      where ${sql.join(conditions, sql` and `)}
+      order by m.pinned desc, m.updated_at desc`);
   }
 
   /**
@@ -222,9 +284,25 @@ export class MemoryService {
   private where(projectId: string, f: MemoryFilters): SQL {
     const parts: SQL[] = [eq(memories.projectId, projectId)];
     if (f.category) parts.push(eq(memories.category, f.category));
+    if (f.categories) parts.push(inArray(memories.category, f.categories));
     if (f.status) parts.push(eq(memories.status, f.status));
+    if (f.statuses) parts.push(inArray(memories.status, f.statuses));
     if (f.pinned !== undefined) parts.push(eq(memories.pinned, f.pinned));
+    if (f.verified !== undefined) parts.push(eq(memories.verified, f.verified));
     return and(...parts)!;
+  }
+
+  /** The filters that apply to raw SQL queries over `memories m`. */
+  private ftsFilters(f: MemoryFilters): SQL[] {
+    const parts: SQL[] = [];
+    const list = (values: readonly string[]) => sql.join(values.map((v) => sql`${v}`), sql`, `);
+    if (f.category) parts.push(sql`m.category = ${f.category}`);
+    if (f.categories) parts.push(sql`m.category in (${list(f.categories)})`);
+    if (f.status) parts.push(sql`m.status = ${f.status}`);
+    if (f.statuses) parts.push(sql`m.status in (${list(f.statuses)})`);
+    if (f.pinned !== undefined) parts.push(sql`m.pinned = ${f.pinned ? 1 : 0}`);
+    if (f.verified !== undefined) parts.push(sql`m.verified = ${f.verified ? 1 : 0}`);
+    return parts;
   }
 
   private getRow(projectId: string, id: string): MemoryRow {

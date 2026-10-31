@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { stat } from "node:fs/promises";
-import { basename } from "node:path";
+import { realpath, stat } from "node:fs/promises";
+import { basename, isAbsolute, relative, resolve } from "node:path";
 import { desc, eq } from "drizzle-orm";
 import { projects, type BuddyDb, type ProjectRow } from "@buddy/database";
 import type { CreateProjectInput, Project } from "@buddy/shared";
@@ -65,6 +65,28 @@ export class ProjectService {
   remove(id: string): void {
     this.getRow(id);
     this.db.delete(projects).where(eq(projects.id, id)).run();
+  }
+
+  /**
+   * The registered project whose folder contains `path` (the deepest one if projects are nested), or null.
+   * Used to map an agent's working directory to a project. Symlinks are resolved first, so a link cannot
+   * be used to claim a folder outside the project.
+   */
+  async findContaining(path: string): Promise<{ id: string; name: string; rootPath: string } | null> {
+    if (!isAbsolute(path) || path.includes("\0")) return null;
+    let canonical: string;
+    try {
+      canonical = await realpath(path);
+    } catch {
+      canonical = resolve(path); // the folder may not exist (yet); compare textually
+    }
+    let best: { id: string; name: string; rootPath: string } | null = null;
+    for (const p of this.db.select().from(projects).all()) {
+      const rel = relative(p.rootPath, canonical);
+      const inside = rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+      if (inside && (best === null || p.rootPath.length > best.rootPath.length)) best = { id: p.id, name: p.name, rootPath: p.rootPath };
+    }
+    return best;
   }
 
   /** Canonical root for a registered project (used by other modules). */

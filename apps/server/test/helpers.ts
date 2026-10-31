@@ -9,6 +9,7 @@ import type { Config } from "../src/config";
 
 export const TEST_PORT = 47321;
 export const LOCAL_HOST = `127.0.0.1:${TEST_PORT}`;
+export const TEST_TOKEN = "a".repeat(64);
 
 export interface TestApp {
   app: FastifyInstance;
@@ -32,7 +33,7 @@ export async function createTestApp(overrides: Partial<Config> = {}): Promise<Te
     ...overrides,
   };
   const database = openDatabase(config.dbFile);
-  const app = await createApp({ config, database, logger: false });
+  const app = await createApp({ config, database, agentToken: TEST_TOKEN, logger: false });
 
   return {
     app,

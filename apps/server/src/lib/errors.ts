@@ -26,4 +26,7 @@ export class AppError extends Error {
   static forbidden(message: string) {
     return new AppError("forbidden", message, 403);
   }
+  static unauthorized(message: string) {
+    return new AppError("unauthorized", message, 401);
+  }
 }

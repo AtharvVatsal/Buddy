@@ -335,6 +335,7 @@ describe("summary", () => {
     expect(MemorySummarySchema.parse((await t.call(`${base(id)}/summary`)).json())).toEqual({
       total: 0,
       pinned: 0,
+      unreviewed: 0,
       byStatus: { active: 0, outdated: 0, archived: 0 },
       byCategory: { architecture: 0, decision: 0, convention: 0, debugging_lesson: 0, known_issue: 0, restriction: 0 },
     });

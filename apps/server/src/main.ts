@@ -1,10 +1,12 @@
 import { openDatabase } from "@buddy/database";
 import { createApp } from "./app";
+import { loadOrCreateAgentToken } from "./modules/agent/token";
 import { loadConfig } from "./config";
 
 const config = loadConfig();
 const database = openDatabase(config.dbFile);
-const app = await createApp({ config, database });
+const agentToken = loadOrCreateAgentToken(config.dataDir);
+const app = await createApp({ config, database, agentToken });
 
 let shuttingDown = false;
 async function shutdown(signal: string) {

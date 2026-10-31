@@ -18,6 +18,8 @@ import { contextPreviewRoutes } from "./modules/context/routes";
 import { IndexService } from "./modules/indexing/service";
 import { memoryRoutes } from "./modules/memory/routes";
 import { MemoryService } from "./modules/memory/service";
+import { sessionRoutes } from "./modules/sessions/routes";
+import { SessionService } from "./modules/sessions/service";
 import { ProjectService } from "./modules/projects/service";
 import { projectRoutes } from "./modules/projects/routes";
 import pkg from "../package.json" with { type: "json" };
@@ -69,6 +71,7 @@ export async function createApp({ config, database, agentToken, logger = true }:
   const git = new GitService();
   const memory = new MemoryService(database.db);
   const context = new ContextService(database.db, memory);
+  const sessions = new SessionService(database.db, projects);
   const index = new IndexService(database.db, (id) => projects.getRootPath(id), {
     onError: (err, projectId) => app.log.error({ err, projectId }, "indexing failed"),
   });
@@ -84,7 +87,8 @@ export async function createApp({ config, database, agentToken, logger = true }:
       await api.register(indexRoutes({ projects, index }));
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(contextPreviewRoutes({ projects, context }));
-      await api.register(agentRoutes({ projects, memory, context, index, git }), { prefix: "/agent" });
+      await api.register(sessionRoutes({ projects, sessions }));
+      await api.register(agentRoutes({ projects, memory, context, index, git, sessions }), { prefix: "/agent" });
       api.setNotFoundHandler((_req, reply) => reply.code(404).send(errorBody("not_found", "Unknown API route")));
     },
     { prefix: "/api" },

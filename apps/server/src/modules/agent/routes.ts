@@ -6,6 +6,8 @@ import {
   AgentIdSchema,
   AgentSearchQuerySchema,
   ContextRequestSchema,
+  IngestRequestSchema,
+  type IngestResult,
   ProjectIdParamsSchema,
   RememberInputSchema,
   ResolveQuerySchema,
@@ -23,6 +25,7 @@ import type { GitService } from "../git/service";
 import type { IndexService } from "../indexing/service";
 import type { MemoryService } from "../memory/service";
 import type { ProjectService } from "../projects/service";
+import type { SessionService } from "../sessions/service";
 
 export interface AgentRoutesDeps {
   projects: ProjectService;
@@ -30,6 +33,7 @@ export interface AgentRoutesDeps {
   context: ContextService;
   index: IndexService;
   git: GitService;
+  sessions: SessionService;
 }
 
 const AGENT_CONTENT_CAP = 1500;
@@ -59,13 +63,27 @@ function toAgentMemory(m: Memory): AgentMemory {
  * pin, verify or see anything unreviewed. Authorisation is enforced by the app-wide hook in `app.ts`.
  */
 export const agentRoutes =
-  ({ projects, memory, context, index, git }: AgentRoutesDeps): FastifyPluginAsync =>
+  ({ projects, memory, context, index, git, sessions }: AgentRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     const projectOf = (params: unknown): string => {
       const { id } = ProjectIdParamsSchema.parse(params);
       projects.getRootPath(id); // 404 for unknown projects
       return id;
     };
+
+    /**
+     * Activity events from hook scripts. The schema is the allowlist: unknown fields are dropped, and there is
+     * no field that could carry a prompt, command text, output or file content. Events from folders that are
+     * not Buddy projects are counted as ignored and not stored.
+     */
+    app.post("/events", async (req): Promise<IngestResult> => sessions.ingest(IngestRequestSchema.parse(req.body).events));
+
+    /** "Would an event from this folder be recorded?" Used by the connect wizard's verification. Stores nothing. */
+    app.get("/ping", async (req) => {
+      const { path } = ResolveQuerySchema.parse(req.query);
+      const project = await projects.findContaining(path);
+      return { ok: true, project: project ? { name: project.name } : null };
+    });
 
     app.get("/resolve", async (req): Promise<ResolvedProject> => {
       const { path } = ResolveQuerySchema.parse(req.query);

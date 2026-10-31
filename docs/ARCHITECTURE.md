@@ -1,0 +1,106 @@
+# Buddy — Architecture
+
+Status legend: **[Implemented]** exists and works · **[Planned]** committed direction, not built · **[Proposed]** idea, not yet agreed.
+Product vision lives in `PRODUCT_SPEC.md` (note: the file contains the full spec twice; the first copy, lines 21–2623, is the complete one). Decisions and their reasoning live in `/context.md`.
+
+## 1. Guiding constraints
+
+1. **Buddy is supplementary.** It is the intelligence layer around a coding agent, never the agent. Buddy failing must never break Claude Code / Codex (fail-open).
+2. **Local-first.** One machine, one user, no cloud, no telemetry, no login.
+3. **One backend process, modular inside.** No microservices. The only extra processes are the thin ones agents themselves spawn (MCP stdio server, hook scripts) — and those only talk to Core over loopback HTTP.
+4. **Evidence over opinion.** Anything Buddy asserts (risk, dependency, memory) carries its source. Detected vs inferred vs manual is always distinguishable.
+5. **Developer in control.** Nothing is edited, installed or deleted without explicit approval; configuration changes are previewable, backed-up and reversible.
+
+## 2. Process model
+
+```
+                         ┌──────────────────────────── developer machine ───────────────────────────┐
+                         │                                                                          │
+ Browser (Buddy UI)      │   Buddy Core  (Node.js + Fastify, one process, 127.0.0.1:47321)          │
+ React SPA  ──HTTP/SSE──▶│   ├─ modules/projects     registry, path validation                       │
+                         │   ├─ modules/git          read-only git CLI wrapper                       │
+                         │   ├─ modules/indexing     [Planned] scanner, language/metadata            │
+                         │   ├─ modules/memory       [Planned] CRUD + FTS5                           │
+                         │   ├─ modules/context      [Planned] context packs                         │
+                         │   ├─ modules/sessions     [Planned] event ingestion                       │
+                         │   ├─ modules/integrations [Planned] adapters (claude, codex)              │
+                         │   └─ SQLite (better-sqlite3 + Drizzle) in OS app-data dir                 │
+                         │                  ▲                                                        │
+ Claude Code / Codex ────┼─ spawns ─▶ buddy-mcp (stdio) ──HTTP + token──┘   [Planned]                │
+        │                │                                                                          │
+        └─ hook events ──┼─▶ buddy-hook script ──HTTP + token (short timeout, spool on failure)       │
+                         └──────────────────────────────────────────────────────────────────────────┘
+```
+
+* The UI never touches the filesystem; it only calls Core's API.
+* Core is the only writer of the database.
+* MCP server and hook scripts are *clients* of Core's API (so they cannot corrupt the DB and Core stays the single place for validation/redaction). If Core is down they exit quickly and cleanly.
+
+## 3. Repository layout
+
+pnpm workspace monorepo. Only packages that have real content exist; the spec's remaining packages are created when their phase starts.
+
+```
+apps/
+  web/        React + TS + Vite + Tailwind SPA                    [Implemented: shell + project registry UI]
+  server/     Fastify API, module services, app composition        [Implemented: health, projects, git]
+packages/
+  shared/     Zod schemas + inferred types = the API contract      [Implemented]
+  database/   Drizzle schema, migrations, connection factory       [Implemented]
+docs/         PRODUCT_SPEC.md, ARCHITECTURE.md, ROADMAP.md, DEVELOPMENT.md
+```
+
+Planned additions (not yet created): `packages/indexing`, `packages/memory`, `packages/mcp`, `packages/adapters/{claude,codex}`, `packages/analysis`, `cli/`.
+
+Internal packages are consumed **as TypeScript source** (package `exports` point at `src/`): no per-package build step; `tsx` runs them on the server, Vite bundles them for the web. Typechecking is `tsc --noEmit` per package.
+
+## 4. Server design
+
+* **Composition root** `createApp({ db, config })` builds a Fastify instance with injected dependencies — which makes API tests trivial (`app.inject`, temp DB).
+* **Modules** are folders with `service.ts` (business logic, no HTTP), `routes.ts` (HTTP only: validate → call service → shape response) and, where needed, a repository. Services receive their dependencies explicitly; no global singletons.
+* **Errors** are typed (`AppError` with `code`, `status`, `message`) and serialised as `{ error: { code, message } }`. Unknown errors are logged and returned as a generic 500 — no stack traces or filesystem paths leak to the client.
+* **Validation** uses the Zod schemas from `@buddy/shared` on every inbound payload and path/query parameter.
+* **Real-time** (when needed) via Server-Sent Events. [Planned]
+* **Background work** (indexing) runs in-process as an async job with progress persisted to the DB. [Planned]
+
+## 5. Database
+
+SQLite file in the OS application-data directory (`%APPDATA%\Buddy` on Windows, `~/Library/Application Support/Buddy` on macOS, `$XDG_DATA_HOME|~/.local/share/buddy` on Linux). `BUDDY_DATA_DIR` overrides. WAL mode, foreign keys ON, `busy_timeout` set.
+
+Migrations are generated by drizzle-kit into `packages/database/migrations/` (committed) and applied automatically at Core start. Current schema is documented in `/context.md` §Database.
+
+## 6. API conventions
+
+* JSON over HTTP under `/api`; IDs are opaque strings (UUIDv7-style sortable ids are a [Proposed] improvement; currently `crypto.randomUUID()`).
+* Timestamps are ISO-8601 UTC strings in the API, integer epoch-ms in SQLite.
+* Responses for collections are plain arrays until pagination is needed.
+* Route list is maintained in `/context.md` §APIs.
+
+## 7. Security model
+
+| Concern | Control | State |
+|---|---|---|
+| Network exposure | Bind to `127.0.0.1` only | Implemented |
+| DNS-rebinding / drive-by web pages hitting localhost | Reject requests whose `Host` is not loopback:port; reject browser requests whose `Origin` is not Buddy's own origin(s) | Implemented |
+| Hook / MCP authentication | Random token generated at first start, stored in app-data with user-only permissions, required for `/api/ingest/*` and MCP calls | Planned (Phase 3–4) |
+| Path handling | Project roots are canonicalised (`realpath`), must be existing directories; filesystem root rejected; all later file access must resolve inside a registered root | Implemented for registration; enforced for file access when indexing lands |
+| Secrets | `.env`, keys, credential files excluded from indexing; allowlisted event fields only; no raw prompts/terminal output by default | Planned |
+| Git | Read-only commands only (`rev-parse`, `branch`, `status --porcelain`, `log`); no shell, args passed as array | Implemented |
+| Config changes to agents | Preview → backup → minimal edit → verify → reversible | Planned |
+| DB encryption | None. Not advertised. Protected by filesystem permissions | Documented |
+
+## 8. Frontend design
+
+* React 19 + Vite + TypeScript, Tailwind CSS v4 (CSS-first tokens), shadcn-style components (Radix primitives + `cva`), Lucide icons, self-hosted fonts (local-first: no CDN calls).
+* Server state: TanStack Query. Client state: a very small Zustand store (selected project). Routing: React Router.
+* Dark-first token system in `apps/web/src/styles.css`; light theme is a token swap [Planned].
+* Every data view has explicit loading, empty and error states. Empty states explain how to get value, never show fake numbers.
+
+## 9. Integration architecture [Planned]
+
+* **Adapter interface** per agent: `detect()`, `previewConfig()`, `connect()` (backup + minimal edit), `verify()`, `disconnect()`, `normalizeEvent(raw) → BuddyEvent`.
+* **Common event format** `BuddyEvent` with an allowlist of fields; adapters map agent-specific payloads into it; Core validates again.
+* **MCP**: small tool set (≤ ~9): overview, search memory, decisions, search code, file context, related files, change impact, remember, recent activity. Names are proposals.
+* **Hooks**: Node scripts (cross-platform, no bash dependency), hard timeout, exit 0 always (fail-open), spool to disk when Core is unreachable.
+* No file such as `CLAUDE.md` / `AGENTS.md` is ever modified without explicit user approval.
+* Claude Code and Codex hook/MCP formats must be **verified against the installed versions** before each adapter (Claude Code 2.1.314 is installed on the dev machine; Codex is not).

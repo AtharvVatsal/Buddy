@@ -1,4 +1,4 @@
-import { Activity, Brain, GitCompareArrows, PlugZap, type LucideIcon } from "lucide-react";
+import { Activity, GitCompareArrows, PlugZap, type LucideIcon } from "lucide-react";
 import { State } from "@/components/ui/state";
 import { PageHeader } from "@/layout/PageHeader";
 
@@ -18,13 +18,6 @@ const MODULES = {
     tagline: "What your coding agents did, in order.",
     heading: "No sessions recorded",
     body: "Once Claude Code is connected, each working session will appear here with a timeline of files read, files changed and test runs. Connecting agents isn't available yet.",
-  },
-  memory: {
-    title: "Memory",
-    icon: Brain,
-    tagline: "Decisions, conventions and lessons that outlive a chat.",
-    heading: "No memories yet",
-    body: "This is where decisions, conventions and debugging lessons will be saved, searched and edited, each with its source. Memory isn't available yet.",
   },
   changes: {
     title: "Changes",

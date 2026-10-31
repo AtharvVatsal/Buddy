@@ -1,0 +1,83 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { CreateMemoryInput, MemoryCategory, MemoryStatus, UpdateMemoryInput } from "@buddy/shared";
+import { api } from "@/lib/api";
+
+export interface MemoryFilters {
+  q?: string;
+  status?: MemoryStatus;
+  category?: MemoryCategory;
+  limit?: number;
+}
+
+/** Every memory query shares this prefix, so one invalidation refreshes lists, counts and search. */
+const prefix = (projectId: string) => ["projects", projectId, "memories"] as const;
+
+export const memoryKeys = {
+  all: prefix,
+  list: (projectId: string, filters: MemoryFilters) => [...prefix(projectId), "list", filters] as const,
+  one: (projectId: string, id: string) => [...prefix(projectId), "one", id] as const,
+  summary: (projectId: string) => [...prefix(projectId), "summary"] as const,
+  similar: (projectId: string, title: string, excludeId: string | undefined) => [...prefix(projectId), "similar", title, excludeId ?? null] as const,
+};
+
+export function useMemories(projectId: string, filters: MemoryFilters) {
+  return useQuery({
+    queryKey: memoryKeys.list(projectId, filters),
+    queryFn: () => api.listMemories(projectId, filters),
+    // Keep the previous results on screen while a new search loads, so typing doesn't flash the list.
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** One memory by id. Used by the detail pane so it stays put when a filter would hide the memory from the list. */
+export function useMemory(projectId: string, id: string | null) {
+  return useQuery({
+    queryKey: memoryKeys.one(projectId, id ?? ""),
+    queryFn: () => api.getMemory(projectId, id!),
+    enabled: id !== null,
+    retry: false,
+  });
+}
+
+export function useMemorySummary(projectId: string) {
+  return useQuery({ queryKey: memoryKeys.summary(projectId), queryFn: () => api.memorySummary(projectId) });
+}
+
+/** Advisory: is the memory being written already known? Only runs for titles of 3+ characters. */
+export function useSimilarMemories(projectId: string, title: string, excludeId?: string) {
+  const trimmed = title.trim();
+  return useQuery({
+    queryKey: memoryKeys.similar(projectId, trimmed, excludeId),
+    queryFn: () => api.similarMemories(projectId, { title: trimmed, ...(excludeId ? { excludeId } : {}) }),
+    enabled: trimmed.length >= 3,
+    staleTime: 10_000,
+  });
+}
+
+export function useCreateMemory(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateMemoryInput) => api.createMemory(projectId, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: memoryKeys.all(projectId) }),
+  });
+}
+
+export function useUpdateMemory(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: UpdateMemoryInput }) => api.updateMemory(projectId, id, patch),
+    onSuccess: () => qc.invalidateQueries({ queryKey: memoryKeys.all(projectId) }),
+  });
+}
+
+export function useDeleteMemory(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteMemory(projectId, id),
+    onSuccess: (_data, id) => {
+      // Drop the deleted memory's own query first: refetching it would 404 and flash an error in the detail pane.
+      qc.removeQueries({ queryKey: memoryKeys.one(projectId, id) });
+      void qc.invalidateQueries({ queryKey: memoryKeys.all(projectId) });
+    },
+  });
+}

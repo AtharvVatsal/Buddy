@@ -3,6 +3,7 @@ import { State } from "@/components/ui/state";
 import { AppShell } from "@/layout/AppShell";
 import { PageHeader } from "@/layout/PageHeader";
 import { CodebasePage } from "@/pages/CodebasePage";
+import { MemoryPage } from "@/pages/MemoryPage";
 import { ModulePage } from "@/pages/ModulePage";
 import { OverviewPage } from "@/pages/OverviewPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -15,7 +16,7 @@ export function App() {
         <Route index element={<Navigate to="/overview" replace />} />
         <Route path="overview" element={<OverviewPage />} />
         <Route path="sessions" element={<ModulePage module="sessions" />} />
-        <Route path="memory" element={<ModulePage module="memory" />} />
+        <Route path="memory" element={<MemoryPage />} />
         <Route path="codebase" element={<CodebasePage />} />
         <Route path="changes" element={<ModulePage module="changes" />} />
         <Route path="integrations" element={<ModulePage module="integrations" />} />

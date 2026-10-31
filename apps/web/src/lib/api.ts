@@ -6,9 +6,15 @@ import {
   IndexRunSchema,
   IndexStatusSchema,
   IndexSummarySchema,
+  MemorySchema,
+  MemorySummarySchema,
   ProjectSchema,
+  SimilarMemoriesSchema,
+  type CreateMemoryInput,
   type CreateProjectInput,
   type ErrorCode,
+  type MemoryListQuery,
+  type UpdateMemoryInput,
 } from "@buddy/shared";
 
 /** Thrown for any failed API call. `code` is `network` when the service is unreachable. */
@@ -56,4 +62,23 @@ export const api = {
   startIndex: (id: string) => request(`/projects/${encodeURIComponent(id)}/index`, IndexRunSchema, { method: "POST" }),
   indexStatus: (id: string) => request(`/projects/${encodeURIComponent(id)}/index`, IndexStatusSchema),
   indexSummary: (id: string) => request(`/projects/${encodeURIComponent(id)}/index/summary`, IndexSummarySchema),
+
+  listMemories: (projectId: string, query: MemoryListQuery = {}) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== "") params.set(key, String(value));
+    const qs = params.toString();
+    return request(`${memoriesPath(projectId)}${qs ? `?${qs}` : ""}`, z.array(MemorySchema));
+  },
+  getMemory: (projectId: string, memoryId: string) => request(`${memoriesPath(projectId)}/${encodeURIComponent(memoryId)}`, MemorySchema),
+  memorySummary: (projectId: string) => request(`${memoriesPath(projectId)}/summary`, MemorySummarySchema),
+  createMemory: (projectId: string, input: CreateMemoryInput) =>
+    request(memoriesPath(projectId), MemorySchema, { method: "POST", body: JSON.stringify(input) }),
+  updateMemory: (projectId: string, memoryId: string, patch: UpdateMemoryInput) =>
+    request(`${memoriesPath(projectId)}/${encodeURIComponent(memoryId)}`, MemorySchema, { method: "PATCH", body: JSON.stringify(patch) }),
+  deleteMemory: (projectId: string, memoryId: string) =>
+    request(`${memoriesPath(projectId)}/${encodeURIComponent(memoryId)}`, z.undefined(), { method: "DELETE" }),
+  similarMemories: (projectId: string, input: { title: string; excludeId?: string }) =>
+    request(`${memoriesPath(projectId)}/similar`, SimilarMemoriesSchema, { method: "POST", body: JSON.stringify(input) }),
 };
+
+const memoriesPath = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/memories`;

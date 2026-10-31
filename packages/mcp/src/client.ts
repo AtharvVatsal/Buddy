@@ -49,7 +49,10 @@ export interface ClientOptions {
   baseUrl: string;
   /** Reads the current token each time, so a regenerated token is picked up without restarting. */
   getToken: () => string | null;
-  /** Who writes are attributed to until the MCP client introduces itself (see `setAgentId`). */
+  /**
+   * Who writes are attributed to. When set it is final (the developer or the connect wizard pinned it, e.g. to
+   * "codex"); when omitted, the MCP client's own announced name is used once it introduces itself (`setAgentId`).
+   */
   agentId?: string;
   sessionId: string;
   timeoutMs?: number;
@@ -69,13 +72,16 @@ export function tokenFromFile(dataDir: string): string | null {
 /** Thin, fail-safe HTTP client for Buddy's `/api/agent/*`. It never throws: every outcome is a `Result`. */
 export class BuddyClient {
   private agentId: string;
+  private readonly agentPinned: boolean;
 
   constructor(private readonly options: ClientOptions) {
     this.agentId = options.agentId ?? "agent";
+    this.agentPinned = options.agentId !== undefined;
   }
 
   /** Called once the MCP client has identified itself, e.g. "claude-code". Sanitised to Buddy's id format. */
   setAgentId(name: string | undefined): void {
+    if (this.agentPinned) return;
     const id = (name ?? "").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+/, "").slice(0, 40);
     if (AGENT_ID_PATTERN.test(id)) this.agentId = id;
   }

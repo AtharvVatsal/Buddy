@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { categorizeCommand, normalize, parseArgs, toolKind } from "../buddy-hook.mjs";
+import { categorizeCommand, normalize, normalizeAll, parseArgs, patchFiles, toolKind } from "../buddy-hook.mjs";
 import fixture from "./fixtures/codex-0.164.json";
 
 const payloads = fixture.payloads as Record<string, any>[];
@@ -89,3 +89,60 @@ describe("--agent", () => {
     expect(parseArgs(["PostToolUse", "--agent", "evil agent"]).agent).toBe("claude-code");
   });
 });
+
+describe("Codex apply_patch", () => {
+  const patch = [
+    "*** Begin Patch",
+    "*** Update File: src/add.js",
+    "@@",
+    "-return a-b",
+    "+return a+b",
+    "*** Add File: notes/new.txt",
+    "+SENTINEL_PATCH_CONTENT",
+    "*** Delete File: old.js",
+    "*** Update File: src/add.js",
+    "*** Move to: lib/add.js",
+    "*** Update File: ../outside.js",
+    "*** End Patch",
+  ].join("\r\n");
+  const call = (tool_input: unknown) => ({ ...payloads.find((p) => p.hook_event_name === "PostToolUse")!, tool_name: "apply_patch", tool_input });
+
+  it("reads only the file headers, wherever the patch text sits in tool_input", () => {
+    const expected = [
+      { kind: "edit", path: "src/add.js" },
+      { kind: "write", path: "notes/new.txt" },
+      { kind: "edit", path: "old.js" },
+      { kind: "write", path: "lib/add.js" },
+    ];
+    for (const input of [{ command: patch }, { input: patch }, patch, { a: 1, patch, b: ["x"] }]) {
+      expect(normalizeAllOf(call(input)).map((e) => ({ kind: e.tool.kind, path: e.tool.path }))).toEqual(expected);
+    }
+  });
+
+  it("makes one tool event per file with distinct ids, and keeps nothing from the patch itself", () => {
+    const events = normalizeAllOf(call({ command: patch }));
+    expect(new Set(events.map((e) => e.id)).size).toBe(events.length);
+    for (const e of events) expect(e.tool).toMatchObject({ name: "apply_patch", ok: null });
+    const out = JSON.stringify(events);
+    for (const needle of ["SENTINEL_PATCH_CONTENT", "return a", "Begin Patch", "outside.js"]) expect(out, needle).not.toContain(needle);
+  });
+
+  it("still records the call when no file can be named", () => {
+    for (const input of [{ command: "no headers here" }, {}, undefined, 7]) {
+      const events = normalizeAllOf(call(input));
+      expect(events).toHaveLength(1);
+      expect(events[0]!.tool).toMatchObject({ name: "apply_patch", kind: "edit" });
+      expect(events[0]!.tool.path).toBeUndefined();
+    }
+  });
+
+  it("is a Codex-only behaviour, and caps how many files one patch can name", () => {
+    expect(normalizeAll(call({ command: patch }), NOW, path.win32, "claude-code")).toHaveLength(1);
+    const many = Array.from({ length: 80 }, (_, i) => `*** Add File: f${i}.txt`).join("\n");
+    expect(patchFiles({ command: many }, "C:\work\demo", path.win32).length).toBe(50);
+  });
+});
+
+function normalizeAllOf(p: any) {
+  return normalizeAll(p, NOW, path.win32, "codex");
+}

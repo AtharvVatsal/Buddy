@@ -122,6 +122,31 @@ export function parseExitCode(error) {
   return m ? Number(m[1]) : null;
 }
 
+const PATCH_HEADER = /^\*\*\* (Add|Update|Delete) File: (.+?)\s*$|^\*\*\* Move to: (.+?)\s*$/gm;
+
+/**
+ * The files a Codex `apply_patch` call names, found by reading only the patch's `*** Update File: path` style
+ * headers out of whatever string(s) `tool_input` holds. The patch text itself is never kept.
+ * @param {unknown} input @param {string} cwd @param {typeof path} api
+ * @returns {{ kind: "write" | "edit", path: string }[]}
+ */
+export function patchFiles(input, cwd, api = path) {
+  /** @type {string[]} */
+  const texts = typeof input === "string" ? [input] : input && typeof input === "object" ? Object.values(input).filter((v) => typeof v === "string") : [];
+  /** @type {Map<string, "write" | "edit">} */
+  const found = new Map();
+  for (const text of texts) {
+    for (const m of text.slice(0, 2_000_000).matchAll(PATCH_HEADER)) {
+      const rel = relativeInside(cwd, m[2] ?? m[3], api);
+      if (!rel) continue;
+      const kind = m[1] === "Add" || m[3] ? "write" : "edit"; // a created or moved-to file is a write
+      if (found.get(rel) !== "edit") found.set(rel, kind);
+      if (found.size >= 50) break;
+    }
+  }
+  return [...found].map(([p, kind]) => ({ kind, path: p }));
+}
+
 const SOURCES = ["startup", "resume", "clear", "compact", "fork"];
 export const AGENTS = /** @type {const} */ (["claude-code", "codex"]);
 const END_REASONS = ["clear", "logout", "prompt_input_exit", "resume"];
@@ -133,10 +158,31 @@ const END_REASONS = ["clear", "logout", "prompt_input_exit", "resume"];
  * Codex (verified against 0.164): same payload shape, but a tool call has no failure event, no exit code in
  * `tool_response` (it is only the output text) and no duration, so its outcome is recorded as *unknown*
  * (`ok: null`) rather than guessed. Its shell tool is called `Bash` even on Windows.
+ * One Codex `apply_patch` can touch several files; each file becomes its own tool event.
  * @param {any} payload @param {number} [now] @param {typeof path} [api] @param {"claude-code"|"codex"} [agent]
+ * @returns {Record<string, any>[]}
+ */
+export function normalizeAll(payload, now = Date.now(), api = path, agent = "claude-code") {
+  const one = normalizeOne(payload, now, api, agent);
+  if (!one) return [];
+  const tool = one.tool;
+  if (agent !== "codex" || !tool || tool.name !== "apply_patch") return [one];
+  const input = payload.tool_input;
+  const files = patchFiles(input, one.cwd, api);
+  if (files.length === 0) return [one];
+  return files.map((f, i) => ({ ...one, id: i === 0 ? one.id : randomUUID(), tool: { ...tool, kind: f.kind, path: f.path } }));
+}
+
+/** The first event `normalizeAll` yields, or null. @param {any} payload @param {number} [now] @param {typeof path} [api] @param {"claude-code"|"codex"} [agent] */
+export function normalize(payload, now = Date.now(), api = path, agent = "claude-code") {
+  return normalizeAll(payload, now, api, agent)[0] ?? null;
+}
+
+/**
+ * @param {any} payload @param {number} now @param {typeof path} api @param {"claude-code"|"codex"} agent
  * @returns {Record<string, any> | null}
  */
-export function normalize(payload, now = Date.now(), api = path, agent = "claude-code") {
+function normalizeOne(payload, now, api, agent) {
   if (!payload || typeof payload !== "object") return null;
   const sessionId = typeof payload.session_id === "string" && /^[\w.:-]{1,100}$/.test(payload.session_id) ? payload.session_id : null;
   const cwd = typeof payload.cwd === "string" && payload.cwd ? payload.cwd : null;
@@ -363,8 +409,8 @@ export async function main({ stdin = process.stdin, env = process.env, now = Dat
     } catch {
       return; // not JSON: nothing we can record
     }
-    const event = normalize(payload, now, path, args.agent);
-    if (!event) return;
+    const events = normalizeAll(payload, now, path, args.agent);
+    if (events.length === 0) return;
 
     const dataDir = path.resolve(args.dataDir ?? env.BUDDY_DATA_DIR ?? defaultDataDir());
     const token = readToken(dataDir);
@@ -372,8 +418,8 @@ export async function main({ stdin = process.stdin, env = process.env, now = Dat
     const port = validPort(args.port) ?? validPort(Number(env.BUDDY_PORT)) ?? DEFAULT_PORT;
     const target = { baseUrl: `http://127.0.0.1:${port}`, token };
 
-    const outcome = await send([event], target);
-    if (outcome === "retry") spool(dataDir, [event]);
+    const outcome = await send(events, target);
+    if (outcome === "retry") spool(dataDir, events);
     else if (outcome === "sent") await drainSpool(dataDir, target);
   } catch {
     /* fail open */

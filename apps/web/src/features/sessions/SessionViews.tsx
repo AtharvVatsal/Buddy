@@ -1,6 +1,6 @@
-import { AlertTriangle, ShieldAlert, StickyNote } from "lucide-react";
+import { AlertTriangle, BookOpen, ShieldAlert, StickyNote } from "lucide-react";
 import { Link } from "react-router-dom";
-import type { SessionDetail, SessionEvent, SessionSummary } from "@buddy/shared";
+import type { DeliveryChannel, SessionDetail, SessionEvent, SessionSummary } from "@buddy/shared";
 import { cn } from "@/lib/cn";
 import { plural, timeAgo } from "@/lib/format";
 import { describeEvent, matchesFilter, type Filter, type Tone } from "./describe";
@@ -109,6 +109,55 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "problems", label: "Problems" },
 ];
 
+const CHANNEL_LABEL: Record<DeliveryChannel, string> = {
+  briefing: "Briefing at session start",
+  context: "Asked for context (buddy_get_context)",
+  search: "Searched notes",
+  decisions: "Asked for decisions",
+  impact: "Notes with a change-impact answer",
+};
+
+/** What Buddy handed this session. Only what was given: whether the agent acted on it is not something Buddy can see. */
+function GivenContext({ detail }: { detail: SessionDetail }) {
+  const codex = detail.session.agent === "codex";
+  const given = detail.deliveries;
+  return (
+    <section aria-labelledby="given-heading">
+      <h3 id="given-heading" className="flex items-center gap-1.5 text-[13px] font-medium text-muted">
+        <BookOpen className="size-3.5" aria-hidden /> Context Buddy gave this session
+      </h3>
+      {given.length === 0 ? (
+        <p className="mt-1.5 text-[13px] text-muted">
+          {codex ? "No briefing reached this session." : "Nothing: there was no briefing at the start, and the agent didn't ask Buddy for notes."}
+        </p>
+      ) : (
+        <ul className="mt-1.5 space-y-2">
+          {given.map((d) => (
+            <li key={d.id} className="text-[13.5px]">
+              <span className="text-muted">
+                <time dateTime={d.at}>{new Date(d.at).toLocaleTimeString()}</time> · {CHANNEL_LABEL[d.channel]} · {d.noteCount === 0 ? "no notes matched" : plural(d.noteCount, "note")}
+                {d.noteCount > d.notes.length ? ` (${d.noteCount - d.notes.length} deleted since)` : ""}
+              </span>
+              {d.notes.length > 0 ? (
+                <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
+                  {d.notes.map((n) => (
+                    <Link key={n.id} to={`/memory?m=${n.id}`} className="text-accent-strong underline-offset-2 hover:underline">
+                      {n.title}
+                    </Link>
+                  ))}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {codex ? (
+        <p className="mt-1.5 text-[12px] text-faint">Codex doesn't tell Buddy's MCP server which session a request comes from, so only the briefing at the start can be shown here.</p>
+      ) : null}
+    </section>
+  );
+}
+
 export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDetail; filter: Filter; onFilter: (f: Filter) => void }) {
   const { session: s } = detail;
   const test = testOutcome(s);
@@ -167,6 +216,8 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
         ) : null}
         <p className="text-faint">Commands are sorted into kinds by their name, so "test command" is Buddy's reading of the command. Results are the exit codes the agent's tool reported.</p>
       </div>
+
+      <GivenContext detail={detail} />
 
       {detail.suggestedMemories.length > 0 ? (
         <section aria-labelledby="suggested-heading">

@@ -24,6 +24,11 @@ export function useSessions(projectId: string, limit = 30) {
   });
 }
 
+/** What reached agents in the last week. Part of the sessions key, so deleting sessions refreshes it too. */
+export function useDeliverySummary(projectId: string) {
+  return useQuery({ queryKey: [...sessionKeys.all(projectId), "given"], queryFn: () => api.deliverySummary(projectId), refetchInterval: LIST_POLL_IDLE_MS });
+}
+
 export function useSession(projectId: string, sessionId: string | null) {
   return useQuery({
     queryKey: sessionKeys.one(projectId, sessionId ?? ""),

@@ -22,6 +22,27 @@ function sourceLabel(m: Memory): string {
   return `Recorded by ${name}`;
 }
 
+/** What Buddy handed to agents — not whether they acted on it, which Buddy can't see. */
+function GivenLine({ m }: { m: Memory }) {
+  const { count, lastAt } = m.givenToAgents;
+  if (count > 0 && lastAt) {
+    return (
+      <p className="text-[13px] text-muted">
+        Given to agents {count === 1 ? "once" : `${count} times`}, most recently {timeAgo(lastAt)}.
+      </p>
+    );
+  }
+  if (m.status === "archived") return null;
+  return (
+    <p className="text-[13px] text-muted">
+      Not given to an agent yet.{" "}
+      {m.pinned || m.category === "restriction"
+        ? "Restrictions and pinned notes go into the session briefing while briefings are on, so the next agent session should receive it."
+        : "Pinned notes go into the session briefing; otherwise an agent gets a note when it asks Buddy and its task or files match."}
+    </p>
+  );
+}
+
 export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props) {
   const update = useUpdateMemory(projectId);
   const patch = (changes: Parameters<typeof update.mutate>[0]["patch"]) => update.mutate({ id: m.id, patch: changes });
@@ -108,6 +129,7 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
         {sourceLabel(m)} <span aria-hidden>·</span> created {timeAgo(m.createdAt)}
         {m.updatedAt !== m.createdAt ? <> <span aria-hidden>·</span> updated {timeAgo(m.updatedAt)}</> : null}
       </p>
+      {m.verified ? <GivenLine m={m} /> : null}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-5">
         <Button variant="primary" size="sm" onClick={() => onEdit(m)}>

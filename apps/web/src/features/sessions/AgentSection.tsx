@@ -4,7 +4,7 @@ import type { Project } from "@buddy/shared";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
 import { plural, timeAgo } from "@/lib/format";
-import { useSessions } from "./queries";
+import { useDeliverySummary, useSessions } from "./queries";
 import { agentName, formatDuration, StateDot, testOutcome } from "./SessionViews";
 
 /** Overview: is an agent working here, and what did the last one do? Reads recorded sessions only (cheap). */
@@ -50,7 +50,31 @@ export function AgentSection({ project }: { project: Project }) {
             </Link>
           </div>
         )}
+        {latest ? <GivenSummary projectId={project.id} /> : null}
       </div>
     </aside>
+  );
+}
+
+/** How much reviewed knowledge reached agents lately — given, not necessarily used. */
+function GivenSummary({ projectId }: { projectId: string }) {
+  const { data } = useDeliverySummary(projectId);
+  if (!data) return null;
+  const without = data.claudeSessionsWithoutContext;
+  return (
+    <div className="mt-6 border-t border-line pt-4">
+      <h3 className="text-[13px] font-medium">Notes given to agents</h3>
+      <p className="mt-1 text-[13px] leading-relaxed text-muted">
+        {data.deliveries === 0
+          ? `None in the last ${data.days} days.`
+          : `${plural(data.notesGiven, "note")} in ${plural(data.deliveries, "hand-over")} in the last ${data.days} days.`}
+        {data.claudeSessions > 0 ? (
+          <span className={cn(without > 0 && "text-warn")}> {without === 0 ? `Every Claude Code session got some.` : `${without} of ${plural(data.claudeSessions, "Claude Code session")} got none.`}</span>
+        ) : null}
+      </p>
+      <Link to="/memory?given=never" className="mt-2 inline-flex text-[13px] text-accent-strong underline-offset-2 hover:underline">
+        Notes no agent has been given
+      </Link>
+    </div>
   );
 }

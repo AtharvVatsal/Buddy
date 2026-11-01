@@ -34,6 +34,8 @@ function MemoryContent({ projectId }: { projectId: string }) {
   const q = useDebounced(text.trim(), 250);
   const [status, setStatus] = useState<StatusFilter>("active");
   const [category, setCategory] = useState<MemoryCategory | "">("");
+  // Notes Buddy has never handed to an agent: candidates for better titles, linked files, or pinning.
+  const [neverGiven, setNeverGiven] = useState(() => params.get("given") === "never");
   const [form, setForm] = useState<MemoryFormTarget | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   // Review mode lists only the notes agents have suggested and the developer hasn't approved yet.
@@ -44,6 +46,7 @@ function MemoryContent({ projectId }: { projectId: string }) {
     ...(q ? { q } : {}),
     ...(review ? { verified: false } : status !== "all" ? { status } : {}),
     ...(category ? { category } : {}),
+    ...(neverGiven && !review ? { given: "never" as const } : {}),
   });
 
   const setReview = (on: boolean) =>
@@ -76,13 +79,14 @@ function MemoryContent({ projectId }: { projectId: string }) {
   }, [params, setParams]);
 
   const total = summary.data?.total ?? 0;
-  const filtering = q !== "" || category !== "" || (!review && status !== "active");
+  const filtering = q !== "" || category !== "" || neverGiven || (!review && status !== "active");
   const noMemoriesAtAll = summary.isSuccess && total === 0 && q === "";
 
   const clearFilters = () => {
     setText("");
     setCategory("");
     setStatus("active");
+    setNeverGiven(false);
   };
 
   const actions = (
@@ -137,6 +141,9 @@ function MemoryContent({ projectId }: { projectId: string }) {
               onCategory={setCategory}
               counts={summary.data!.byStatus}
               total={total}
+              neverGiven={neverGiven}
+              onNeverGiven={setNeverGiven}
+              neverGivenCount={summary.data!.neverGiven}
             />
 
             <div className="grid gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
@@ -150,7 +157,7 @@ function MemoryContent({ projectId }: { projectId: string }) {
                 ) : list.data && list.data.length > 0 ? (
                   <MemoryList memories={list.data} selectedId={selectedId} onSelect={select} />
                 ) : (
-                  <NoResults query={q} status={status} filtering={filtering} review={review} onClear={clearFilters} onExitReview={() => setReview(false)} />
+                  <NoResults query={q} status={status} filtering={filtering} review={review} neverGiven={neverGiven} onClear={clearFilters} onExitReview={() => setReview(false)} />
                 )}
               </div>
 
@@ -220,6 +227,9 @@ function Toolbar(props: {
   onCategory: (c: MemoryCategory | "") => void;
   counts: { active: number; outdated: number; archived: number };
   total: number;
+  neverGiven: boolean;
+  onNeverGiven: (on: boolean) => void;
+  neverGivenCount: number;
 }) {
   const countOf = (s: StatusFilter) => (s === "all" ? props.total : props.counts[s]);
   return (
@@ -285,6 +295,21 @@ function Toolbar(props: {
           </option>
         ))}
       </select>
+
+      {props.review ? null : (
+        <button
+          type="button"
+          aria-pressed={props.neverGiven}
+          onClick={() => props.onNeverGiven(!props.neverGiven)}
+          title="Reviewed, active notes Buddy has never handed to an agent"
+          className={cn(
+            "h-9 rounded-control border px-3 text-[13px] font-medium transition-colors",
+            props.neverGiven ? "border-accent/60 bg-accent/15 text-fg" : "border-line-strong bg-canvas text-muted hover:text-fg",
+          )}
+        >
+          Not given to agents yet <span className="tabular-nums text-faint">{props.neverGivenCount}</span>
+        </button>
+      )}
     </div>
   );
 }
@@ -294,6 +319,7 @@ function NoResults({
   status,
   filtering,
   review,
+  neverGiven,
   onClear,
   onExitReview,
 }: {
@@ -301,6 +327,7 @@ function NoResults({
   status: StatusFilter;
   filtering: boolean;
   review: boolean;
+  neverGiven: boolean;
   onClear: () => void;
   onExitReview: () => void;
 }) {
@@ -319,7 +346,7 @@ function NoResults({
       </State>
     );
   }
-  const title = query ? `No memories match “${query}”` : status === "archived" ? "No archived memories" : status === "outdated" ? "Nothing is marked outdated" : "No memories here";
+  const title = query ? `No memories match “${query}”` : neverGiven ? "Every note here has reached an agent" : status === "archived" ? "No archived memories" : status === "outdated" ? "Nothing is marked outdated" : "No memories here";
   return (
     <State
       icon={SearchX}
@@ -332,7 +359,7 @@ function NoResults({
         ) : undefined
       }
     >
-      {query ? "Try fewer or different words. Search looks at titles, text and reasons." : "Nothing in this view yet."}
+      {query ? "Try fewer or different words. Search looks at titles, text and reasons." : neverGiven ? "Each note in this view has been handed to an agent at least once." : "Nothing in this view yet."}
     </State>
   );
 }

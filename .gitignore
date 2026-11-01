@@ -27,7 +27,8 @@ playwright-report/
 test-results/
 CLAUDE.md
 context.md
-
+docs/ROADMAP.md
+docs/DEVELOPMENT.md
 # Browser test output
 e2e/test-results/
 e2e/playwright-report/

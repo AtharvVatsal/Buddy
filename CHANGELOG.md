@@ -21,5 +21,5 @@ The first version. Buddy runs from a checkout on Windows; macOS and Linux are un
 - **Privacy and data:** pause recording, session retention, delete all sessions; checked backups and offline, undoable restore.
 - **The `buddy` command:** `start`, `doctor`, `backup`, `restore`.
 
-[Unreleased]: https://github.com/OWNER/REPO/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/OWNER/REPO/releases/tag/v0.1.0
+[Unreleased]: https://github.com/AtharvVatsal/Buddy/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/AtharvVatsal/Buddy/releases/tag/v0.1.0

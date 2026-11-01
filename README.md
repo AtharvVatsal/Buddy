@@ -1,5 +1,7 @@
 # Buddy
 
+[![CI](https://github.com/AtharvVatsal/Buddy/actions/workflows/ci.yml/badge.svg)](https://github.com/AtharvVatsal/Buddy/actions/workflows/ci.yml)
+
 **Your coding agent's memory, map and mission control.**
 
 Buddy is a local-first intelligence layer that runs alongside coding agents such as Claude Code. It keeps what matters about a project — decisions, conventions, lessons, the shape of the code — and makes that history available to you and your agent. Buddy is not a coding agent and never changes your code.

@@ -23,6 +23,9 @@ Full setup, commands and troubleshooting: [`docs/DEVELOPMENT.md`](docs/DEVELOPME
 | [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md) | Product vision and requirements |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | System design and security model |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Phases, risks, spec contradictions, open decisions |
-| [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | How to run, test and extend |
-| [`context.md`](context.md) | Living project memory: state, decisions and why |
-| [`CLAUDE.md`](CLAUDE.md) | Instructions for Claude Code working in this repo |
+| [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | How to run, test, release and extend |
+| [`CHANGELOG.md`](CHANGELOG.md) | What changed in each version |
+
+## License
+
+[MIT](LICENSE) © 2026 Atharv Vatsal

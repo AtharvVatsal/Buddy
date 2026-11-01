@@ -1,31 +1,329 @@
 # Buddy
 
 [![CI](https://github.com/AtharvVatsal/Buddy/actions/workflows/ci.yml/badge.svg)](https://github.com/AtharvVatsal/Buddy/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Your coding agent's memory, map and mission control.**
 
-Buddy is a local-first intelligence layer that runs alongside coding agents such as Claude Code. It keeps what matters about a project — decisions, conventions, lessons, the shape of the code — and makes that history available to you and your agent. Buddy is not a coding agent and never changes your code.
+Buddy is a local-first companion for AI coding agents such as **Claude Code** and **Codex**. It remembers what matters about your project — decisions, conventions, lessons, the shape of the code — hands that knowledge to your agent when a session starts, and shows you what each agent session actually did.
 
-> **Status:** all seven planned phases are built; Buddy is usable day to day **from a checkout on Windows** (other systems untested). It indexes your projects, keeps a searchable memory of decisions and lessons, serves it to Claude Code and Codex through MCP, hands a connected agent a short project briefing (your description, the stack, your reviewed rules) when each session starts, shows which notes reached which agent session (and which never have), shows what each agent session did without storing prompts, command text, output or file contents, reads TypeScript, JavaScript and Python to show how code depends on itself and what your uncommitted changes could affect (with a rule-based score that always lists its reasons), and lets you pause recording, set how long sessions are kept, and back up or restore its database. Agents are wired to files Buddy keeps in its own data folder, so moving the checkout doesn't break them. Not built: an installer or packaged app, scheduled/readable backups, a calibrated risk score, other languages. See [`CHANGELOG.md`](CHANGELOG.md) for what each version contains.
+Buddy is **not** a coding agent. It never writes or changes your code, and nothing leaves your computer.
 
-## Quick start
+> **Status: 0.1.0, early.** Everything below is built and tested, and Buddy is usable day to day **from a checkout on Windows**. macOS and Linux are covered by CI but haven't been used in practice yet. There is no installer or npm package yet. See [What isn't built yet](#what-isnt-built-yet).
 
-```
-pnpm install
-pnpm build                              # the web app, and the single-file MCP server agents start
-node packages/cli/bin/buddy.mjs start  # runs Buddy and opens it in your browser
-```
+---
 
-`pnpm link --global` inside `packages/cli` puts the command on your PATH as `buddy` (`buddy start`, `buddy doctor`, `buddy backup`, `buddy restore <file>`). For development: `pnpm dev` and open http://127.0.0.1:5173.
+## Contents
 
-Requirements: Node.js 22 or newer, pnpm 10, Git. Checks: `pnpm typecheck`, `pnpm test`, and `pnpm test:e2e` (browser tests in an installed Google Chrome).
+- [Why Buddy](#why-buddy)
+- [What it does](#what-it-does)
+- [How it works](#how-it-works)
+- [Getting started](#getting-started)
+- [Connecting Claude Code and Codex](#connecting-claude-code-and-codex)
+- [Privacy and security](#privacy-and-security)
+- [The `buddy` command](#the-buddy-command)
+- [Configuration and data](#configuration-and-data)
+- [Supported agents and platforms](#supported-agents-and-platforms)
+- [What isn't built yet](#what-isnt-built-yet)
+- [Development](#development)
+- [License](#license)
 
-## Documentation
-| File | What it is |
+---
+
+## Why Buddy
+
+Coding agents start every session knowing nothing about your project. You explain the architecture again, remind them of the rule they broke last week, and hope they don't undo a decision made three sessions ago. Meanwhile you can't easily see what an agent touched, which tests it ran, or what its changes might break.
+
+Buddy keeps that knowledge in one place on your machine and puts it in front of the agent — and in front of you:
+
+- **Memory** that survives between sessions and between agents.
+- **A briefing** handed to the agent before your first message.
+- **A record** of what each agent session did, without storing your prompts or code.
+- **A map** of how your code depends on itself, and what uncommitted changes could affect.
+
+The guiding rule is *evidence, not opinion*: Buddy shows where everything it says comes from, labels guesses as guesses, and never presents a heuristic as a fact.
+
+---
+
+## What it does
+
+### Project memory
+
+Write down what a new session would otherwise have to be told again. Each note has a kind:
+
+| Kind | For example |
 |---|---|
-| [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md) | Product vision and requirements |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | System design and security model |
-| [`CHANGELOG.md`](CHANGELOG.md) | What changed in each version |
+| **Decision** | "Use PostgreSQL for orders — we need transactions." |
+| **Restriction** | "Never run state-changing git commands against a user's repo." |
+| **Convention** | "API errors are `{ error: { code, message } }`." |
+| **Architecture** | "The MCP server and hooks are thin HTTP clients of one core process." |
+| **Debugging lesson** | "Fastify skips plugin hooks for unknown URLs — use an app-wide hook." |
+| **Known issue** | "Large repos make the first analysis slow." |
+
+Notes can be pinned, marked outdated or archived, and linked to files. Full-text search (SQLite FTS5) looks through titles, text and reasons, with stemming — "authenticating" finds "authentication". When a linked file disappears from the project, the note warns you it may be stale. While you type a new note, Buddy points out existing ones with the same title.
+
+**Agents can only suggest.** When an agent saves a note, it waits in a review queue and is invisible to every agent until you approve it — so a confused or prompt-injected agent can't plant instructions for the next session.
+
+### Session briefing
+
+When a Claude Code or Codex session starts, Buddy's hook hands the agent a short briefing before your first message:
+
+- **About this project** — a few sentences you write once (Buddy can draft them from your README).
+- **How it's built** — languages, the packages your code uses most, and the main folders, from Buddy's own analysis.
+- **Your rules** — reviewed restrictions and pinned notes.
+- A pointer to ask Buddy for anything else relevant to the task.
+
+It is written as plain statements of fact, capped at 6,000 characters, and sent again after the agent compacts its conversation. The Overview page shows the exact text under **What agents see at start**, and Settings can switch it off. If Buddy isn't running, the agent simply starts without it.
+
+### Context on demand (MCP)
+
+Buddy runs a local [MCP](https://modelcontextprotocol.io) server with eight tools the agent can call:
+
+| Tool | What the agent gets |
+|---|---|
+| `buddy_get_context` | The notes relevant to a task or a set of files, each with the reason it was chosen |
+| `buddy_search_memory` | Notes matching a search |
+| `buddy_get_decisions` | Decisions and restrictions, optionally on a topic |
+| `buddy_get_project_overview` | Branch, file and language counts, how many notes exist |
+| `buddy_remember` | Suggest a new note (held for your review) |
+| `buddy_get_related_files` | What a file imports, what uses it, and its tests |
+| `buddy_check_change_impact` | What a set of changed files could affect |
+| `buddy_find_symbol` | Where a function, class or type is defined |
+
+Everything the tools return is framed as reference information, never as instructions, and only notes you have reviewed are ever included. If Buddy is down, the tools say so politely and the agent carries on.
+
+### What each session did
+
+Buddy's hook records agent activity as it happens and turns it into a session timeline:
+
+- which tools ran, which project files were read or changed, how long things took;
+- each shell command's **kind** (test, build, lint, install, git…) and whether it failed;
+- the latest test result after the last change;
+- a warning when the agent touched a file whose name looks like it holds secrets.
+
+**It never records prompts, the agent's replies, command text, command output or file contents.** The hook builds each record field by field from an allowlist, and the server checks it again.
+
+### What agents were given
+
+Buddy also records which notes it handed to which session — through the briefing or any tool — so you can see:
+
+- on each session: *"Briefing at session start · 2 notes"*, *"Asked for context · 4 notes"*, with links to the notes;
+- on each note: *"Given to agents 3 times, most recently 2 hours ago"*, or *"Not given to an agent yet"*;
+- a filter for notes no agent has ever received — candidates for a better title, a linked file, or a pin;
+- on Overview: how many notes reached agents this week, and which sessions got none.
+
+Buddy can see what it **gave**; it can't see whether the model **used** it, and never claims it did. What the agent asked for (task text, search words) is not stored.
+
+### Code intelligence
+
+Buddy reads **TypeScript, JavaScript and Python** with [tree-sitter](https://tree-sitter.github.io) and builds a dependency graph:
+
+- **Symbols** — functions, classes, methods, interfaces, types, enums, constants — with symbol search.
+- **Imports resolved like the real tools do**: relative paths, `tsconfig` paths and `baseUrl`, workspace packages, and Python's module search. Checked against `tsc --traceResolution` (466 of 466 edges) and Python's own import machinery on 577 standard-library files (2,422 of 2,422).
+- **Detected vs inferred**: an import found in the code is *detected*; a test linked to a source file only by name is *inferred*. The UI and the agent tools always say which.
+- **A module map** — a layered graph of how the project's folders depend on each other.
+- **A file inspector** — what a file defines, imports, what uses it and its tests.
+
+### Change impact
+
+The **Changes** page looks at your uncommitted work (read-only `git status` and `git diff`):
+
+- which files depend on what you changed, up to three steps away;
+- which tests are related, and whether a test run was seen since the change;
+- notes linked to the changed files;
+- an **attention score** from 0 to 100.
+
+The score is a set of transparent rules — sensitive areas such as auth or payments, database or API files, how many files depend on the change, its size, code without tests, tests not run or failing, earlier problems in the same files. Every point comes with its evidence, what Buddy couldn't see is listed, and the score is explicitly **not a probability** that anything will break. The weights are a starting point, not yet calibrated against real outcomes.
+
+### Your data, your control
+
+- **Pause recording** at any time; Buddy then ignores agent activity.
+- **Retention**: keep sessions 7, 30, 90 or 365 days, or until you delete them.
+- **Delete** one session or all of a project's sessions.
+- **Back up** from Settings or `buddy backup` — a consistent, integrity-checked copy; the newest ten are kept.
+- **Restore** with `buddy restore` while Buddy is stopped; the database it replaces is kept, so a restore can be undone.
+
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph agent["Your coding agent"]
+    CC["Claude Code / Codex"]
+    HOOK["Buddy hook<br/>(one short process per event)"]
+    MCP["Buddy MCP server<br/>(stdio)"]
+  end
+  subgraph core["Buddy (one local process)"]
+    API["HTTP API on 127.0.0.1:47321"]
+    MOD["Projects · Index · Memory · Sessions<br/>Code analysis · Changes · Settings"]
+    DB[("SQLite<br/>buddy.db")]
+  end
+  UI["Web app in your browser"]
+  REPO["Your project folder<br/>(read-only)"]
+
+  CC -- "hook events" --> HOOK
+  HOOK -- "allowlisted activity · briefing request" --> API
+  HOOK -- "briefing (session start)" --> CC
+  CC <-->|tool calls| MCP
+  MCP -- "token-protected requests" --> API
+  UI --> API
+  API --> MOD --> DB
+  MOD -- "file list, tree-sitter, git status" --> REPO
+```
+
+- **One core process** (Node.js, Fastify, SQLite via Drizzle) serves the API and the web app. No cloud, no accounts, no background services of its own.
+- **The hook** is a small plain-JavaScript script the agent runs for each event. It has a short timeout and **always exits successfully**, so a problem in Buddy can never break your agent's session. If Buddy is down, it queues events on disk and delivers them later.
+- **The MCP server** is a single bundled file the agent starts. It asks the core for answers over local HTTP with a token.
+- Buddy keeps its own copies of the hook and MCP server in its data folder, so moving or updating the checkout doesn't break your agent's configuration.
+
+---
+
+## Getting started
+
+### Requirements
+
+- **Node.js 22 or newer**
+- **pnpm 10** — `npm i -g pnpm@10`, or `corepack pnpm@10 <command>` without installing
+- **Git**
+- For agents: [Claude Code](https://docs.claude.com/en/docs/claude-code) and/or [Codex](https://github.com/openai/codex)
+
+### Install and run
+
+```bash
+git clone https://github.com/AtharvVatsal/Buddy.git
+cd Buddy
+pnpm install
+pnpm build                              # the web app and the single-file MCP server
+node packages/cli/bin/buddy.mjs start   # starts Buddy and opens http://127.0.0.1:47321
+```
+
+To have a `buddy` command on your PATH, run `pnpm link --global` inside `packages/cli`.
+
+### First steps
+
+1. **Add a project** — paste the absolute path of a project folder. Buddy indexes it in the background and then analyses the code. Registering never writes anything into the folder.
+2. **Describe it** — on Overview, under *About this project*, write a few sentences or press *Start from README*.
+3. **Write a few notes** — the decisions and rules you keep repeating to agents.
+4. **Connect your agent** — see below.
+5. **Work as usual.** Afterwards, open **Sessions** to see what happened and what Buddy gave the agent.
+
+To update later: `git pull`, `pnpm install`, `pnpm build`, then restart Buddy.
+
+---
+
+## Connecting Claude Code and Codex
+
+Open **Integrations** and press **Connect** on the agent's card. The wizard:
+
+1. **Previews** every change — the exact text it would write, every file it would touch, and where it would back each one up. Nothing changes until you confirm.
+2. **Backs up** each file first.
+3. **Edits minimally** — Buddy's entries are added as separate, tagged groups; your own settings are left alone. Files it can't fully parse are refused, never rewritten.
+4. **Registers the MCP server** with the agent's own command (`claude mcp add` / `codex mcp add`) rather than editing private config files.
+5. **Verifies** that the hook reaches Buddy and the MCP server starts.
+
+**Disconnect** removes only what Buddy added. You can connect **this project** only (recommended) or **all projects**.
+
+**Codex note:** Codex only runs hooks you have reviewed. After connecting, open Codex and approve Buddy's hooks with `/hooks`. Codex reports less than Claude Code (no exit codes, failures or durations), so Buddy shows those as *"not reported"* rather than guessing.
+
+---
+
+## Privacy and security
+
+Buddy is built to be safe to leave running next to your work.
+
+| | |
+|---|---|
+| **Local only** | The API listens on `127.0.0.1` only and rejects requests whose `Host` or `Origin` isn't Buddy's own, which blocks DNS-rebinding and cross-site requests from web pages you visit. |
+| **Agent access** | Everything agents call lives under `/api/agent/` and needs a random 256-bit token stored in Buddy's data folder. Browsers can't use it, even with the token. |
+| **What agents can do** | Read reviewed notes and code facts; suggest notes. They can't edit, delete, approve or read unreviewed notes. |
+| **Secrets** | Files that look like credentials (`.env`, keys, certificates, cloud credentials…) are never opened or stored — not even their names. |
+| **No content stored** | No prompts, replies, command text, command output or file contents are stored. The index holds file metadata, symbols and import specifiers only. |
+| **Your repository** | Git access is read-only. Buddy never writes into a project folder except, with your confirmation, the agent settings file the connect wizard previews. |
+| **Fail-open** | Hooks time out quickly and always succeed; MCP tools answer with a plain message when Buddy is unavailable. |
+
+---
+
+## The `buddy` command
+
+```text
+buddy start [--port 47321] [--data-dir <dir>] [--no-open]   run Buddy and open it in the browser
+buddy doctor                                                check the whole setup and say how to fix problems
+buddy backup                                                write a checked copy of the database
+buddy restore <file> [--yes]                                replace the database with a backup (Buddy must be stopped)
+buddy --version
+```
+
+`buddy doctor` checks Node.js, the data folder, the database, whether Buddy is running, the web app build, the agent files, Git, the `claude` and `codex` commands, and each project's connections.
+
+---
+
+## Configuration and data
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BUDDY_PORT` | `47321` | Port of the local API and web app (always on `127.0.0.1`) |
+| `BUDDY_DATA_DIR` | see below | Where Buddy keeps its database, backups and agent files |
+
+Command-line flags take precedence over these variables.
+
+**Data folder:** `%APPDATA%\Buddy` on Windows, `~/Library/Application Support/Buddy` on macOS, `$XDG_DATA_HOME/buddy` (or `~/.local/share/buddy`) on Linux. It holds `buddy.db`, `backups/`, the agent token, and `bin/` with the hook and MCP server agents run.
+
+---
+
+## Supported agents and platforms
+
+| | Status |
+|---|---|
+| **Claude Code** | Verified with 2.1.316: hooks, MCP, the connect wizard and the session briefing, in real sessions |
+| **Codex** | Verified with 0.164: hooks, MCP and the connect wizard. The session briefing follows Codex's documented format but hasn't been seen working yet, and hooks didn't run in automated tests with 0.166 |
+| **Windows** | Developed and tested here |
+| **macOS, Linux** | Unit and browser tests run in CI; not yet used in practice |
+| **Languages analysed** | TypeScript, TSX, JavaScript, Python |
+| **Browser** | Tested in Google Chrome |
+
+---
+
+## What isn't built yet
+
+- An installer, npm package or desktop app — Buddy runs from a checkout.
+- Running as a background service — closing the terminal stops Buddy (hooks queue events until it's back).
+- Languages beyond TypeScript, JavaScript and Python; call graphs; semantic (embedding) search.
+- A calibrated attention score — the weights are informed judgement.
+- Scheduled or human-readable (JSON/Markdown) backups; encryption of backups.
+- Light theme, notifications, per-project recording settings.
+
+See the [changelog](CHANGELOG.md) for what each version contains.
+
+---
+
+## Development
+
+A pnpm workspace in TypeScript. Internal packages are consumed as source, so there is no per-package build step.
+
+```text
+apps/server        the core: Fastify API, modules (projects, indexing, memory, sessions, code analysis, …)
+apps/web           the web app: React, Vite, Tailwind CSS, TanStack Query
+packages/shared    the API contract as Zod schemas, shared by server and web
+packages/database  SQLite schema, migrations (drizzle-kit) and backups
+packages/hook      the hook script agents run (plain JavaScript, no dependencies)
+packages/mcp       the MCP server (bundled into one file by `pnpm build`)
+packages/cli       the `buddy` command
+e2e                browser tests (Playwright with the installed Chrome)
+```
+
+```bash
+pnpm dev           # API on :47321 and the web app on http://127.0.0.1:5173, data in ./.buddy-data
+pnpm typecheck     # TypeScript in every package
+pnpm test          # unit and integration tests (Vitest) in every package
+pnpm test:e2e      # build, then the browser tests in Google Chrome
+pnpm build         # the web app and the MCP bundle
+pnpm db:generate   # a new migration after changing packages/database/src/schema.ts
+```
+
+Server tests run the real app against an in-memory database and real temporary Git repositories. A dedicated test upgrades a database from every schema version that has shipped, so existing data survives every release. CI runs all of it on Windows, macOS and Linux.
+
+---
 
 ## License
 

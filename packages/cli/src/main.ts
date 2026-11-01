@@ -2,6 +2,7 @@ import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { backup, doctor, restore, start } from "./commands";
 import { parseArgs, resolveSettings, type Context } from "./context";
+import pkg from "../package.json" with { type: "json" };
 
 export const HELP = `buddy — memory, map and mission control for your coding agents
 
@@ -77,5 +78,5 @@ export async function main(argv: string[], ctx: Context = createContext(), versi
 
 // Run only when started as a program, not when imported by tests.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(await main(process.argv.slice(2)));
+  process.exit(await main(process.argv.slice(2), createContext(), pkg.version));
 }

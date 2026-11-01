@@ -1,6 +1,7 @@
 {
   "name": "@buddy/e2e",
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "description": "Browser tests: the built app, started with `buddy start`, driven in real Chrome",

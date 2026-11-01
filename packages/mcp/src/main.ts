@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { BuddyClient, DEFAULT_PORT, defaultDataDir, tokenFromFile } from "./client";
 import { createBuddyMcpServer } from "./server";
+import pkg from "../package.json" with { type: "json" };
 
 /**
  * Entry point for `buddy-mcp`, started by the coding agent over stdio.
@@ -30,7 +31,7 @@ const client = new BuddyClient({
   sessionId: /^[\w.:-]{1,80}$/.test(process.env.CLAUDE_CODE_SESSION_ID ?? "") ? process.env.CLAUDE_CODE_SESSION_ID! : randomUUID(),
 });
 
-const server = createBuddyMcpServer({ client, projectPath: resolve(process.env.BUDDY_PROJECT_PATH ?? process.cwd()), version: "0.0.0" });
+const server = createBuddyMcpServer({ client, projectPath: resolve(process.env.BUDDY_PROJECT_PATH ?? process.cwd()), version: pkg.version });
 
 process.on("uncaughtException", (err) => console.error("[buddy-mcp] uncaught:", err.message));
 process.on("unhandledRejection", (err) => console.error("[buddy-mcp] unhandled:", err instanceof Error ? err.message : err));

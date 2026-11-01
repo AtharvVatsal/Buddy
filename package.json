@@ -1,6 +1,7 @@
 {
   "name": "buddy",
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "description": "Buddy — the intelligence layer around AI coding agents",

@@ -29,9 +29,10 @@ function formatUptime(seconds: number): string {
 export function SettingsPage() {
   return (
     <>
-      <PageHeader title="Settings" description="What Buddy records, what it keeps, and how to copy it." />
+      <PageHeader title="Settings" description="What Buddy records, what it tells agents, what it keeps, and how to copy it." />
       <div className="max-w-2xl space-y-12 px-6 py-8 lg:px-10">
         <Privacy />
+        <Agents />
         <Storage />
         <Service />
       </div>
@@ -71,18 +72,7 @@ function Privacy() {
                 {s.privacy.recordSessions ? "Sessions from connected agents appear on the Sessions page." : "Paused: activity from agents is ignored and nothing new is stored. What was recorded before stays until you delete it."}
               </p>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={s.privacy.recordSessions}
-              aria-labelledby="record-label"
-              aria-describedby="record-help"
-              disabled={update.isPending}
-              onClick={() => update.mutate({ privacy: { recordSessions: !s.privacy.recordSessions } })}
-              className={cn("relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-60", s.privacy.recordSessions ? "border-accent bg-accent" : "border-line-strong bg-raised")}
-            >
-              <span className={cn("absolute top-0.5 size-[18px] rounded-full bg-fg transition-all", s.privacy.recordSessions ? "left-[22px]" : "left-0.5")} />
-            </button>
+            <Toggle on={s.privacy.recordSessions} labelledBy="record-label" describedBy="record-help" disabled={update.isPending} onChange={(on) => update.mutate({ privacy: { recordSessions: on } })} />
           </div>
 
           <div className="flex items-start justify-between gap-6 py-4">
@@ -122,6 +112,62 @@ function Privacy() {
           That didn't save. Try again.
         </p>
       ) : null}
+    </section>
+  );
+}
+
+function Toggle({ on, labelledBy, describedBy, disabled, onChange }: { on: boolean; labelledBy: string; describedBy: string; disabled: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={cn("relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-60", on ? "border-accent bg-accent" : "border-line-strong bg-raised")}
+    >
+      <span className={cn("absolute top-0.5 size-[18px] rounded-full bg-fg transition-all", on ? "left-[22px]" : "left-0.5")} />
+    </button>
+  );
+}
+
+function Agents() {
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  const s = settings.data;
+
+  return (
+    <section aria-labelledby="agents-heading">
+      <h2 id="agents-heading" className="text-[15px] font-semibold tracking-tight">
+        Agents
+      </h2>
+      <p className="mt-1 text-sm leading-relaxed text-muted">What Buddy tells Claude Code and Codex on its own, without the agent having to ask.</p>
+
+      {settings.isError ? (
+        <p role="alert" className="mt-4 text-sm text-danger">
+          Couldn't load the settings.
+        </p>
+      ) : !s ? (
+        <Skeleton aria-label="Loading agent settings" className="mt-4 h-16 w-full" />
+      ) : (
+        <div className="mt-4 border-y border-line">
+          <div className="flex items-start justify-between gap-6 py-4">
+            <div>
+              <p id="briefing-label" className="text-sm font-medium">
+                Brief agents when a session starts
+              </p>
+              <p id="briefing-help" className="mt-0.5 max-w-md text-[13px] leading-relaxed text-muted">
+                {s.agents.sessionBriefing
+                  ? "Connected agents get the project's description, how it's built, and your reviewed restrictions and pinned notes before your first message. See it on the Overview page under “What agents see at start”."
+                  : "Off: agents start sessions with nothing from Buddy, and get project notes only if they ask for them."}
+              </p>
+            </div>
+            <Toggle on={s.agents.sessionBriefing} labelledBy="briefing-label" describedBy="briefing-help" disabled={update.isPending} onChange={(on) => update.mutate({ agents: { sessionBriefing: on } })} />
+          </div>
+        </div>
+      )}
     </section>
   );
 }

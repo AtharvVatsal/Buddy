@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Project, UpdateProjectInput } from "@buddy/shared";
 import { api } from "@/lib/api";
 import { useSelection } from "@/store/selection";
 
@@ -6,6 +7,7 @@ export const keys = {
   health: ["health"] as const,
   projects: ["projects"] as const,
   git: (projectId: string) => ["projects", projectId, "git"] as const,
+  briefing: (projectId: string) => ["projects", projectId, "briefing"] as const,
 };
 
 export function useHealth() {
@@ -44,6 +46,26 @@ export function useCreateProject() {
       select(project.id);
     },
   });
+}
+
+export function useUpdateProject(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateProjectInput) => api.updateProject(projectId, input),
+    onSuccess: (updated) => {
+      qc.setQueryData<Project[]>(keys.projects, (list) => list?.map((p) => (p.id === updated.id ? updated : p)));
+      void qc.invalidateQueries({ queryKey: keys.briefing(projectId) });
+    },
+  });
+}
+
+/** Fetched only when asked for: reading the README is the developer's choice. */
+export function useReadmeDraft(projectId: string) {
+  return useMutation({ mutationFn: () => api.readmeDraft(projectId) });
+}
+
+export function useBriefingPreview(projectId: string, enabled: boolean) {
+  return useQuery({ queryKey: keys.briefing(projectId), queryFn: () => api.briefingPreview(projectId), enabled, retry: false });
 }
 
 export function useDeleteProject() {

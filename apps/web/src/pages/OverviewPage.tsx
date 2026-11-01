@@ -7,6 +7,7 @@ import { CommitRail, NoCommitsYet, RepositoryHeader } from "@/features/git/Commi
 import { CodebaseSection } from "@/features/indexing/CodebaseSection";
 import { MemorySection } from "@/features/memory/MemorySection";
 import { AgentSection } from "@/features/sessions/AgentSection";
+import { AboutSection } from "@/features/projects/AboutSection";
 import { RemoveProjectButton } from "@/features/projects/RemoveProjectDialog";
 import { useCurrentProject, useProjectGit } from "@/features/projects/queries";
 import { PageHeader } from "@/layout/PageHeader";
@@ -27,6 +28,7 @@ export function OverviewPage() {
 
       <div className="grid gap-12 px-6 py-8 lg:px-10 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0 space-y-12">
+          <AboutSection project={project} />
           <CodebaseSection project={project} />
           <MemorySection project={project} />
           <RepositorySection project={project} />

@@ -39,6 +39,8 @@ test("activity reported by the real hook shows up on the Sessions page, without 
   await expect(body).toContainText("src/auth/login.ts");
   await expect(body).toContainText("Ran a test command");
   await expect(body).toContainText("failed (exit 1)");
+  // the briefing the installed hook printed at session start is recorded as given to this session
+  await expect(page.getByRole("region", { name: "Context Buddy gave this session" })).toContainText("Briefing at session start");
   await page.screenshot({ path: "test-results/sessions-timeline.png", fullPage: true });
 
   const stored = JSON.stringify((await buddy.current.api(`/api/projects/${project.id}/sessions`)).body);

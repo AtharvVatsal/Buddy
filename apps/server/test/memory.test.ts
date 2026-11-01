@@ -336,6 +336,7 @@ describe("summary", () => {
       total: 0,
       pinned: 0,
       unreviewed: 0,
+      neverGiven: 0,
       byStatus: { active: 0, outdated: 0, archived: 0 },
       byCategory: { architecture: 0, decision: 0, convention: 0, debugging_lesson: 0, known_issue: 0, restriction: 0 },
     });
@@ -348,7 +349,8 @@ describe("summary", () => {
     await t.call({ method: "PATCH", url: `${base(id)}/${archived.id}`, payload: { status: "archived" } });
 
     const s = MemorySummarySchema.parse((await t.call(`${base(id)}/summary`)).json());
-    expect(s).toMatchObject({ total: 4, pinned: 1, byStatus: { active: 2, outdated: 1, archived: 1 } });
+    // the two active, reviewed notes have never been handed to an agent
+    expect(s).toMatchObject({ total: 4, pinned: 1, neverGiven: 2, byStatus: { active: 2, outdated: 1, archived: 1 } });
     expect(s.byCategory.decision).toBe(2);
     expect(s.byCategory.restriction).toBe(1); // the archived one is not counted
   });

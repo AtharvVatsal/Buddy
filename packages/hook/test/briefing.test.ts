@@ -78,8 +78,8 @@ describe("the session briefing", () => {
     const out = await run(buddy.port, sessionStart);
     expect(out).toEqual([briefingOutput(BRIEFING)]);
     expect(JSON.parse(out[0]!)).toEqual({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: BRIEFING } });
-    // asked for the agent's folder, with the token; the session-start event was still recorded
-    expect(buddy.urls).toContain(`GET /api/agent/briefing?path=${encodeURIComponent("/work/shop/src")} token`);
+    // asked for the agent's folder, naming the agent and its session, with the token; the event was still recorded
+    expect(buddy.urls).toContain(`GET /api/agent/briefing?path=${encodeURIComponent("/work/shop/src")}&agent=claude-code&session=s1 token`);
     expect(buddy.events.map((e) => e.kind)).toEqual(["session_start"]);
     expect(out.join("")).not.toContain("SECRET_PROMPT");
   });
@@ -89,6 +89,8 @@ describe("the session briefing", () => {
     cleanup.push(() => buddy.close());
     expect(await run(buddy.port, sessionStart, ["--agent", "codex"])).toEqual([briefingOutput(BRIEFING)]);
     expect(buddy.events[0].agent).toBe("codex");
+    // Codex's hook payload does carry its session id, so its briefing can be tied to the session
+    expect(buddy.urls.find((u) => u.includes("briefing"))).toContain("&agent=codex&session=s1 ");
   });
 
   it("is never asked for, or printed, on any other event", async () => {

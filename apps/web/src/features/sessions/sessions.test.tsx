@@ -8,7 +8,7 @@ const shell = (category: string, ok: boolean, exitCode: number | null, at: strin
   toolEvent({ name: "PowerShell", kind: "shell", ok, path: null, command: { category: category as never, exitCode } }, at);
 
 function detailOf(session = makeSession(), events = defaultEvents()): SessionDetail {
-  return { session, events, suggestedMemories: [], truncated: false };
+  return { session, events, suggestedMemories: [], deliveries: [], truncated: false };
 }
 
 function defaultEvents() {

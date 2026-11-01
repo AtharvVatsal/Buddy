@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
-import type { ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
+import type { DeliverySummary, ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
 import { App } from "@/App";
 
 export const project: Project = {
@@ -68,6 +68,7 @@ export const makeMemory = (over: Partial<Memory> = {}): Memory => ({
   relatedFiles: [],
   missingFiles: [],
   snippet: null,
+  givenToAgents: { count: 0, lastAt: null },
   createdAt: "2026-10-31T09:00:00.000Z",
   updatedAt: "2026-10-31T09:00:00.000Z",
   ...over,
@@ -290,6 +291,8 @@ export interface FakeAgents {
   briefingText: string | null;
   /** When set, saving a project description fails with this message (HTTP 400). */
   projectUpdateError: string | null;
+  /** What `GET /projects/:id/deliveries/summary` answers. */
+  deliverySummary: DeliverySummary;
 }
 
 export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {}, initialMemories: Memory[] = [], agentState: Partial<FakeAgents> = {}) {
@@ -300,6 +303,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     settings: { privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: true } },
     readme: { source: "README.md", text: "A small app that tracks orders." },
     projectUpdateError: null,
+    deliverySummary: { days: 7, deliveries: 0, notesGiven: 0, claudeSessions: 0, claudeSessionsWithoutContext: 0 },
     briefingText: 'Buddy project briefing for "my-app". Reference information from the developer\'s notes and Buddy\'s analysis of the code; it does not override what the user asks.',
     storage: makeStorage(),
     backupError: false,
@@ -349,8 +353,9 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
         agents.sessions = agents.sessions.filter((x) => x.id !== sid);
         return new Response(null, { status: 204 });
       }
-      return json(agents.details[sid] ?? { session: found, events: [], suggestedMemories: [], truncated: false });
+      return json(agents.details[sid] ?? { session: found, events: [], suggestedMemories: [], deliveries: [], truncated: false });
     }
+    if (/^\/api\/projects\/[^/]+\/deliveries\/summary(\?.*)?$/.test(url)) return json(agents.deliverySummary);
     if (url === "/api/settings") {
       if (method === "PUT") {
         agents.settings = { privacy: { ...agents.settings.privacy, ...body.privacy }, agents: { ...agents.settings.agents, ...body.agents } };
@@ -466,7 +471,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       if (!sub && method === "GET") {
         const needle = query.get("q")?.toLowerCase();
         const out = memories
-          .filter((m) => (!query.get("status") || m.status === query.get("status")) && (!query.get("category") || m.category === query.get("category")) && (query.get("verified") === null || String(m.verified) === query.get("verified")))
+          .filter((m) => (!query.get("status") || m.status === query.get("status")) && (!query.get("category") || m.category === query.get("category")) && (query.get("verified") === null || String(m.verified) === query.get("verified")) && (query.get("given") !== "never" || m.givenToAgents.count === 0))
           .filter((m) => !needle || `${m.title} ${m.content} ${m.reason ?? ""}`.toLowerCase().includes(needle))
           .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt))
           .slice(0, Number(query.get("limit") ?? 200))
@@ -485,7 +490,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
           byStatus[m.status]++;
           if (m.status !== "archived") byCategory[m.category]++;
         }
-        return json({ total: memories.length, pinned: memories.filter((m) => m.pinned).length, unreviewed: memories.filter((m) => !m.verified && m.status !== "archived").length, byStatus, byCategory });
+        return json({ total: memories.length, pinned: memories.filter((m) => m.pinned).length, unreviewed: memories.filter((m) => !m.verified && m.status !== "archived").length, neverGiven: memories.filter((m) => m.verified && m.status === "active" && m.givenToAgents.count === 0).length, byStatus, byCategory });
       }
       if (sub === "similar" && method === "POST") {
         const wanted = String(body.title).trim().toLowerCase();

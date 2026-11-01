@@ -1,11 +1,22 @@
 import type { FastifyPluginAsync } from "fastify";
-import { ProjectIdParamsSchema, SessionDetailQuerySchema, SessionListQuerySchema, SessionParamsSchema, type PurgeResult, type SessionDetail, type SessionList } from "@buddy/shared";
+import {
+  DeliverySummaryQuerySchema,
+  ProjectIdParamsSchema,
+  SessionDetailQuerySchema,
+  SessionListQuerySchema,
+  SessionParamsSchema,
+  type DeliverySummary,
+  type PurgeResult,
+  type SessionDetail,
+  type SessionList,
+} from "@buddy/shared";
+import type { DeliveryService } from "../context/deliveries";
 import type { ProjectService } from "../projects/service";
 import type { SessionService } from "./service";
 
 /** Browser-facing, read-only (plus delete) views of recorded agent sessions. Ingest lives under /api/agent. */
 export const sessionRoutes =
-  ({ projects, sessions }: { projects: ProjectService; sessions: SessionService }): FastifyPluginAsync =>
+  ({ projects, sessions, deliveries }: { projects: ProjectService; sessions: SessionService; deliveries: DeliveryService }): FastifyPluginAsync =>
   async (app) => {
     const projectOf = (params: unknown): string => {
       const { id } = ProjectIdParamsSchema.parse(params);
@@ -23,15 +34,29 @@ export const sessionRoutes =
       const { sessionId } = SessionParamsSchema.parse(req.params);
       const id = projectOf(req.params);
       const { limit } = SessionDetailQuerySchema.parse(req.query);
-      return sessions.detail(id, sessionId, limit);
+      const detail = sessions.detail(id, sessionId, limit);
+      const who = sessions.identity(id, sessionId);
+      return { ...detail, deliveries: who ? deliveries.forSession(id, who.agent, who.externalId) : [] };
     });
 
-    /** Deletes every recorded session of the project. The UI asks for confirmation first. */
-    app.delete("/projects/:id/sessions", async (req): Promise<PurgeResult> => ({ deletedSessions: sessions.removeAll(projectOf(req.params)) }));
+    /** How much reviewed knowledge reached agents recently, for the Overview. */
+    app.get("/projects/:id/deliveries/summary", async (req): Promise<DeliverySummary> => {
+      const id = projectOf(req.params);
+      return deliveries.summary(id, DeliverySummaryQuerySchema.parse(req.query).days ?? 7);
+    });
+
+    /** Deletes every recorded session of the project, and the record of what they were given. The UI asks first. */
+    app.delete("/projects/:id/sessions", async (req): Promise<PurgeResult> => {
+      const id = projectOf(req.params);
+      deliveries.removeAll(id);
+      return { deletedSessions: sessions.removeAll(id) };
+    });
 
     app.delete("/projects/:id/sessions/:sessionId", async (req, reply) => {
       const { sessionId } = SessionParamsSchema.parse(req.params);
-      sessions.remove(projectOf(req.params), sessionId);
+      const id = projectOf(req.params);
+      const who = sessions.remove(id, sessionId);
+      deliveries.removeForSession(id, who.agent, who.externalId);
       return reply.code(204).send();
     });
   };

@@ -4,6 +4,7 @@ export * from "./project";
 export * from "./indexing";
 export * from "./memory";
 export * from "./context";
+export * from "./deliveries";
 export * from "./agent";
 export * from "./events";
 export * from "./sessions";

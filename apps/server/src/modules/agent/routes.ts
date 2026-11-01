@@ -2,6 +2,9 @@ import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import {
   AGENT_ID_HEADER,
   AGENT_SESSION_HEADER,
+  AGENT_SESSION_PATTERN,
+  BriefingQuerySchema,
+  type DeliveryChannel,
   AgentDecisionsQuerySchema,
   AgentIdSchema,
   AgentSearchQuerySchema,
@@ -30,6 +33,7 @@ import { AppError } from "../../lib/errors";
 import type { ChangeService } from "../codeintel/changes";
 import type { CodeQueries } from "../codeintel/graph";
 import type { BriefingService } from "../context/briefing";
+import type { DeliveryService } from "../context/deliveries";
 import { AGENT_VISIBLE, type ContextService } from "../context/builder";
 import type { GitService } from "../git/service";
 import type { IndexService } from "../indexing/service";
@@ -47,10 +51,10 @@ export interface AgentRoutesDeps {
   queries: CodeQueries;
   changes: ChangeService;
   briefing: Pick<BriefingService, "forFolder">;
+  deliveries: Pick<DeliveryService, "record">;
 }
 
 const AGENT_CONTENT_CAP = 1500;
-const SESSION_PATTERN = /^[\w.:-]{1,80}$/;
 
 function toAgentMemory(m: Memory): AgentMemory {
   const truncated = m.content.length > AGENT_CONTENT_CAP;
@@ -76,12 +80,19 @@ function toAgentMemory(m: Memory): AgentMemory {
  * pin, verify or see anything unreviewed. Authorisation is enforced by the app-wide hook in `app.ts`.
  */
 export const agentRoutes =
-  ({ projects, memory, context, index, git, sessions, queries, changes, briefing }: AgentRoutesDeps): FastifyPluginAsync =>
+  ({ projects, memory, context, index, git, sessions, queries, changes, briefing, deliveries }: AgentRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     const projectOf = (params: unknown): string => {
       const { id } = ProjectIdParamsSchema.parse(params);
       projects.getRootPath(id); // 404 for unknown projects
       return id;
+    };
+
+    /** Records which notes went to which agent session. Only ids and the channel: never what was asked. */
+    const deliver = (req: FastifyRequest, projectId: string, channel: DeliveryChannel, memoryIds: string[]) => {
+      const agent = AgentIdSchema.safeParse(headerValue(req, AGENT_ID_HEADER));
+      const session = headerValue(req, AGENT_SESSION_HEADER);
+      deliveries.record({ projectId, agent: agent.success ? agent.data : "agent", sessionId: session && AGENT_SESSION_PATTERN.test(session) ? session : null, channel, memoryIds });
     };
 
     /**
@@ -103,8 +114,11 @@ export const agentRoutes =
      * null for a folder that isn't a Buddy project, when briefings are switched off, or when there is nothing to say.
      */
     app.get("/briefing", async (req): Promise<AgentBriefing> => {
-      const { path } = ResolveQuerySchema.parse(req.query);
-      return { text: await briefing.forFolder(path) };
+      const { path, agent, session } = BriefingQuerySchema.parse(req.query);
+      const given = await briefing.forFolder(path);
+      if (!given) return { text: null };
+      deliveries.record({ projectId: given.projectId, agent: agent ?? "agent", sessionId: session ?? null, channel: "briefing", memoryIds: given.noteIds });
+      return { text: given.text };
     });
 
     app.get("/resolve", async (req): Promise<ResolvedProject> => {
@@ -156,6 +170,7 @@ export const agentRoutes =
       const id = projectOf(req.params);
       const { q, category, limit } = AgentSearchQuerySchema.parse(req.query);
       const { memories, relaxed } = memory.searchWithFallback(id, q, { ...AGENT_VISIBLE, ...(category ? { category } : {}) }, limit ?? 8);
+      deliver(req, id, "search", memories.map((m) => m.id));
       return { memories: memories.map(toAgentMemory), unreviewedHidden: memory.unreviewedCount(id), relaxed, notShown: 0 };
     });
 
@@ -169,6 +184,7 @@ export const agentRoutes =
       const ordered = [...memories].sort((a, b) => Number(b.category === "restriction") - Number(a.category === "restriction"));
       // A topic must never make it look as if nothing exists: say how many decisions it left out.
       const notShown = topic ? Math.max(0, memory.list(id, { ...filters, limit: 500 }).length - memories.length) : 0;
+      deliver(req, id, "decisions", ordered.map((m) => m.id));
       return { memories: ordered.map(toAgentMemory), unreviewedHidden: memory.unreviewedCount(id), relaxed, notShown };
     });
 
@@ -190,17 +206,24 @@ export const agentRoutes =
       const id = projectOf(req.params);
       const { paths } = ImpactQuerySchema.parse(req.body ?? {});
       const result = await changes.analyze(id, { forAgent: true, ...(paths?.length ? { explicitPaths: paths } : {}) });
+      // an impact question isn't a request for notes: record it only when notes came with the answer
+      if (result.memories.length > 0) deliver(req, id, "impact", result.memories.map((m) => m.id));
       return { ...result, changed: result.changed.slice(0, 60), affected: result.affected.slice(0, 80), relatedTests: result.relatedTests.slice(0, 40) };
     });
 
-    app.post("/projects/:id/context", async (req) => context.build(projectOf(req.params), ContextRequestSchema.parse(req.body)));
+    app.post("/projects/:id/context", async (req) => {
+      const id = projectOf(req.params);
+      const pack = context.build(id, ContextRequestSchema.parse(req.body));
+      deliver(req, id, "context", pack.items.map((i) => i.memoryId));
+      return pack;
+    });
 
     app.post("/projects/:id/memories", async (req, reply): Promise<RememberResult> => {
       const id = projectOf(req.params);
       const input = RememberInputSchema.parse(req.body);
       const agent = AgentIdSchema.parse(headerValue(req, AGENT_ID_HEADER) ?? "agent");
       const rawSession = headerValue(req, AGENT_SESSION_HEADER);
-      const session = rawSession && SESSION_PATTERN.test(rawSession) ? rawSession : null;
+      const session = rawSession && AGENT_SESSION_PATTERN.test(rawSession) ? rawSession : null;
 
       // An agent re-saving something already known must not create noise; the developer's copy wins.
       const [duplicate] = memory.similar(id, { title: input.title }).filter((m) => m.exact);

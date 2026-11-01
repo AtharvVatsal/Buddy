@@ -31,6 +31,8 @@ export interface MemoryFilters {
   pinned?: boolean | undefined;
   /** true = reviewed memories only; false = agent suggestions still awaiting review. */
   verified?: boolean | undefined;
+  /** `never`: only memories Buddy has never handed to an agent. */
+  given?: "never" | undefined;
   limit?: number | undefined;
 }
 
@@ -194,7 +196,13 @@ export class MemoryService {
       .where(and(eq(memories.projectId, projectId), eq(memories.pinned, true)))
       .get()!.n;
 
-    return { total, pinned, unreviewed: this.unreviewedCount(projectId), byStatus, byCategory };
+    const neverGiven = this.db
+      .select({ n: count() })
+      .from(memories)
+      .where(this.where(projectId, { status: "active", verified: true, given: "never" }))
+      .get()!.n;
+
+    return { total, pinned, unreviewed: this.unreviewedCount(projectId), neverGiven, byStatus, byCategory };
   }
 
   /** Agent-written memories the developer has not reviewed yet (archived ones don't count). */
@@ -289,6 +297,7 @@ export class MemoryService {
     if (f.statuses) parts.push(inArray(memories.status, f.statuses));
     if (f.pinned !== undefined) parts.push(eq(memories.pinned, f.pinned));
     if (f.verified !== undefined) parts.push(eq(memories.verified, f.verified));
+    if (f.given === "never") parts.push(sql`not exists (select 1 from context_delivery_notes n where n.memory_id = ${memories.id})`);
     return and(...parts)!;
   }
 
@@ -302,6 +311,7 @@ export class MemoryService {
     if (f.statuses) parts.push(sql`m.status in (${list(f.statuses)})`);
     if (f.pinned !== undefined) parts.push(sql`m.pinned = ${f.pinned ? 1 : 0}`);
     if (f.verified !== undefined) parts.push(sql`m.verified = ${f.verified ? 1 : 0}`);
+    if (f.given === "never") parts.push(sql`not exists (select 1 from context_delivery_notes n where n.memory_id = m.id)`);
     return parts;
   }
 
@@ -340,6 +350,17 @@ export class MemoryService {
       }
     }
 
+    // How often each was handed to an agent (the delivery records; deleted with retention).
+    const given = new Map<string, { count: number; lastAt: number }>();
+    for (const part of chunks(ids, IN_CHUNK)) {
+      const rows = this.db.all<{ id: string; n: number; last: number }>(sql`
+        select n.memory_id as id, count(*) as n, max(d.at) as last
+        from context_delivery_notes n join context_deliveries d on d.id = n.delivery_id
+        where n.memory_id in (${sql.join(part.map((id) => sql`${id}`), sql`, `)})
+        group by n.memory_id`);
+      for (const r of rows) given.set(r.id, { count: r.n, lastAt: r.last });
+    }
+
     // A related file is "missing" only if the project has been indexed and the path isn't in the index.
     const allPaths = [...new Set([...related.values()].flat())];
     const indexed = this.db.select({ n: count() }).from(files).where(eq(files.projectId, projectId)).get()!.n > 0;
@@ -369,6 +390,7 @@ export class MemoryService {
         relatedFiles,
         missingFiles: indexed ? relatedFiles.filter((p) => !present.has(p)) : [],
         snippet: snippets?.get(r.id) ?? null,
+        givenToAgents: { count: given.get(r.id)?.count ?? 0, lastAt: given.has(r.id) ? new Date(given.get(r.id)!.lastAt).toISOString() : null },
         createdAt: new Date(r.createdAt).toISOString(),
         updatedAt: new Date(r.updatedAt).toISOString(),
       };

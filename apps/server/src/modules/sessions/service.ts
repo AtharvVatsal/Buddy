@@ -171,7 +171,8 @@ export class SessionService {
           .orderBy(memories.createdAt)
           .all()
       : [];
-    return { session, events, suggestedMemories, truncated: total > rows.length };
+    // what Buddy handed this session is added by the route, from the delivery records
+    return { session, events, suggestedMemories, deliveries: [], truncated: total > rows.length };
   }
 
   /** Deletes every recorded session of a project (a privacy control). Returns how many. */
@@ -185,11 +186,18 @@ export class SessionService {
     return this.db.run(sql`delete from sessions where last_event_at < ${cutoff}`).changes;
   }
 
-  /** Deletes one session and all its events (a privacy control). */
-  remove(projectId: string, sessionId: string): void {
+  /** Deletes one session and all its events (a privacy control). Returns who it was, so related records can go too. */
+  remove(projectId: string, sessionId: string): { agent: string; externalId: string } {
     const row = this.db.select().from(sessions).where(and(eq(sessions.id, sessionId), eq(sessions.projectId, projectId))).get();
     if (!row) throw AppError.notFound("Session not found");
     this.db.delete(sessions).where(eq(sessions.id, sessionId)).run();
+    return { agent: row.agent, externalId: row.externalId };
+  }
+
+  /** The agent's own id for a recorded session, used to match records the agent tagged with it. */
+  identity(projectId: string, sessionId: string): { agent: string; externalId: string } | null {
+    const row = this.db.select({ agent: sessions.agent, externalId: sessions.externalId }).from(sessions).where(and(eq(sessions.id, sessionId), eq(sessions.projectId, projectId))).get();
+    return row ?? null;
   }
 
   // ---- internals -----------------------------------------------------------

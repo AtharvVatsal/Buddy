@@ -264,12 +264,16 @@ const BRIEFING_MAX_CHARS = 9000;
 
 /**
  * The session briefing for the project containing `cwd`, or null (not a project, switched off, Buddy down, anything odd).
- * @param {{ baseUrl: string, token: string }} target @param {string} cwd
+ * The agent and its session id go along so Buddy can show the hand-over on that session.
+ * @param {{ baseUrl: string, token: string }} target @param {string} cwd @param {{ agent?: string, sessionId?: string }} [who]
  * @returns {Promise<string | null>}
  */
-export async function fetchBriefing({ baseUrl, token }, cwd) {
+export async function fetchBriefing({ baseUrl, token }, cwd, who = {}) {
   try {
-    const res = await fetch(`${baseUrl}/api/agent/briefing?path=${encodeURIComponent(cwd)}`, {
+    const query = new URLSearchParams({ path: cwd });
+    if (who.agent) query.set("agent", who.agent);
+    if (who.sessionId) query.set("session", who.sessionId);
+    const res = await fetch(`${baseUrl}/api/agent/briefing?${query}`, {
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
@@ -452,7 +456,8 @@ export async function main({ stdin = process.stdin, env = process.env, now = Dat
     const target = { baseUrl: `http://127.0.0.1:${port}`, token };
 
     // At session start the briefing is fetched alongside the event, so the agent waits for one round trip, not two.
-    const briefing = events[0]?.kind === "session_start" ? fetchBriefing(target, events[0].cwd) : Promise.resolve(null);
+    const first = events[0];
+    const briefing = first?.kind === "session_start" ? fetchBriefing(target, first.cwd, { agent: first.agent, sessionId: first.sessionId }) : Promise.resolve(null);
     const outcome = await send(events, target);
     const text = await briefing;
     if (text) out(briefingOutput(text));

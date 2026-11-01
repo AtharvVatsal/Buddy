@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ContextDeliverySchema } from "./deliveries";
 import { CommandCategorySchema, EventKindSchema, ToolKindSchema } from "./events";
 
 /** `active`: activity in the last few minutes. `quiet`: no end event, but no recent activity. `ended`: the agent said it finished. */
@@ -78,6 +79,8 @@ export const SessionDetailSchema = z.object({
   events: z.array(SessionEventSchema),
   /** Notes the agent suggested during this session (matched by the session id the MCP server sends). */
   suggestedMemories: z.array(SuggestedMemorySchema).default([]),
+  /** What Buddy handed this session, oldest first (matched by the agent's own session id). */
+  deliveries: z.array(ContextDeliverySchema).default([]),
   /** True when the session has more events than are returned. */
   truncated: z.boolean(),
 });

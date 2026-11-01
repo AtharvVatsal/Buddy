@@ -292,6 +292,44 @@ export const fileLinks = sqliteTable(
   (t) => [primaryKey({ columns: [t.projectId, t.fromPath, t.toPath] }), index("file_links_to_idx").on(t.projectId, t.toPath)],
 );
 
+export const DELIVERY_CHANNEL_VALUES = ["briefing", "context", "search", "decisions", "impact"] as const;
+
+/**
+ * One row each time Buddy handed reviewed notes to an agent (or answered a request for them with none). What the
+ * agent asked — task text, search words, file names — is never stored; only when, who, how, and which notes.
+ */
+export const contextDeliveries = sqliteTable(
+  "context_deliveries",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    at: integer("at").notNull(),
+    /** As the agent identified itself ("claude-code", "codex", …). */
+    agent: text("agent").notNull(),
+    /** The agent's own session id when it sent one (matches `sessions.external_id`); null when unknown. */
+    externalSessionId: text("external_session_id"),
+    channel: text("channel", { enum: DELIVERY_CHANNEL_VALUES }).notNull(),
+    /** How many notes were handed over at the time (rows below disappear when a note is deleted; this doesn't). */
+    noteCount: integer("note_count").notNull(),
+  },
+  (t) => [index("context_deliveries_project_at_idx").on(t.projectId, t.at), index("context_deliveries_session_idx").on(t.projectId, t.agent, t.externalSessionId)],
+);
+
+export const contextDeliveryNotes = sqliteTable(
+  "context_delivery_notes",
+  {
+    deliveryId: text("delivery_id")
+      .notNull()
+      .references(() => contextDeliveries.id, { onDelete: "cascade" }),
+    memoryId: text("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.deliveryId, t.memoryId] }), index("context_delivery_notes_memory_idx").on(t.memoryId)],
+);
+
 /** Small key/value preferences (privacy, retention). Values are JSON text; unknown keys are ignored by the app. */
 export const appSettings = sqliteTable("app_settings", {
   key: text("key").primaryKey(),

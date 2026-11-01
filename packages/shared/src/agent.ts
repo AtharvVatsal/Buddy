@@ -14,6 +14,18 @@ export const AGENT_SESSION_HEADER = "x-buddy-session";
 export const AgentIdSchema = z.string().regex(AGENT_ID_PATTERN, "Agent id must be 1–40 lowercase letters, digits, '.', '_' or '-'");
 
 export const ResolveQuerySchema = z.object({ path: z.string().min(1).max(4096) });
+
+/** The session id format agents use (Claude Code's UUIDs, Codex's ids); anything else is treated as unknown. */
+export const AGENT_SESSION_PATTERN = /^[\w.:-]{1,80}$/;
+
+/**
+ * The hook asks for the briefing with the agent and its session, so the hand-over can be shown on that session.
+ * Malformed values are dropped (the briefing is still given), never an error: the hook must not fail over them.
+ */
+export const BriefingQuerySchema = ResolveQuerySchema.extend({
+  agent: AgentIdSchema.optional().catch(undefined),
+  session: z.string().regex(AGENT_SESSION_PATTERN).optional().catch(undefined),
+});
 export const ResolvedProjectSchema = z.object({
   project: z.object({ id: z.string(), name: z.string(), rootPath: z.string() }),
 });

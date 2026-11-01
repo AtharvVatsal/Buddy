@@ -15,6 +15,7 @@ import { agentRoutes } from "./modules/agent/routes";
 import { authorizeAgentRequest, isAgentPath } from "./modules/agent/token";
 import { ContextService } from "./modules/context/builder";
 import { BriefingService } from "./modules/context/briefing";
+import { DeliveryService } from "./modules/context/deliveries";
 import { contextPreviewRoutes } from "./modules/context/routes";
 import { ChangeService } from "./modules/codeintel/changes";
 import { CodeQueries } from "./modules/codeintel/graph";
@@ -96,6 +97,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
   const settings = new SettingsService(database.db);
   const storage = new StorageService(database, config.dataDir, config.dbFile);
   const sessions = new SessionService(database.db, projects, Date.now, undefined, () => settings.recordSessions);
+  const deliveries = new DeliveryService(database.db, () => settings.recordSessions, Date.now, undefined, (err) => app.log.error({ err }, "could not record what was given to an agent"));
   const claude = new ClaudeIntegration({
     projects,
     sessions,
@@ -120,6 +122,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     if (days === null) return;
     try {
       sessions.purgeOlderThan(days);
+      deliveries.purgeOlderThan(days);
     } catch (err) {
       app.log.error({ err }, "session retention sweep failed");
     }
@@ -157,10 +160,10 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
       await api.register(indexRoutes({ projects, index }));
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(contextPreviewRoutes({ projects, context, briefing }));
-      await api.register(sessionRoutes({ projects, sessions }));
-      await api.register(settingsRoutes({ settings, storage, sessions }));
+      await api.register(sessionRoutes({ projects, sessions, deliveries }));
+      await api.register(settingsRoutes({ settings, storage, sessions, deliveries }));
       await api.register(integrationRoutes({ projects, agents: { claude, codex } }));
-      await api.register(agentRoutes({ projects, memory, context, index, git, sessions, queries: codeQueries, changes, briefing }), { prefix: "/agent" });
+      await api.register(agentRoutes({ projects, memory, context, index, git, sessions, queries: codeQueries, changes, briefing, deliveries }), { prefix: "/agent" });
       api.setNotFoundHandler((_req, reply) => reply.code(404).send(errorBody("not_found", "Unknown API route")));
     },
     { prefix: "/api" },

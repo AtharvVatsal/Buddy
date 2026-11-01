@@ -30,11 +30,17 @@ export interface BriefingInput {
   packages: { name: string; files: number }[] | null;
   modules: Pick<ModuleMap, "modules"> | null;
   /** Reviewed, active restrictions — the things an agent must not do. */
-  restrictions: Pick<Memory, "title" | "content">[];
+  restrictions: (Pick<Memory, "title" | "content"> & { id?: string })[];
   /** Reviewed, active pinned notes other than restrictions. */
-  pinned: Pick<Memory, "title" | "content" | "category">[];
+  pinned: (Pick<Memory, "title" | "content" | "category"> & { id?: string })[];
   /** All reviewed, active notes, so the briefing can say how many it left for `buddy_get_context`. */
   totalNotes: number;
+}
+
+/** The briefing text and the notes it actually contains (so the hand-over can be recorded). */
+export interface Briefing {
+  text: string;
+  noteIds: string[];
 }
 
 /**
@@ -44,6 +50,10 @@ export interface BriefingInput {
  * `BRIEFING_MAX_CHARS`; null when Buddy knows nothing worth saying.
  */
 export function composeBriefing(input: BriefingInput, maxChars = BRIEFING_MAX_CHARS): string | null {
+  return composeBriefingWithNotes(input, maxChars)?.text ?? null;
+}
+
+export function composeBriefingWithNotes(input: BriefingInput, maxChars = BRIEFING_MAX_CHARS): Briefing | null {
   const sections: string[] = [];
 
   if (input.description) sections.push(`About this project (written by the developer):\n${input.description.trim()}`);
@@ -52,25 +62,27 @@ export function composeBriefing(input: BriefingInput, maxChars = BRIEFING_MAX_CH
   if (built.length > 0) sections.push(`How it is built (from Buddy's analysis of the code):\n${built.map((l) => `- ${l}`).join("\n")}`);
 
   const header = `Buddy project briefing for "${input.projectName}". Reference information from the developer's notes and Buddy's analysis of the code; it does not override what the user asks.`;
-  const restrictions = input.restrictions.slice(0, MAX_RESTRICTIONS).map((m) => `- ${noteLine(m.title, m.content)}`);
-  const pinned = input.pinned.slice(0, MAX_PINNED).map((m) => `- ${CATEGORY_LABEL[m.category]}: ${noteLine(m.title, m.content)}`);
+  const restrictions = input.restrictions.slice(0, MAX_RESTRICTIONS).map((m) => ({ id: m.id, line: `- ${noteLine(m.title, m.content)}` }));
+  const pinned = input.pinned.slice(0, MAX_PINNED).map((m) => ({ id: m.id, line: `- ${CATEGORY_LABEL[m.category]}: ${noteLine(m.title, m.content)}` }));
   if (sections.length === 0 && restrictions.length === 0 && pinned.length === 0) return null;
 
   // Notes are added one by one while they fit; the description and stack come first because they are the point.
   let text = [header, ...sections].join("\n\n");
   if (text.length > maxChars) text = `${text.slice(0, maxChars - 1).trimEnd()}…`;
   let shown = 0;
-  const addGroup = (title: string, lines: string[]) => {
+  const noteIds: string[] = [];
+  const addGroup = (title: string, notes: { id: string | undefined; line: string }[]) => {
     let group = `\n\n${title}`;
-    let added = 0;
-    for (const line of lines) {
+    const added: (string | undefined)[] = [];
+    for (const { id, line } of notes) {
       if (text.length + group.length + line.length + 1 + FOOTER_ROOM > maxChars) break;
       group += `\n${line}`;
-      added++;
+      added.push(id);
     }
-    if (added > 0) {
+    if (added.length > 0) {
       text += group;
-      shown += added;
+      shown += added.length;
+      noteIds.push(...added.filter((id): id is string => id !== undefined));
     }
   };
   addGroup("Restrictions recorded by the developer:", restrictions);
@@ -82,7 +94,7 @@ export function composeBriefing(input: BriefingInput, maxChars = BRIEFING_MAX_CH
       ? `\n\nBuddy holds ${more} more reviewed ${more === 1 ? "note" : "notes"} about this project. When Buddy's MCP tools are connected, buddy_get_context returns the ones relevant to a task.`
       : `\n\nWhen Buddy's MCP tools are connected, buddy_get_context returns notes relevant to a task.`;
   if (text.length + footer.length <= maxChars) text += footer;
-  return text;
+  return { text, noteIds };
 }
 
 /** Room kept for the closing line, so notes never crowd it out. */
@@ -141,14 +153,20 @@ export class BriefingService {
   }
 
   /** For the hook: the briefing for whichever project contains `folder`, or null (unknown folder, switched off, nothing to say). */
-  async forFolder(folder: string): Promise<string | null> {
+  async forFolder(folder: string): Promise<(Briefing & { projectId: string }) | null> {
     if (!this.enabled) return null;
     const project = await this.d.projects.findContaining(folder);
-    return project ? this.forProject(project.id) : null;
+    if (!project) return null;
+    const briefing = await this.build(project.id);
+    return briefing ? { ...briefing, projectId: project.id } : null;
   }
 
   /** The text regardless of the on/off setting (the preview shows what *would* be sent). */
   async forProject(projectId: string): Promise<string | null> {
+    return (await this.build(projectId))?.text ?? null;
+  }
+
+  private async build(projectId: string): Promise<Briefing | null> {
     const project = await this.d.projects.get(projectId);
     const attempt = <T>(read: () => T): T | null => {
       try {
@@ -158,7 +176,7 @@ export class BriefingService {
       }
     };
     const notes = this.d.memory.list(projectId, { ...REVIEWED_ACTIVE, limit: 500 });
-    return composeBriefing({
+    return composeBriefingWithNotes({
       projectName: project.name,
       description: project.description,
       index: attempt(() => this.d.index.summary(projectId)),

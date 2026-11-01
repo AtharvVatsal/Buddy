@@ -69,6 +69,8 @@ export const MemorySchema = z.object({
   missingFiles: z.array(z.string()),
   /** Search hits only: a short excerpt with matches wrapped in U+0002 … U+0003. Never contains HTML. */
   snippet: z.string().nullable(),
+  /** How often Buddy has handed this note to an agent (not whether the agent acted on it). */
+  givenToAgents: z.object({ count: z.number().int().nonnegative(), lastAt: z.iso.datetime().nullable() }),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -125,6 +127,8 @@ export const MemoryListQuerySchema = z.object({
     .enum(["true", "false"])
     .transform((v) => v === "true")
     .optional(),
+  /** `never`: only notes Buddy has never handed to an agent. */
+  given: z.enum(["never"]).optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
 });
 export type MemoryListQuery = z.input<typeof MemoryListQuerySchema>;
@@ -134,6 +138,8 @@ export const MemorySummarySchema = z.object({
   pinned: z.number().int().nonnegative(),
   /** Agent-written memories the developer has not reviewed yet. */
   unreviewed: z.number().int().nonnegative(),
+  /** Reviewed, active notes Buddy has never handed to an agent. */
+  neverGiven: z.number().int().nonnegative(),
   byStatus: z.object({ active: z.number().int(), outdated: z.number().int(), archived: z.number().int() }),
   byCategory: z.record(MemoryCategorySchema, z.number().int().nonnegative()),
 });

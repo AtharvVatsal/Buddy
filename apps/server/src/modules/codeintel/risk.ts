@@ -19,6 +19,8 @@ export interface RiskInput {
   testsChanged: boolean;
   /** Test commands seen in recorded sessions after the newest change. */
   testRun: { observed: boolean; lastResult: "passed" | "failed" | "not_reported" | null };
+  /** Buddy has recorded at least one agent session for this project; without any, "no test run seen" says nothing. */
+  sessionsRecorded: boolean;
   history: { failedToolCalls: number; sessions: number; files: string[] };
   /** Lessons / known issues Buddy holds about the changed files. */
   linkedLessons: { title: string; path: string }[];
@@ -93,6 +95,20 @@ export function structuralKindOf(path: string): Kind | null {
   return null;
 }
 
+/**
+ * Files a tool writes, not a person: their line counts say nothing about how large the change is (a drizzle snapshot
+ * or a lockfile can outweigh the real change ten to one, measured on Buddy's own history).
+ */
+export function isGeneratedPath(path: string): boolean {
+  const lower = path.toLowerCase();
+  const name = lower.split("/").pop()!;
+  return (
+    /^(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|uv\.lock|cargo\.lock|gemfile\.lock|composer\.lock|go\.sum|bun\.lockb)$/.test(name) ||
+    /(^|\/)migrations?\/meta\/[^/]*snapshot\.json$/.test(lower) ||
+    /\.min\.(js|css)$/.test(name)
+  );
+}
+
 const list = (items: string[], max = 5) => (items.length <= max ? items : [...items.slice(0, max), `and ${items.length - max} more`]);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -133,10 +149,16 @@ export function assessRisk(input: RiskInput): RiskAssessment {
   );
 
   // 4. size of the change
-  const lines = input.changed.reduce((sum, c) => sum + (c.added ?? 0) + (c.removed ?? 0), 0);
+  const countLines = (files: typeof input.changed) => files.reduce((sum, c) => sum + (c.added ?? 0) + (c.removed ?? 0), 0);
+  const lines = countLines(input.changed.filter((c) => !isGeneratedPath(c.path)));
+  const generatedLines = countLines(input.changed.filter((c) => isGeneratedPath(c.path)));
   const bySize = lines < 20 ? 0 : lines < 100 ? 5 : lines < 300 ? 10 : lines < 1000 ? 15 : 20;
   const byCount = live.length >= 25 ? 10 : live.length >= 10 ? 5 : 0;
-  factor("size", "Large change", 20, Math.max(bySize, byCount), [`${plural(lines, "line")} added or removed`, `${plural(input.changed.length, "file")} changed`]);
+  factor("size", "Large change", 20, Math.max(bySize, byCount), [
+    `${plural(lines, "line")} added or removed`,
+    ...(generatedLines > 0 ? [`${plural(generatedLines, "line")} in lockfiles and generated files not counted`] : []),
+    `${plural(input.changed.length, "file")} changed`,
+  ]);
 
   // 5. no test for the changed code
   const sourceTotal = input.sourceFilesWithoutTests.length + input.sourceFilesWithTests;
@@ -147,7 +169,7 @@ export function assessRisk(input: RiskInput): RiskAssessment {
 
   // 6. tests that exist but were not seen running
   const hasTests = input.sourceFilesWithTests > 0 || input.testsChanged;
-  factor("tests_not_run", "Related tests not seen running since the change", 10, hasTests && !input.testRun.observed ? 10 : 0, [
+  factor("tests_not_run", "Related tests not seen running since the change", 10, hasTests && input.sessionsRecorded && !input.testRun.observed ? 10 : 0, [
     "No command that looked like a test run was recorded after the latest change",
   ]);
 
@@ -172,6 +194,7 @@ export function assessRisk(input: RiskInput): RiskAssessment {
   else if (input.analysisStale) uncertainty.push("The code analysis is older than some of these changes, so the dependents may be out of date. Run the analysis again.");
   if (unanalyzed.length > 0 && !input.analysisMissing) uncertainty.push(`${plural(unanalyzed.length, "changed code file")} could not be analysed (${list(unanalyzed, 3).join(", ")}), so what depends on ${unanalyzed.length === 1 ? "it" : "them"} is unknown.`);
   if (unsupported > 0) uncertainty.push(`${plural(unsupported, "changed file")} are in languages Buddy does not read yet, so their dependents are unknown.`);
+  if (hasTests && !input.sessionsRecorded) uncertainty.push("No agent session has been recorded for this project, so Buddy cannot tell whether the tests were run.");
   if (input.testRun.lastResult === "not_reported") uncertainty.push("A test command was seen after the change, but the agent does not report whether it passed.");
   uncertainty.push("Imports added with dynamic names, generated code, and runtime relationships are invisible to static analysis.");
 

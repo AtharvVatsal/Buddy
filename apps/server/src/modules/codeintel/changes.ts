@@ -199,6 +199,8 @@ export class ChangeService {
       lastAt: run ? new Date(run.at).toISOString() : null,
     };
 
+    const sessionsRecorded = (this.db.get<{ n: number }>(sql`select count(*) as n from sessions where project_id = ${projectId}`)?.n ?? 0) > 0;
+
     let history = { failedToolCalls: 0, sessions: 0, files: [] as string[] };
     for (const part of chunks(paths, IN_CHUNK)) {
       const rows = this.db.all<{ path: string; n: number; sessions: number }>(sql`
@@ -224,6 +226,7 @@ export class ChangeService {
             sourceFilesWithTests: withTests,
             testsChanged: changed.some((c) => c.isTest),
             testRun: { observed: testEvidence.testRunObserved, lastResult: testEvidence.lastResult },
+            sessionsRecorded,
             history,
             linkedLessons: lessons,
             analysisStale: analysisCompletedAt !== null && changedAt !== null && changedAt > analysisCompletedAt,

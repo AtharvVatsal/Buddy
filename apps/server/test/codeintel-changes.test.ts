@@ -139,9 +139,17 @@ describe("what recorded sessions add", () => {
   });
 
   it("notices when no test run was seen since the change — and when one was, with its result", async () => {
+    // no session recorded at all: Buddy cannot know, so it adds nothing and says so
     let c = await changes();
     expect(c.testEvidence).toMatchObject({ testRunObserved: false, lastResult: null });
+    expect(factor(c, "tests_not_run").points).toBe(0);
+    expect(c.risk!.uncertainty.join(" ")).toMatch(/No agent session has been recorded/);
+
+    // a session exists (its test run predates the change): now "no test run since the change" is evidence
+    await record([ev({ at: Date.now() - 3_600_000, tool: { name: "PowerShell", kind: "shell", path: undefined, ok: true, command: { category: "test", exitCode: null } } })]);
+    c = await changes();
     expect(factor(c, "tests_not_run").points).toBe(10);
+    expect(c.risk!.uncertainty.join(" ")).not.toMatch(/No agent session has been recorded/);
 
     const after = Date.now() + 5_000;
     await record([ev({ at: after, tool: { name: "PowerShell", kind: "shell", path: undefined, ok: true, command: { category: "test", exitCode: null } } })]);

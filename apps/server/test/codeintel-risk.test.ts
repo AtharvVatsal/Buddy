@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assessRisk, sensitiveAreaOf, structuralKindOf, wordsOf, type RiskInput } from "../src/modules/codeintel/risk";
+import { assessRisk, isGeneratedPath, sensitiveAreaOf, structuralKindOf, wordsOf, type RiskInput } from "../src/modules/codeintel/risk";
 
 const quiet = (over: Partial<RiskInput> = {}): RiskInput => ({
   changed: [{ path: "src/util.ts", status: "modified", added: 3, removed: 1, isTest: false, analyzed: true, supported: true }],
@@ -8,6 +8,7 @@ const quiet = (over: Partial<RiskInput> = {}): RiskInput => ({
   sourceFilesWithTests: 1,
   testsChanged: false,
   testRun: { observed: true, lastResult: "passed" },
+  sessionsRecorded: true,
   history: { failedToolCalls: 0, sessions: 0, files: [] },
   linkedLessons: [],
   analysisStale: false,
@@ -99,6 +100,16 @@ describe("assessRisk: each rule, one at a time", () => {
     expect(points(quiet({ changed: many(25) })).size).toBe(10);
   });
 
+  it("size: lockfiles and generated files do not make a change large, and the evidence says so", () => {
+    const file = (path: string, added: number) => ({ path, status: "modified", added, removed: 0, isTest: false, analyzed: true, supported: path.endsWith(".ts") });
+    const input = quiet({ changed: [file("src/a.ts", 40), file("pnpm-lock.yaml", 2400), file("packages/database/migrations/meta/0004_snapshot.json", 800)] });
+    const size = assessRisk(input).factors.find((f) => f.id === "size")!;
+    expect(size.points).toBe(5); // 40 lines, not 3,240
+    expect(size.evidence).toEqual(["40 lines added or removed", "3200 lines in lockfiles and generated files not counted", "3 files changed"]);
+    for (const p of ["package-lock.json", "app/yarn.lock", "poetry.lock", "Cargo.lock", "go.sum", "db/migrations/meta/0001_snapshot.json", "dist/app.min.js"]) expect(isGeneratedPath(p), p).toBe(true);
+    for (const p of ["src/lock.ts", "src/snapshot.json", "migrations/0001_init.sql", "docs/lockfile.md", "src/app.js"]) expect(isGeneratedPath(p), p).toBe(false);
+  });
+
   it("no related test: proportional to how many changed source files have none", () => {
     expect(points(quiet({ sourceFilesWithoutTests: ["a.ts"], sourceFilesWithTests: 0 })).no_tests).toBe(15);
     expect(points(quiet({ sourceFilesWithoutTests: ["a.ts"], sourceFilesWithTests: 2 })).no_tests).toBe(5);
@@ -111,6 +122,15 @@ describe("assessRisk: each rule, one at a time", () => {
     expect(points(quiet({ testRun: { observed: true, lastResult: "passed" } })).tests_not_run).toBe(0);
     expect(points(quiet({ testRun: { observed: false, lastResult: null }, sourceFilesWithTests: 0, sourceFilesWithoutTests: ["a.ts"] })).tests_not_run).toBe(0);
     expect(points(quiet({ testRun: { observed: false, lastResult: null }, sourceFilesWithTests: 0, testsChanged: true })).tests_not_run).toBe(10);
+  });
+
+  it("tests not seen running: with no session ever recorded it is unknown, not a risk, and says so", () => {
+    const none = quiet({ testRun: { observed: false, lastResult: null }, sessionsRecorded: false });
+    expect(points(none).tests_not_run).toBe(0);
+    expect(assessRisk(none).uncertainty).toContain("No agent session has been recorded for this project, so Buddy cannot tell whether the tests were run.");
+    expect(assessRisk(quiet({ testRun: { observed: false, lastResult: null } })).uncertainty.join(" ")).not.toContain("No agent session");
+    // nothing to say about tests at all: no uncertainty line either
+    expect(assessRisk(quiet({ sessionsRecorded: false, sourceFilesWithTests: 0 })).uncertainty.join(" ")).not.toContain("No agent session");
   });
 
   it("a failing test run adds 15; a run whose result isn't reported adds nothing but is flagged as uncertain", () => {

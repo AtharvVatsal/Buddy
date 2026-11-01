@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
-import { CreateProjectInputSchema, ProjectIdParamsSchema } from "@buddy/shared";
+import { CreateProjectInputSchema, ProjectIdParamsSchema, UpdateProjectInputSchema, type ReadmeDraft } from "@buddy/shared";
+import { readmeDraft } from "./readme";
 import type { GitService } from "../git/service";
 import type { CodeQueries } from "../codeintel/graph";
 import type { CodeIntelService } from "../codeintel/service";
@@ -35,6 +36,17 @@ export const projectRoutes =
     app.get("/projects/:id", async (req) => {
       const { id } = ProjectIdParamsSchema.parse(req.params);
       return projects.get(id);
+    });
+
+    app.patch("/projects/:id", async (req) => {
+      const { id } = ProjectIdParamsSchema.parse(req.params);
+      return projects.update(id, UpdateProjectInputSchema.parse(req.body));
+    });
+
+    /** A suggested description from the README. Read-only; the developer decides whether to save it. */
+    app.get("/projects/:id/readme-draft", async (req): Promise<ReadmeDraft> => {
+      const { id } = ProjectIdParamsSchema.parse(req.params);
+      return readmeDraft(projects.getRootPath(id));
     });
 
     app.delete("/projects/:id", async (req, reply) => {

@@ -10,7 +10,15 @@ function fireHook(dataDir: string, port: number, cwd: string, event: string, pay
   const args = [hook, event, "--data-dir", dataDir, "--port", String(port), ...(agent ? ["--agent", agent] : [])];
   const r = spawnSync(process.execPath, args, { cwd, input: JSON.stringify({ session_id: "e2e-session-1", cwd, hook_event_name: event, ...payload }), encoding: "utf8" });
   expect(r.status, "a hook must always exit 0").toBe(0);
-  expect(r.stdout, "a hook must never print").toBe("");
+  if (event !== "SessionStart") {
+    expect(r.stdout, "a hook prints nothing except the session briefing").toBe("");
+    return;
+  }
+  // the session briefing: one JSON object the agent adds to the model's context, and nothing else
+  const printed = JSON.parse(r.stdout);
+  expect(Object.keys(printed)).toEqual(["hookSpecificOutput"]);
+  expect(printed.hookSpecificOutput.hookEventName).toBe("SessionStart");
+  expect(printed.hookSpecificOutput.additionalContext).toMatch(/^Buddy project briefing for "/);
 }
 
 test("activity reported by the real hook shows up on the Sessions page, without prompts, command text or output", async ({ page }) => {

@@ -11,12 +11,18 @@ export const PrivacySettingsSchema = z.object({
 });
 export type PrivacySettings = z.infer<typeof PrivacySettingsSchema>;
 
-export const SettingsSchema = z.object({ privacy: PrivacySettingsSchema });
+export const AgentSettingsSchema = z.object({
+  /** When true, Buddy's hook hands a connected agent a short project briefing as each session starts. */
+  sessionBriefing: z.boolean(),
+});
+export type AgentSettings = z.infer<typeof AgentSettingsSchema>;
+
+export const SettingsSchema = z.object({ privacy: PrivacySettingsSchema, agents: AgentSettingsSchema });
 export type Settings = z.infer<typeof SettingsSchema>;
 
-export const DEFAULT_SETTINGS: Settings = { privacy: { recordSessions: true, sessionRetentionDays: null } };
+export const DEFAULT_SETTINGS: Settings = { privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: true } };
 
-export const UpdateSettingsSchema = z.object({ privacy: PrivacySettingsSchema.partial().optional() }).strict();
+export const UpdateSettingsSchema = z.object({ privacy: PrivacySettingsSchema.partial().optional(), agents: AgentSettingsSchema.partial().optional() }).strict();
 export type UpdateSettingsInput = z.infer<typeof UpdateSettingsSchema>;
 
 export const BackupFileSchema = z.object({

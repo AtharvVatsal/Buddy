@@ -3,7 +3,7 @@ import { realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { desc, eq } from "drizzle-orm";
 import { projects, type BuddyDb, type ProjectRow } from "@buddy/database";
-import type { CreateProjectInput, Project } from "@buddy/shared";
+import { UpdateProjectInputSchema, type CreateProjectInput, type Project, type UpdateProjectInput } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 import { resolveProjectRoot } from "./resolve-root";
 
@@ -20,6 +20,7 @@ async function toProject(row: ProjectRow): Promise<Project> {
     id: row.id,
     name: row.name,
     rootPath: row.rootPath,
+    description: row.description,
     pathStatus: await pathStatus(row.rootPath),
     createdAt: new Date(row.createdAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
@@ -54,11 +55,20 @@ export class ProjectService {
       id: this.newId(),
       name: input.name ?? (basename(rootPath) || rootPath),
       rootPath,
+      description: null,
       createdAt: now,
       updatedAt: now,
     };
     this.db.insert(projects).values(row).run();
     return toProject(row);
+  }
+
+  /** Only Buddy's own record changes; the folder is never touched. */
+  async update(id: string, input: UpdateProjectInput): Promise<Project> {
+    this.getRow(id);
+    const { description } = UpdateProjectInputSchema.parse(input);
+    this.db.update(projects).set({ description, updatedAt: this.clock() }).where(eq(projects.id, id)).run();
+    return this.get(id);
   }
 
   /** Forgets the project in Buddy. The folder on disk is never touched. */

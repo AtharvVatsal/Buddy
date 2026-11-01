@@ -11,6 +11,8 @@ export const projects = sqliteTable(
     name: text("name").notNull(),
     /** Canonical (realpath) absolute path of the repository root. */
     rootPath: text("root_path").notNull(),
+    /** The developer's own description of the project; opens every session briefing. */
+    description: text("description"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },

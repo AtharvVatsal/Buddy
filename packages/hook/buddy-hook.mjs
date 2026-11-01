@@ -7,7 +7,9 @@
  *
  * Non-negotiable behaviour:
  *  - FAIL OPEN. Whatever happens — Buddy is down, stdin is garbage, the network hangs — this exits 0 and
- *    prints nothing. (Some hook events treat stdout as instructions for the agent, so it must stay empty.)
+ *    prints nothing. The single exception is the session briefing: on `SessionStart` it prints one JSON object
+ *    whose `additionalContext` both agents add to the model's context (verified with Claude Code 2.1.316; Codex
+ *    documents the same shape). Any failure there means printing nothing — never an error, never partial output.
  *  - ALLOWLIST. Only the fields in `normalize()` are ever read into the outgoing record. The prompt, the
  *    assistant's message, command text, command output, file contents and the environment never leave this
  *    process. Buddy's server re-validates the same allowlist.
@@ -257,6 +259,37 @@ export async function send(events, { baseUrl, token }) {
   }
 }
 
+/** Claude Code caps hook context at 10,000 characters; Buddy's server stays well under, this is a backstop. */
+const BRIEFING_MAX_CHARS = 9000;
+
+/**
+ * The session briefing for the project containing `cwd`, or null (not a project, switched off, Buddy down, anything odd).
+ * @param {{ baseUrl: string, token: string }} target @param {string} cwd
+ * @returns {Promise<string | null>}
+ */
+export async function fetchBriefing({ baseUrl, token }, cwd) {
+  try {
+    const res = await fetch(`${baseUrl}/api/agent/briefing?path=${encodeURIComponent(cwd)}`, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    const body = /** @type {any} */ (await res.json());
+    const text = body?.text;
+    return typeof text === "string" && text.trim() !== "" && text.length <= BRIEFING_MAX_CHARS ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What the hook prints so the agent adds the briefing to the model's context: exactly one JSON object, nothing else.
+ * @param {string} text
+ */
+export function briefingOutput(text) {
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } });
+}
+
 /** @param {string} dataDir */
 const spoolFile = (dataDir) => path.join(dataDir, "spool", "events.jsonl");
 
@@ -418,7 +451,11 @@ export async function main({ stdin = process.stdin, env = process.env, now = Dat
     const port = validPort(args.port) ?? validPort(Number(env.BUDDY_PORT)) ?? DEFAULT_PORT;
     const target = { baseUrl: `http://127.0.0.1:${port}`, token };
 
+    // At session start the briefing is fetched alongside the event, so the agent waits for one round trip, not two.
+    const briefing = events[0]?.kind === "session_start" ? fetchBriefing(target, events[0].cwd) : Promise.resolve(null);
     const outcome = await send(events, target);
+    const text = await briefing;
+    if (text) out(briefingOutput(text));
     if (outcome === "retry") spool(dataDir, events);
     else if (outcome === "sent") await drainSpool(dataDir, target);
   } catch {

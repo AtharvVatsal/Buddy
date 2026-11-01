@@ -14,6 +14,7 @@ import { indexRoutes } from "./modules/indexing/routes";
 import { agentRoutes } from "./modules/agent/routes";
 import { authorizeAgentRequest, isAgentPath } from "./modules/agent/token";
 import { ContextService } from "./modules/context/builder";
+import { BriefingService } from "./modules/context/briefing";
 import { contextPreviewRoutes } from "./modules/context/routes";
 import { ChangeService } from "./modules/codeintel/changes";
 import { CodeQueries } from "./modules/codeintel/graph";
@@ -139,6 +140,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     onCompleted: (projectId) => void codeIntel.start(projectId),
   });
   index.recoverInterrupted();
+  const briefing = new BriefingService({ projects, index, codeIntel, queries: codeQueries, memory, settings });
 
   // Stop background work before the caller closes the database.
   app.addHook("onClose", async () => {
@@ -154,11 +156,11 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
       await api.register(codeIntelRoutes({ projects, codeIntel, queries: codeQueries, changes }));
       await api.register(indexRoutes({ projects, index }));
       await api.register(memoryRoutes({ projects, memory }));
-      await api.register(contextPreviewRoutes({ projects, context }));
+      await api.register(contextPreviewRoutes({ projects, context, briefing }));
       await api.register(sessionRoutes({ projects, sessions }));
       await api.register(settingsRoutes({ settings, storage, sessions }));
       await api.register(integrationRoutes({ projects, agents: { claude, codex } }));
-      await api.register(agentRoutes({ projects, memory, context, index, git, sessions, queries: codeQueries, changes }), { prefix: "/agent" });
+      await api.register(agentRoutes({ projects, memory, context, index, git, sessions, queries: codeQueries, changes, briefing }), { prefix: "/agent" });
       api.setNotFoundHandler((_req, reply) => reply.code(404).send(errorBody("not_found", "Unknown API route")));
     },
     { prefix: "/api" },

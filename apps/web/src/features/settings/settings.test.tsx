@@ -105,7 +105,7 @@ describe("storage and backups", () => {
 
 describe("the sessions page when recording is paused", () => {
   it("says so and links to the setting", async () => {
-    fakeApi([project], {}, [], { settings: { privacy: { recordSessions: false, sessionRetentionDays: null } } });
+    fakeApi([project], {}, [], { settings: { privacy: { recordSessions: false, sessionRetentionDays: null }, agents: { sessionBriefing: true } } });
     renderApp("/sessions");
     expect(await screen.findByText(/Recording is paused, so new agent activity is being ignored/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Turn it back on in Settings" })).toHaveAttribute("href", "/settings");

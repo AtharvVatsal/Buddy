@@ -46,7 +46,7 @@ describe("api client", () => {
     const fetchMock = mockFetch((_url, init) =>
       init?.method === "DELETE"
         ? new Response(null, { status: 204 })
-        : json({ id: "1", name: "n", rootPath: "/p", pathStatus: "ok", createdAt: "2026-10-31T00:00:00.000Z", updatedAt: "2026-10-31T00:00:00.000Z" }, 201),
+        : json({ id: "1", name: "n", rootPath: "/p", description: null, pathStatus: "ok", createdAt: "2026-10-31T00:00:00.000Z", updatedAt: "2026-10-31T00:00:00.000Z" }, 201),
     );
     await expect(api.deleteProject("abc/def")).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalledWith("/api/projects/abc%2Fdef", expect.objectContaining({ method: "DELETE" }));

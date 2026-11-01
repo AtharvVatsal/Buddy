@@ -14,6 +14,7 @@ import {
   ProjectIdParamsSchema,
   RememberInputSchema,
   ResolveQuerySchema,
+  type AgentBriefing,
   type AgentMemory,
   type AgentMemoryList,
   type AgentOverview,
@@ -28,6 +29,7 @@ import {
 import { AppError } from "../../lib/errors";
 import type { ChangeService } from "../codeintel/changes";
 import type { CodeQueries } from "../codeintel/graph";
+import type { BriefingService } from "../context/briefing";
 import { AGENT_VISIBLE, type ContextService } from "../context/builder";
 import type { GitService } from "../git/service";
 import type { IndexService } from "../indexing/service";
@@ -44,6 +46,7 @@ export interface AgentRoutesDeps {
   sessions: SessionService;
   queries: CodeQueries;
   changes: ChangeService;
+  briefing: Pick<BriefingService, "forFolder">;
 }
 
 const AGENT_CONTENT_CAP = 1500;
@@ -73,7 +76,7 @@ function toAgentMemory(m: Memory): AgentMemory {
  * pin, verify or see anything unreviewed. Authorisation is enforced by the app-wide hook in `app.ts`.
  */
 export const agentRoutes =
-  ({ projects, memory, context, index, git, sessions, queries, changes }: AgentRoutesDeps): FastifyPluginAsync =>
+  ({ projects, memory, context, index, git, sessions, queries, changes, briefing }: AgentRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     const projectOf = (params: unknown): string => {
       const { id } = ProjectIdParamsSchema.parse(params);
@@ -93,6 +96,15 @@ export const agentRoutes =
       const { path } = ResolveQuerySchema.parse(req.query);
       const project = await projects.findContaining(path);
       return { ok: true, project: project ? { name: project.name } : null };
+    });
+
+    /**
+     * The session-start briefing for the project containing `path`, as the hook prints it for the agent. `text` is
+     * null for a folder that isn't a Buddy project, when briefings are switched off, or when there is nothing to say.
+     */
+    app.get("/briefing", async (req): Promise<AgentBriefing> => {
+      const { path } = ResolveQuerySchema.parse(req.query);
+      return { text: await briefing.forFolder(path) };
     });
 
     app.get("/resolve", async (req): Promise<ResolvedProject> => {

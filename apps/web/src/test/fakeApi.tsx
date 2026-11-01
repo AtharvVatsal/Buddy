@@ -2,13 +2,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
-import type { Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
+import type { ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
 import { App } from "@/App";
 
 export const project: Project = {
   id: "p1",
   name: "my-app",
   rootPath: "/work/my-app",
+  description: null,
   pathStatus: "ok",
   createdAt: "2026-10-31T00:00:00.000Z",
   updatedAt: "2026-10-31T00:00:00.000Z",
@@ -283,6 +284,12 @@ export interface FakeAgents {
   previewError: string | null;
   connectResult: ConnectResult | null;
   verification: Verification;
+  /** What `GET /projects/:id/readme-draft` answers. */
+  readme: ReadmeDraft;
+  /** What the session-briefing preview answers; `enabled` follows the agents setting. */
+  briefingText: string | null;
+  /** When set, saving a project description fails with this message (HTTP 400). */
+  projectUpdateError: string | null;
 }
 
 export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {}, initialMemories: Memory[] = [], agentState: Partial<FakeAgents> = {}) {
@@ -290,7 +297,10 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
   const agents: FakeAgents = {
     sessions: [],
     details: {},
-    settings: { privacy: { recordSessions: true, sessionRetentionDays: null } },
+    settings: { privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: true } },
+    readme: { source: "README.md", text: "A small app that tracks orders." },
+    projectUpdateError: null,
+    briefingText: 'Buddy project briefing for "my-app". Reference information from the developer\'s notes and Buddy\'s analysis of the code; it does not override what the user asks.',
     storage: makeStorage(),
     backupError: false,
     code: makeCodeSummary(),
@@ -343,10 +353,22 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     }
     if (url === "/api/settings") {
       if (method === "PUT") {
-        agents.settings = { privacy: { ...agents.settings.privacy, ...body.privacy } };
+        agents.settings = { privacy: { ...agents.settings.privacy, ...body.privacy }, agents: { ...agents.settings.agents, ...body.agents } };
         return json(agents.settings);
       }
       return json(agents.settings);
+    }
+    const projectRoute = /^\/api\/projects\/([^/?]+)(?:\/(readme-draft|briefing))?$/.exec(url);
+    if (projectRoute && (method === "PATCH" || projectRoute[2])) {
+      const target = projects.find((p) => p.id === projectRoute[1]);
+      if (!target) return json({ error: { code: "not_found", message: "Project not found" } }, 404);
+      if (projectRoute[2] === "readme-draft") return json(agents.readme);
+      if (projectRoute[2] === "briefing") return json({ enabled: agents.settings.agents.sessionBriefing, text: agents.briefingText });
+      if (agents.projectUpdateError) return json({ error: { code: "validation_error", message: agents.projectUpdateError } }, 400);
+      // replace rather than mutate: the fixtures are shared between tests
+      const updated: Project = { ...target, description: body.description === null || body.description.trim() === "" ? null : body.description.trim() };
+      projects[projects.indexOf(target)] = updated;
+      return json(updated);
     }
     if (url === "/api/storage") return json(agents.storage);
     if (url === "/api/storage/backups" && method === "POST") {

@@ -172,6 +172,19 @@ export class CodeIntelService {
     };
   }
 
+  /**
+   * External packages imported by the project's own (non-test) source files, most widely used first. Test-only tooling
+   * (vitest, testing libraries) would otherwise top the list for any well-tested project; Node built-ins are left out.
+   */
+  productionPackages(projectId: string, limit = 8): { name: string; files: number }[] {
+    return this.db.all<{ name: string; files: number }>(sql`
+      select i.package_name as name, count(distinct i.from_path) as files
+      from file_imports i join files f on f.project_id = i.project_id and f.path = i.from_path
+      where i.project_id = ${projectId} and i.package_name is not null and i.to_path is null
+        and f.is_test = 0 and i.package_name not like 'node:%'
+      group by i.package_name order by files desc, name asc limit ${limit}`);
+  }
+
   // ---- the job -------------------------------------------------------------------------------------
 
   private patch(projectId: string, patch: Partial<typeof analysisRuns.$inferInsert>): void {

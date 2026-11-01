@@ -79,11 +79,21 @@ const sessions = async () => SessionListSchema.parse((await t.call(`/api/project
 describe("real hook process → real Buddy", { timeout: 60_000 }, () => {
   it("turns a captured Claude Code session into a correct, privacy-safe session record", async () => {
     // every event Claude Code actually emitted, in order, including the ones Buddy ignores
+    await t.call({ method: "PATCH", url: `/api/projects/${projectId}`, payload: { description: "A calculator demo." } });
     for (const p of payloads()) {
       const r = await runHook(p);
       expect(r.code, p.hook_event_name).toBe(0);
-      expect(r.stdout, p.hook_event_name).toBe("");
       expect(r.stderr, p.hook_event_name).toBe("");
+      if (p.hook_event_name !== "SessionStart") {
+        expect(r.stdout, p.hook_event_name).toBe("");
+        continue;
+      }
+      // session start: exactly one JSON object carrying the briefing, in the shape Claude Code reads as context
+      const printed = JSON.parse(r.stdout);
+      expect(Object.keys(printed)).toEqual(["hookSpecificOutput"]);
+      expect(printed.hookSpecificOutput.hookEventName).toBe("SessionStart");
+      expect(printed.hookSpecificOutput.additionalContext).toContain("A calculator demo.");
+      expect(r.stdout).not.toMatch(/SENTINEL|sk-live|Please fix the bug/);
     }
 
     const [s] = await sessions();

@@ -11,9 +11,10 @@ export const settingsRoutes =
     app.get("/settings", async (): Promise<Settings> => settings.get());
 
     app.put("/settings", async (req): Promise<Settings> => {
-      const updated = settings.update(UpdateSettingsSchema.parse(req.body));
+      const input = UpdateSettingsSchema.parse(req.body);
+      const updated = settings.update(input);
       // Choosing a retention period applies it now, not at the next scheduled sweep.
-      if (updated.privacy.sessionRetentionDays !== null) sessions.purgeOlderThan(updated.privacy.sessionRetentionDays);
+      if (input.privacy && updated.privacy.sessionRetentionDays !== null) sessions.purgeOlderThan(updated.privacy.sessionRetentionDays);
       return updated;
     });
 

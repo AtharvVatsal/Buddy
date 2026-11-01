@@ -72,3 +72,19 @@ export const ContextPackSchema = z.object({
   approxChars: z.number().int().nonnegative(),
 });
 export type ContextPack = z.infer<typeof ContextPackSchema>;
+
+// ---- session briefing ------------------------------------------------------------------------------
+
+/**
+ * Upper bound for the briefing text. Claude Code caps hook context at 10,000 characters and Codex at roughly
+ * 2,500 tokens; staying well under both means neither ever truncates it into a file the model won't read.
+ */
+export const BRIEFING_MAX_CHARS = 6_000;
+
+/** What a connected agent is handed when a session starts. `text` is null when there is nothing to say. */
+export const AgentBriefingSchema = z.object({ text: z.string().nullable() });
+export type AgentBriefing = z.infer<typeof AgentBriefingSchema>;
+
+/** The browser preview of the same text, plus whether briefings are switched on. */
+export const BriefingPreviewSchema = z.object({ enabled: z.boolean(), text: z.string().nullable() });
+export type BriefingPreview = z.infer<typeof BriefingPreviewSchema>;

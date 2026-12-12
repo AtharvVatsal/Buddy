@@ -62,6 +62,8 @@ Write down what a new session would otherwise have to be told again. Each note h
 
 Notes can be pinned, marked outdated or archived, and linked to files. Full-text search (SQLite FTS5) looks through titles, text and reasons, with stemming — "authenticating" finds "authentication". When a linked file disappears from the project, the note warns you it may be stale. While you type a new note, Buddy points out existing ones with the same title.
 
+**Start from your docs.** *Suggest from docs* reads your `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, the design sections of your README and your accepted decision records (ADRs), and offers their sections as notes — by fixed rules, without changing the files. The ones you pick wait for review like an agent's suggestion.
+
 **Agents can only suggest.** When an agent saves a note, it waits in a review queue and is invisible to every agent until you approve it — so a confused or prompt-injected agent can't plant instructions for the next session.
 
 ### Session briefing
@@ -124,16 +126,23 @@ Buddy reads **TypeScript, JavaScript and Python** with [tree-sitter](https://tre
 - **A module map** — a layered graph of how the project's folders depend on each other.
 - **A file inspector** — what a file defines, imports, what uses it and its tests.
 
+The index and the analysis **update themselves** a moment after files change (Buddy watches the project folder; Settings → Indexing turns this off). Only changed files are re-read.
+
 ### Change impact
 
 The **Changes** page looks at your uncommitted work (read-only `git status` and `git diff`):
 
 - which files depend on what you changed, up to three steps away;
 - which tests are related, and whether a test run was seen since the change;
-- notes linked to the changed files;
+- **decisions the change touches** — restrictions, decisions, architecture notes and conventions linked to the changed files, quoted so you (or the agent, through the impact tool) can check the change against them. Buddy can't tell whether a change agrees with a note, only that it touches what the note is about;
+- other notes linked to the changed files;
 - an **attention score** from 0 to 100.
 
 The score is a set of transparent rules — sensitive areas such as auth or payments, database or API files, how many files depend on the change, its size, code without tests, tests not run or failing, earlier problems in the same files. Every point comes with its evidence, what Buddy couldn't see is listed, and the score is explicitly **not a probability** that anything will break. The weights are a starting point, not yet calibrated against real outcomes.
+
+### Needs your attention
+
+The Overview opens with one list of what needs you, gathered from the other pages: the latest recorded test run if it failed, an agent touching a secret-looking file, uncommitted changes that score high or touch a recorded decision, suggested notes awaiting review, and notes whose linked files are gone. Each item says why it's there and links to where to deal with it; it disappears once its cause is gone.
 
 ### Your data, your control
 

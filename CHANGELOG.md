@@ -4,6 +4,17 @@ All notable changes to Buddy are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **Needs your attention:** one list on Overview of what needs you — the latest recorded test run when it failed, an agent touching a secret-looking file, uncommitted changes that score high or touch a recorded decision, suggested notes awaiting review, and notes whose files are gone. Computed on request; nothing is stored.
+- **Suggest notes from your docs:** Memory → *Suggest from docs* offers sections of `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, design sections of the README and accepted ADRs as notes. Rule-based, read-only; chosen ones wait for your review like an agent's suggestion.
+- **Decisions a change touches:** the Changes page and the change-impact tool list the decisions, restrictions, architecture notes and conventions linked to files you changed, quoting them, so the change can be checked against them.
+- **Automatic re-indexing:** Buddy watches project folders and re-indexes (and re-analyses) shortly after files change. Settings → Indexing turns it off.
+
+### Fixed
+
+- `pnpm install` no longer compiles `better-sqlite3` from source; its bundled prebuilt binaries are used, so no C++ toolchain is needed.
+
 ## [0.1.0] — 2026-11-02
 
 The first version. Buddy runs from a checkout on Windows; macOS and Linux are untested.

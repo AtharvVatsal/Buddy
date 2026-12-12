@@ -3,7 +3,17 @@ packages:
   - "packages/*"
   - "e2e"
 
-# Native build scripts we explicitly allow (everything else is blocked by pnpm 10 defaults)
+# Native build scripts we explicitly allow (everything else is blocked by pnpm 10 defaults).
 onlyBuiltDependencies:
-  - better-sqlite3
   - esbuild
+
+# Build scripts we deliberately skip; listing them silences pnpm's "ignored build scripts" warning.
+# better-sqlite3 ships prebuilt binaries for win32/darwin/linux(+musl) x64/arm64 inside the package
+# and loads them at runtime; letting pnpm run its node-gyp build compiled it from source on every
+# install and failed wherever no C++ toolchain was found. The tree-sitter grammars are used only
+# through the .wasm files they ship (context.md D-054).
+ignoredBuiltDependencies:
+  - better-sqlite3
+  - tree-sitter-javascript
+  - tree-sitter-python
+  - tree-sitter-typescript

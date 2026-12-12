@@ -1,6 +1,6 @@
 import { AlertTriangle, Archive, ArchiveRestore, CheckCircle2, Clock, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { useState } from "react";
-import type { Memory, MemoryStatus } from "@buddy/shared";
+import { DOC_SUGGESTION_SOURCE, type Memory, type MemoryStatus } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { ApiClientError } from "@/lib/api";
@@ -18,6 +18,7 @@ interface Props {
 
 function sourceLabel(m: Memory): string {
   if (m.sourceAgent === null) return "Added by you";
+  if (m.sourceAgent === DOC_SUGGESTION_SOURCE) return "Suggested from your docs";
   const name = m.sourceAgent === "claude-code" ? "Claude Code" : m.sourceAgent === "codex" ? "Codex" : m.sourceAgent;
   return `Recorded by ${name}`;
 }

@@ -35,6 +35,8 @@ import { CodexIntegration } from "./modules/integrations/codex/service";
 import { integrationRoutes } from "./modules/integrations/routes";
 import { memoryRoutes } from "./modules/memory/routes";
 import { MemoryService } from "./modules/memory/service";
+import { DocSuggestionService } from "./modules/memory/doc-suggestions";
+import { docSuggestionRoutes } from "./modules/memory/doc-suggestion-routes";
 import { sessionRoutes } from "./modules/sessions/routes";
 import { SessionService } from "./modules/sessions/service";
 import { ProjectService } from "./modules/projects/service";
@@ -139,6 +141,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
   codeIntel.recoverInterrupted();
   const codeQueries = new CodeQueries(database.db);
   const changes = new ChangeService(database.db, (id) => projects.getRootPath(id), codeQueries);
+  const docSuggestions = new DocSuggestionService(memory, (id) => projects.getRootPath(id));
   const attention = new AttentionService({ memory, sessions, changes, onError: (source, err) => app.log.error({ err, source }, "could not read a source for the attention list") });
   const index = new IndexService(database.db, (id) => projects.getRootPath(id), {
     onError: (err, projectId) => app.log.error({ err, projectId }, "indexing failed"),
@@ -163,6 +166,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
       await api.register(attentionRoutes({ projects, attention }));
       await api.register(indexRoutes({ projects, index }));
       await api.register(memoryRoutes({ projects, memory }));
+      await api.register(docSuggestionRoutes({ projects, suggestions: docSuggestions }));
       await api.register(contextPreviewRoutes({ projects, context, briefing }));
       await api.register(sessionRoutes({ projects, sessions, deliveries }));
       await api.register(settingsRoutes({ settings, storage, sessions, deliveries }));

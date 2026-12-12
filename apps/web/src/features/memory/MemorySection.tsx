@@ -1,4 +1,4 @@
-import { ArrowRight, Plus } from "lucide-react";
+import { ArrowRight, FileText, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Project } from "@buddy/shared";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -44,6 +44,12 @@ export function MemorySection({ project }: { project: Project }) {
             >
               <Plus className="size-3.5" /> Add the first memory
             </Link>
+            <Link
+              to="/memory?suggest=docs"
+              className="ml-2 mt-3 inline-flex h-8 items-center gap-2 rounded-control px-3 text-[13px] font-medium text-muted transition-colors hover:bg-raised hover:text-fg"
+            >
+              <FileText className="size-3.5" /> Suggest notes from your docs
+            </Link>
           </div>
         ) : (
           <div>
@@ -59,7 +65,7 @@ export function MemorySection({ project }: { project: Project }) {
             {summary.data!.unreviewed > 0 ? (
               <p className="mt-2 text-sm">
                 <Link to="/memory?review=1" className="font-medium text-warn underline-offset-2 hover:underline">
-                  {summary.data!.unreviewed === 1 ? "1 note suggested by an agent needs" : `${summary.data!.unreviewed} notes suggested by agents need`} your review
+                  {summary.data!.unreviewed === 1 ? "1 suggested note needs" : `${summary.data!.unreviewed} suggested notes need`} your review
                 </Link>
               </p>
             ) : null}

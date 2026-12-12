@@ -66,8 +66,8 @@ describe("reviewing notes that agents suggested", () => {
   it("tells the developer how many are waiting, and what that means for agents", async () => {
     fakeApi([project], {}, [pg, suggestion]);
     renderApp("/memory");
-    const banner = (await screen.findByText(/suggested by an agent is/)).closest('[role="status"]')!;
-    expect(banner).toHaveTextContent("1 note suggested by an agent is waiting for your review");
+    const banner = (await screen.findByText(/1 suggested note is/)).closest('[role="status"]')!;
+    expect(banner).toHaveTextContent("1 suggested note is waiting for your review");
     expect(banner).toHaveTextContent("Agents can't see it until you approve");
   });
 
@@ -77,7 +77,7 @@ describe("reviewing notes that agents suggested", () => {
     renderApp("/memory");
     await user.click(await screen.findByRole("button", { name: "Review it" }));
 
-    expect(await screen.findByText(/Reviewing agent suggestions \(1\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/Reviewing suggestions \(1\)/)).toBeInTheDocument();
     const list = await screen.findByRole("list", { name: "Memories" });
     expect(within(list).getByText("Refund rounding")).toBeInTheDocument();
     expect(within(list).queryByText("Use PostgreSQL")).not.toBeInTheDocument();
@@ -109,10 +109,10 @@ describe("reviewing notes that agents suggested", () => {
     const user = userEvent.setup();
     fakeApi([project], {}, [pg, suggestion]);
     renderApp("/overview");
-    const link = await screen.findByRole("link", { name: /1 note suggested by an agent needs your review/i });
+    const link = await screen.findByRole("link", { name: /1 suggested note needs your review/i });
     expect(link).toHaveAttribute("href", "/memory?review=1");
     await user.click(link);
-    expect(await screen.findByText(/Reviewing agent suggestions/)).toBeInTheDocument();
+    expect(await screen.findByText(/Reviewing suggestions/)).toBeInTheDocument();
   });
 
   it("stays quiet when there is nothing to review", async () => {

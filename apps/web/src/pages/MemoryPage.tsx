@@ -1,4 +1,4 @@
-import { ArrowLeft, Brain, Eye, Inbox, Plus, Search, SearchX, ServerCrash, X } from "lucide-react";
+import { ArrowLeft, Brain, Eye, FileText, Inbox, Plus, Search, SearchX, ServerCrash, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { Memory, MemoryCategory, MemoryStatus } from "@buddy/shared";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
 import { ContextPreviewDialog } from "@/features/memory/ContextPreview";
+import { DocSuggestionsDialog } from "@/features/memory/DocSuggestions";
 import { MemoryDetail } from "@/features/memory/MemoryDetail";
 import { MemoryFormDialog, type MemoryFormTarget } from "@/features/memory/MemoryForm";
 import { MemoryList } from "@/features/memory/MemoryList";
@@ -38,6 +39,8 @@ function MemoryContent({ projectId }: { projectId: string }) {
   const [neverGiven, setNeverGiven] = useState(() => params.get("given") === "never");
   const [form, setForm] = useState<MemoryFormTarget | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  // `?suggest=docs` opens the docs dialog (linked from the Overview when memory is empty)
+  const [suggestOpen, setSuggestOpen] = useState(() => params.get("suggest") === "docs");
   // Review mode lists only the notes agents have suggested and the developer hasn't approved yet.
   const review = params.get("review") === "1";
 
@@ -55,6 +58,7 @@ function MemoryContent({ projectId }: { projectId: string }) {
       if (on) next.set("review", "1");
       else next.delete("review");
       next.delete("m");
+      next.delete("suggest");
       return next;
     });
 
@@ -91,6 +95,9 @@ function MemoryContent({ projectId }: { projectId: string }) {
 
   const actions = (
     <>
+      <Button size="sm" onClick={() => setSuggestOpen(true)}>
+        <FileText className="size-4" /> Suggest from docs
+      </Button>
       <Button size="sm" onClick={() => setPreviewOpen(true)}>
         <Eye className="size-4" /> Preview context
       </Button>
@@ -125,7 +132,7 @@ function MemoryContent({ projectId }: { projectId: string }) {
             ))}
           </div>
         ) : noMemoriesAtAll ? (
-          <FirstMemory onStart={(category) => setForm({ category })} />
+          <FirstMemory onStart={(category) => setForm({ category })} onSuggest={() => setSuggestOpen(true)} />
         ) : (
           <div className="space-y-5">
             {summary.data!.unreviewed > 0 && !review ? <ReviewBanner count={summary.data!.unreviewed} onReview={() => setReview(true)} /> : null}
@@ -176,6 +183,7 @@ function MemoryContent({ projectId }: { projectId: string }) {
       </div>
 
       <ContextPreviewDialog projectId={projectId} open={previewOpen} onOpenChange={setPreviewOpen} />
+      <DocSuggestionsDialog projectId={projectId} open={suggestOpen} onOpenChange={setSuggestOpen} onAdded={() => setReview(true)} />
 
       <MemoryFormDialog
         projectId={projectId}
@@ -203,7 +211,7 @@ function ReviewBanner({ count, onReview }: { count: number; onReview: () => void
         <Inbox className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
         <p>
           <span className="font-medium text-warn">
-            {count === 1 ? "1 note suggested by an agent is" : `${count} notes suggested by agents are`} waiting for your review.
+            {count === 1 ? "1 suggested note is" : `${count} suggested notes are`} waiting for your review.
           </span>{" "}
           <span className="text-muted">Agents can't see {count === 1 ? "it" : "them"} until you approve.</span>
         </p>
@@ -258,7 +266,7 @@ function Toolbar(props: {
 
       {props.review ? (
         <div className="inline-flex items-center gap-2 rounded-control border border-warn/30 bg-warn-soft px-3 py-1.5 text-[13px]">
-          <span className="font-medium text-warn">Reviewing agent suggestions ({props.unreviewed})</span>
+          <span className="font-medium text-warn">Reviewing suggestions ({props.unreviewed})</span>
           <button type="button" onClick={props.onExitReview} className="font-medium text-accent-strong underline-offset-2 hover:underline">
             Exit review
           </button>
@@ -409,7 +417,7 @@ function DetailPane({
   );
 }
 
-function FirstMemory({ onStart }: { onStart: (category: MemoryCategory) => void }) {
+function FirstMemory({ onStart, onSuggest }: { onStart: (category: MemoryCategory) => void; onSuggest: () => void }) {
   const items = useMemo(() => STARTERS, []);
   return (
     <div className="max-w-2xl">
@@ -417,9 +425,14 @@ function FirstMemory({ onStart }: { onStart: (category: MemoryCategory) => void 
         icon={Brain}
         title="Nothing remembered yet"
         action={
-          <Button variant="primary" onClick={() => onStart("decision")}>
-            <Plus className="size-4" /> Write the first memory
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" onClick={() => onStart("decision")}>
+              <Plus className="size-4" /> Write the first memory
+            </Button>
+            <Button onClick={onSuggest}>
+              <FileText className="size-4" /> Suggest notes from your docs
+            </Button>
+          </div>
         }
       >
         Memories are the things you'd otherwise explain again at the start of every session: why a choice was made, the rules to follow, what must not be touched.

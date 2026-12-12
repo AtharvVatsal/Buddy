@@ -104,8 +104,8 @@ export class AttentionService {
       out.push({
         kind: "unreviewed_notes",
         tone: "warn",
-        title: `${plural(unreviewed, "note")} from agents ${unreviewed === 1 ? "awaits" : "await"} your review`,
-        detail: "Agents never see a suggested note until you mark it as verified.",
+        title: `${plural(unreviewed, "suggested note")} ${unreviewed === 1 ? "awaits" : "await"} your review`,
+        detail: "Notes suggested by agents or from your docs reach agents only after you mark them as verified.",
         evidence: examples.map((m) => ({ text: m.title, to: `/memory?m=${m.id}` })),
         action: { label: "Review them", to: "/memory?review=1" },
         at: null,

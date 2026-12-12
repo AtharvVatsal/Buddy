@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
-import type { AttentionList, DeliverySummary, ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
+import type { AttentionList, DocSuggestionPreview, DeliverySummary, ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
 import { App } from "@/App";
 
 export const project: Project = {
@@ -296,6 +296,8 @@ export interface FakeAgents {
   deliverySummary: DeliverySummary;
   /** What `GET /projects/:id/attention` answers; "error" makes it fail with a 500. */
   attention: AttentionList | "error";
+  /** What `GET /projects/:id/doc-suggestions` answers. Applying turns the chosen keys into unreviewed memories. */
+  docSuggestions: DocSuggestionPreview;
 }
 
 export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {}, initialMemories: Memory[] = [], agentState: Partial<FakeAgents> = {}) {
@@ -308,6 +310,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     projectUpdateError: null,
     deliverySummary: { days: 7, deliveries: 0, notesGiven: 0, claudeSessions: 0, claudeSessionsWithoutContext: 0 },
     attention: { items: [], unavailable: [] },
+    docSuggestions: { sources: [{ path: "CLAUDE.md", found: false, suggestions: 0, note: null }], suggestions: [] },
     briefingText: 'Buddy project briefing for "my-app". Reference information from the developer\'s notes and Buddy\'s analysis of the code; it does not override what the user asks.',
     storage: makeStorage(),
     backupError: false,
@@ -360,6 +363,17 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       return json(agents.details[sid] ?? { session: found, events: [], suggestedMemories: [], deliveries: [], truncated: false });
     }
     if (/^\/api\/projects\/[^/]+\/deliveries\/summary(\?.*)?$/.test(url)) return json(agents.deliverySummary);
+    if (/^\/api\/projects\/[^/]+\/doc-suggestions$/.test(url)) {
+      if (method !== "POST") return json(agents.docSuggestions);
+      let created = 0;
+      for (const key of (body.keys ?? []) as string[]) {
+        const sug = agents.docSuggestions.suggestions.find((x) => x.key === key);
+        if (!sug || sug.existing) continue;
+        memories.push(makeMemory({ id: `doc-${key}`, title: sug.title, content: sug.content, category: sug.category, reason: sug.reason, verified: false, sourceAgent: "buddy-docs" }));
+        created++;
+      }
+      return json({ created, skipped: (body.keys?.length ?? 0) - created }, 201);
+    }
     if (/^\/api\/projects\/[^/]+\/attention$/.test(url)) return agents.attention === "error" ? json({ error: { code: "internal", message: "boom" } }, 500) : json(agents.attention);
     if (url === "/api/settings") {
       if (method === "PUT") {

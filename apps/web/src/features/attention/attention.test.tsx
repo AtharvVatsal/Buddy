@@ -7,7 +7,7 @@ import { fakeApi, project, renderApp } from "@/test/fakeApi";
 const item = (over: Partial<AttentionItem> = {}): AttentionItem => ({
   kind: "unreviewed_notes",
   tone: "warn",
-  title: "2 notes from agents await your review",
+  title: "2 suggested notes await your review",
   detail: "Agents never see a suggested note until you mark it as verified.",
   evidence: [{ text: "Use tabs", to: "/memory?m=m1" }],
   action: { label: "Review them", to: "/memory?review=1" },

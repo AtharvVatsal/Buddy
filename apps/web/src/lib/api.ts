@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   ApiErrorSchema,
+  ApplyDocSuggestionsResultSchema,
+  DocSuggestionPreviewSchema,
   AttentionListSchema,
   AnalysisStatusSchema,
   BackupFileSchema,
@@ -110,6 +112,9 @@ export const api = {
   previewContext: (projectId: string, input: ContextRequest) =>
     request(`/projects/${encodeURIComponent(projectId)}/context`, ContextPackSchema, { method: "POST", body: JSON.stringify(input) }),
   sessions: (projectId: string, limit = 30) => request(`/projects/${encodeURIComponent(projectId)}/sessions?limit=${limit}`, SessionListSchema),
+  docSuggestions: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/doc-suggestions`, DocSuggestionPreviewSchema),
+  applyDocSuggestions: (projectId: string, keys: string[]) =>
+    request(`/projects/${encodeURIComponent(projectId)}/doc-suggestions`, ApplyDocSuggestionsResultSchema, { method: "POST", body: JSON.stringify({ keys }) }),
   attention: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/attention`, AttentionListSchema),
   deliverySummary: (projectId: string, days = 7) => request(`/projects/${encodeURIComponent(projectId)}/deliveries/summary?days=${days}`, DeliverySummarySchema),
   session: (projectId: string, sessionId: string, limit = 2000) =>

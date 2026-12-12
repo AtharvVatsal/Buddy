@@ -158,3 +158,39 @@ export const SimilarMemoriesSchema = z.object({
   matches: z.array(z.object({ memory: MemorySchema, exact: z.boolean() })),
 });
 export type SimilarMemories = z.infer<typeof SimilarMemoriesSchema>;
+
+// ---- suggestions from the project's own docs -----------------------------------------------------
+
+/** Where Buddy looks, relative to the project root. Folders are read for `*.md` decision records. */
+export const DOC_SUGGESTION_FILES = ["CLAUDE.md", ".claude/CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", ".github/copilot-instructions.md", "README.md"] as const;
+export const DOC_SUGGESTION_ADR_DIRS = ["docs/adr", "doc/adr", "docs/decisions", "docs/architecture/decisions", "adr"] as const;
+/** The `sourceAgent` of a note suggested from the docs, so it can be told apart from an agent's suggestion. */
+export const DOC_SUGGESTION_SOURCE = "buddy-docs";
+
+export const DocSuggestionSchema = z.object({
+  /** Stable for the same file and section, so a selection survives a re-read. */
+  key: z.string(),
+  source: z.string(),
+  category: MemoryCategorySchema,
+  title: z.string(),
+  content: z.string(),
+  reason: z.string(),
+});
+export type DocSuggestion = z.infer<typeof DocSuggestionSchema>;
+
+export const DocSuggestionPreviewSchema = z.object({
+  /** Every place Buddy looked, and what it found there. */
+  sources: z.array(z.object({ path: z.string(), found: z.boolean(), suggestions: z.number().int().nonnegative(), note: z.string().nullable() })),
+  suggestions: z.array(
+    DocSuggestionSchema.extend({
+      /** An existing note with the same title (any status); adding would create a duplicate, so it is not offered by default. */
+      existing: z.object({ id: z.string(), title: z.string() }).nullable(),
+    }),
+  ),
+});
+export type DocSuggestionPreview = z.infer<typeof DocSuggestionPreviewSchema>;
+
+/** Only keys travel: the server re-reads the docs, so a request can't put arbitrary text into a note. */
+export const ApplyDocSuggestionsSchema = z.strictObject({ keys: z.array(z.string().regex(/^[0-9a-f]{16}$/)).min(1).max(200) });
+export const ApplyDocSuggestionsResultSchema = z.object({ created: z.number().int().nonnegative(), skipped: z.number().int().nonnegative() });
+export type ApplyDocSuggestionsResult = z.infer<typeof ApplyDocSuggestionsResultSchema>;

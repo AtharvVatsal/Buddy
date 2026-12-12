@@ -91,3 +91,16 @@ export function useDeleteMemory(projectId: string) {
 export function usePreviewContext(projectId: string) {
   return useMutation({ mutationFn: (input: ContextRequest) => api.previewContext(projectId, input) });
 }
+
+/** Note suggestions from the project's own docs. Read on demand (the dialog), never cached across openings. */
+export function useDocSuggestions(projectId: string, enabled: boolean) {
+  return useQuery({ queryKey: [...prefix(projectId), "doc-suggestions"], queryFn: () => api.docSuggestions(projectId), enabled, gcTime: 0, staleTime: 0 });
+}
+
+export function useApplyDocSuggestions(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (keys: string[]) => api.applyDocSuggestions(projectId, keys),
+    onSuccess: () => qc.invalidateQueries({ queryKey: prefix(projectId) }),
+  });
+}

@@ -69,7 +69,7 @@ describe("the attention list", () => {
     const r = await t.call({ method: "POST", url: `/api/agent/projects/${id}/memories`, payload: { category: "decision", title: "Use tabs", content: "x" }, headers: auth });
     await t.call({ method: "POST", url: `/api/agent/projects/${id}/memories`, payload: { category: "convention", title: "Name files kebab-case", content: "x" }, headers: auth });
     const it1 = await item("unreviewed_notes");
-    expect(it1).toMatchObject({ tone: "warn", title: "2 notes from agents await your review", action: { to: "/memory?review=1" } });
+    expect(it1).toMatchObject({ tone: "warn", title: "2 suggested notes await your review", action: { to: "/memory?review=1" } });
     expect(it1!.evidence).toContainEqual({ text: "Use tabs", to: `/memory?m=${r.json().memory.id}` });
     // approving them clears the item
     for (const m of (await t.call(`/api/projects/${id}/memories?verified=false`)).json() as { id: string }[]) await t.call({ method: "PATCH", url: `/api/projects/${id}/memories/${m.id}`, payload: { verified: true } });

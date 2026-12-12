@@ -1,6 +1,7 @@
 import { AlertTriangle, FileSearch, Loader2, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
-import type { IndexRun, IndexSummary } from "@buddy/shared";
+import type { AutoReindexStatus, IndexRun, IndexSummary } from "@buddy/shared";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { State } from "@/components/ui/state";
 import { formatNumber, plural, timeAgo } from "@/lib/format";
@@ -84,14 +85,29 @@ export function Stat({ value, label }: { value: ReactNode; label: string }) {
 }
 
 /** Honest notes about what the index does and doesn't contain. */
-export function IndexFootnote({ run, summary }: { run: IndexRun | null; summary: IndexSummary }) {
+export function IndexFootnote({ run, summary, autoReindex = null }: { run: IndexRun | null; summary: IndexSummary; autoReindex?: AutoReindexStatus | null }) {
   const notes: string[] = [];
-  if (summary.indexedAt) notes.push(`Indexed ${timeAgo(summary.indexedAt)}.`);
+  if (summary.indexedAt) notes.push(`Indexed ${timeAgo(summary.indexedAt)}${run?.trigger === "watch" ? ", after files changed" : ""}.`);
+  if (autoReindex?.state === "watching") notes.push("Updates by itself when files change.");
+  if (autoReindex?.state === "unavailable" && autoReindex.detail) notes.push(autoReindex.detail);
   if (run && run.excludedSecrets > 0) {
     const one = run.excludedSecrets === 1;
     notes.push(`${plural(run.excludedSecrets, "file")} that ${one ? "looks" : "look"} like ${one ? "a secret" : "secrets"} (keys, .env files) ${one ? "was" : "were"} skipped and never read.`);
   }
   if (run?.truncated) notes.push("This project has more files than Buddy indexes, so the index is partial.");
-  if (notes.length === 0) return null;
-  return <p className="text-[13px] leading-relaxed text-faint">{notes.join(" ")}</p>;
+  if (notes.length === 0 && autoReindex?.state !== "off") return null;
+  return (
+    <p className="text-[13px] leading-relaxed text-faint">
+      {notes.join(" ")}
+      {autoReindex?.state === "off" ? (
+        <>
+          {notes.length ? " " : ""}Automatic re-indexing is off; turn it on in{" "}
+          <Link to="/settings" className="underline underline-offset-2 hover:text-fg">
+            Settings
+          </Link>
+          .
+        </>
+      ) : null}
+    </p>
+  );
 }

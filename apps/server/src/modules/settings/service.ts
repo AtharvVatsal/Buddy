@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { appSettings, type BuddyDb } from "@buddy/database";
-import { AgentSettingsSchema, DEFAULT_SETTINGS, PrivacySettingsSchema, type Settings, type UpdateSettingsInput } from "@buddy/shared";
+import { AgentSettingsSchema, DEFAULT_SETTINGS, IndexingSettingsSchema, PrivacySettingsSchema, type Settings, type UpdateSettingsInput } from "@buddy/shared";
 
 /** One row per section, keyed by the section name, so a damaged section can't take the others with it. */
-const SECTIONS = { privacy: PrivacySettingsSchema, agents: AgentSettingsSchema } as const;
+const SECTIONS = { privacy: PrivacySettingsSchema, agents: AgentSettingsSchema, indexing: IndexingSettingsSchema } as const;
 type Section = keyof typeof SECTIONS;
 
 /**
@@ -18,7 +18,7 @@ export class SettingsService {
     private readonly db: BuddyDb,
     private readonly clock: () => number = Date.now,
   ) {
-    this.current = { privacy: this.load("privacy"), agents: this.load("agents") };
+    this.current = { privacy: this.load("privacy"), agents: this.load("agents"), indexing: this.load("indexing") };
   }
 
   get(): Settings {
@@ -29,6 +29,10 @@ export class SettingsService {
     return this.current.privacy.recordSessions;
   }
 
+  get autoReindex(): boolean {
+    return this.current.indexing.autoReindex;
+  }
+
   get sessionBriefing(): boolean {
     return this.current.agents.sessionBriefing;
   }
@@ -37,6 +41,7 @@ export class SettingsService {
     const next: Settings = {
       privacy: PrivacySettingsSchema.parse({ ...this.current.privacy, ...input.privacy }),
       agents: AgentSettingsSchema.parse({ ...this.current.agents, ...input.agents }),
+      indexing: IndexingSettingsSchema.parse({ ...this.current.indexing, ...input.indexing }),
     };
     for (const section of Object.keys(SECTIONS) as Section[]) {
       if (input[section] === undefined) continue;

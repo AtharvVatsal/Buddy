@@ -24,6 +24,7 @@ import { CodeQueries } from "./modules/codeintel/graph";
 import { codeIntelRoutes } from "./modules/codeintel/routes";
 import { CodeIntelService } from "./modules/codeintel/service";
 import { IndexService } from "./modules/indexing/service";
+import { IndexWatcher, type WatchFn } from "./modules/indexing/watcher";
 import { settingsRoutes } from "./modules/settings/routes";
 import { SettingsService } from "./modules/settings/service";
 import { StorageService } from "./modules/storage/service";
@@ -56,6 +57,8 @@ export interface AppDeps {
   codexConfigDir?: string;
   /** The hook and MCP files Buddy keeps in its data folder; agents are configured to start these. */
   runtime?: RuntimePaths | null;
+  /** How project folders are watched for changes; tests pass a fake so nothing re-indexes behind their back. */
+  watchFiles?: WatchFn;
   /** Fastify logger option; tests pass `false`. */
   logger?: boolean;
 }
@@ -64,7 +67,7 @@ function errorBody(code: ApiError["error"]["code"], message: string): ApiError {
   return { error: { code, message } };
 }
 
-export async function createApp({ config, database, agentToken, claudeCli, codexCli, codexConfigDir, runtime, logger = true }: AppDeps): Promise<FastifyInstance> {
+export async function createApp({ config, database, agentToken, claudeCli, codexCli, codexConfigDir, runtime, watchFiles, logger = true }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger, bodyLimit: 256 * 1024 });
   const trustedPorts = [config.port, ...config.trustedPorts];
 
@@ -149,11 +152,22 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     onCompleted: (projectId) => void codeIntel.start(projectId),
   });
   index.recoverInterrupted();
+  const watcher = new IndexWatcher({
+    index,
+    projects: () => projects.roots(),
+    enabled: () => settings.autoReindex,
+    // Buddy's own database lives in the repo in development (.buddy-data); its writes must not trigger runs
+    ignoreAbsolute: [config.dataDir],
+    ...(watchFiles ? { watch: watchFiles } : {}),
+    onError: (projectId, err) => app.log.warn({ err, projectId }, "file watching stopped for a project"),
+  });
+  watcher.sync();
   const briefing = new BriefingService({ projects, index, codeIntel, queries: codeQueries, memory, settings });
 
   // Stop background work before the caller closes the database.
   app.addHook("onClose", async () => {
     clearInterval(sweepTimer);
+    watcher.close();
     await index.shutdown();
     await codeIntel.shutdown();
   });
@@ -161,15 +175,15 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
   await app.register(
     async (api) => {
       await api.register(healthRoutes(database, pkg.version));
-      await api.register(projectRoutes({ projects, git, index, codeIntel, codeQueries }));
+      await api.register(projectRoutes({ projects, git, index, codeIntel, codeQueries, onProjectsChanged: () => watcher.sync() }));
       await api.register(codeIntelRoutes({ projects, codeIntel, queries: codeQueries, changes }));
       await api.register(attentionRoutes({ projects, attention }));
-      await api.register(indexRoutes({ projects, index }));
+      await api.register(indexRoutes({ projects, index, autoReindex: (id) => watcher.status(id) }));
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(docSuggestionRoutes({ projects, suggestions: docSuggestions }));
       await api.register(contextPreviewRoutes({ projects, context, briefing }));
       await api.register(sessionRoutes({ projects, sessions, deliveries }));
-      await api.register(settingsRoutes({ settings, storage, sessions, deliveries }));
+      await api.register(settingsRoutes({ settings, storage, sessions, deliveries, onSettingsChanged: () => watcher.sync() }));
       await api.register(integrationRoutes({ projects, agents: { claude, codex } }));
       await api.register(agentRoutes({ projects, memory, context, index, git, sessions, queries: codeQueries, changes, briefing, deliveries }), { prefix: "/agent" });
       api.setNotFoundHandler((_req, reply) => reply.code(404).send(errorBody("not_found", "Unknown API route")));

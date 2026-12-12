@@ -236,7 +236,7 @@ describe("agent settings", () => {
   it("default to briefing on, persist across restarts of the service, and leave privacy alone", async () => {
     expect((await t.call("/api/settings")).json().agents).toEqual({ sessionBriefing: true });
     const res = await t.call({ method: "PUT", url: "/api/settings", payload: { agents: { sessionBriefing: false } } });
-    expect(res.json()).toEqual({ privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: false } });
+    expect(res.json()).toEqual({ privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: false }, indexing: { autoReindex: true } });
     const { SettingsService } = await import("../src/modules/settings/service");
     expect(new SettingsService(t.database.db).get().agents.sessionBriefing).toBe(false);
     expect((await t.call({ method: "PUT", url: "/api/settings", payload: { agents: { sessionBriefing: "yes" } } })).statusCode).toBe(400);

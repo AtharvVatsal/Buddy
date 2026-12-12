@@ -83,7 +83,7 @@ describe("what agents see at start", () => {
 
   it("says when there is nothing to send, and when briefings are switched off", async () => {
     const user = userEvent.setup();
-    fakeApi([project], {}, [], { briefingText: null, settings: { privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: false } } });
+    fakeApi([project], {}, [], { briefingText: null, settings: { privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: false }, indexing: { autoReindex: true } } });
     renderApp("/");
     await user.click((await about()).getByRole("button", { name: "What agents see at start" }));
     const dialog = within(await screen.findByRole("dialog"));

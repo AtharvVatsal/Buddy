@@ -12,6 +12,7 @@ export function useIndex(projectId: string) {
   return {
     status,
     run,
+    autoReindex: status.data?.autoReindex ?? null,
     summary: summaryQuery.data ?? null,
     summaryQuery,
     start,

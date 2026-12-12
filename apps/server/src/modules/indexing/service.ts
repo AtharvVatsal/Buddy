@@ -88,7 +88,7 @@ export class IndexService {
   }
 
   /** Starts a run, or returns the one already in progress. Never waits for the run to finish. */
-  start(projectId: string, trigger: "auto" | "manual"): IndexRun {
+  start(projectId: string, trigger: IndexRun["trigger"]): IndexRun {
     const root = this.resolveRoot(projectId); // throws not_found for unknown projects
 
     if (this.active.has(projectId)) return this.latest(projectId)!;
@@ -106,6 +106,10 @@ export class IndexService {
     this.active.set(projectId, { promise, abort });
 
     return this.latest(projectId)!;
+  }
+
+  isRunning(projectId: string): boolean {
+    return this.active.has(projectId);
   }
 
   latest(projectId: string): IndexRun | null {

@@ -30,7 +30,7 @@ const sessionCount = async () => (await t.call(`/api/projects/${id}/sessions`)).
 
 describe("settings", () => {
   it("start with recording on and nothing deleted automatically", async () => {
-    expect(await settings()).toEqual({ privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: true } });
+    expect(await settings()).toEqual({ privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: true }, indexing: { autoReindex: true } });
   });
 
   it("change one preference without touching the others", async () => {

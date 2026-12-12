@@ -12,11 +12,14 @@ export const settingsRoutes =
     storage,
     sessions,
     deliveries,
+    onSettingsChanged,
   }: {
     settings: SettingsService;
     storage: StorageService;
     sessions: Pick<SessionService, "purgeOlderThan">;
     deliveries: Pick<DeliveryService, "purgeOlderThan">;
+    /** Called after every successful update (the file watcher follows the indexing setting). */
+    onSettingsChanged?: () => void;
   }): FastifyPluginAsync =>
   async (app) => {
     app.get("/settings", async (): Promise<Settings> => settings.get());
@@ -29,6 +32,7 @@ export const settingsRoutes =
         sessions.purgeOlderThan(updated.privacy.sessionRetentionDays);
         deliveries.purgeOlderThan(updated.privacy.sessionRetentionDays);
       }
+      onSettingsChanged?.();
       return updated;
     });
 

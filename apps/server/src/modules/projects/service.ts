@@ -100,6 +100,11 @@ export class ProjectService {
   }
 
   /** Canonical root for a registered project (used by other modules). */
+  /** Every project's id and folder, without the live checks `list()` makes. */
+  roots(): { id: string; rootPath: string }[] {
+    return this.db.select({ id: projects.id, rootPath: projects.rootPath }).from(projects).all();
+  }
+
   getRootPath(id: string): string {
     return this.getRow(id).rootPath;
   }

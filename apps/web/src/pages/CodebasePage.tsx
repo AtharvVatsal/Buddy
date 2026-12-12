@@ -1,5 +1,5 @@
 import { FileCode2, FolderTree } from "lucide-react";
-import type { IndexRun, IndexSummary } from "@buddy/shared";
+import type { AutoReindexStatus, IndexRun, IndexSummary } from "@buddy/shared";
 import { CodeStructure } from "@/features/codebase/CodeStructure";
 import { IndexGate } from "@/features/indexing/IndexGate";
 import { IndexFootnote, ReindexButton } from "@/features/indexing/IndexParts";
@@ -17,7 +17,7 @@ export function CodebasePage() {
 
 function CodebaseContent({ projectId, missing }: { projectId: string; missing: boolean }) {
   const index = useIndex(projectId);
-  const { run, start, isRunning } = index;
+  const { run, start, isRunning, autoReindex } = index;
 
   return (
     <>
@@ -30,7 +30,7 @@ function CodebaseContent({ projectId, missing }: { projectId: string; missing: b
         <IndexGate index={index}>
           {({ run, summary }) => (
             <div className="space-y-10">
-              <Breakdown summary={summary} run={run} />
+              <Breakdown summary={summary} run={run} autoReindex={autoReindex} />
               <CodeStructure projectId={projectId} missing={missing} />
             </div>
           )}
@@ -40,7 +40,7 @@ function CodebaseContent({ projectId, missing }: { projectId: string; missing: b
   );
 }
 
-function Breakdown({ summary, run }: { summary: IndexSummary; run: IndexRun }) {
+function Breakdown({ summary, run, autoReindex }: { summary: IndexSummary; run: IndexRun; autoReindex: AutoReindexStatus | null }) {
   const slices = toSlices(summary.languages, 12);
   return (
     <div className="space-y-10">
@@ -125,7 +125,7 @@ function Breakdown({ summary, run }: { summary: IndexSummary; run: IndexRun }) {
         </section>
       </div>
 
-      <IndexFootnote run={run} summary={summary} />
+      <IndexFootnote run={run} summary={summary} autoReindex={autoReindex} />
     </div>
   );
 }

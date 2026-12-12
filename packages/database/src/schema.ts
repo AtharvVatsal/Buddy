@@ -61,7 +61,8 @@ export const indexRuns = sqliteTable(
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     status: text("status", { enum: ["running", "completed", "failed"] }).notNull(),
-    trigger: text("trigger", { enum: ["auto", "manual"] }).notNull(),
+    // no CHECK constraint in SQLite for this enum: adding a value needs no migration
+    trigger: text("trigger", { enum: ["auto", "manual", "watch"] }).notNull(),
     phase: text("phase", { enum: ["listing", "scanning"] }),
     startedAt: integer("started_at").notNull(),
     finishedAt: integer("finished_at"),

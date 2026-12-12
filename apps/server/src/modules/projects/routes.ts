@@ -14,10 +14,12 @@ export interface ProjectRoutesDeps {
   codeIntel: Pick<CodeIntelService, "cancel">;
   /** Drops cached analysis views of a removed project. */
   codeQueries: Pick<CodeQueries, "forget">;
+  /** Called after a project is added or removed (the file watcher follows the list). */
+  onProjectsChanged?: () => void;
 }
 
 export const projectRoutes =
-  ({ projects, git, index, codeIntel, codeQueries }: ProjectRoutesDeps): FastifyPluginAsync =>
+  ({ projects, git, index, codeIntel, codeQueries, onProjectsChanged }: ProjectRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     app.get("/projects", async () => projects.list());
 
@@ -30,6 +32,7 @@ export const projectRoutes =
       } catch (err) {
         req.log.error({ err }, "could not start the initial index");
       }
+      onProjectsChanged?.();
       return reply.code(201).send(project);
     });
 
@@ -55,6 +58,7 @@ export const projectRoutes =
       codeIntel.cancel(id);
       projects.remove(id);
       codeQueries.forget(id);
+      onProjectsChanged?.();
       return reply.code(204).send();
     });
 

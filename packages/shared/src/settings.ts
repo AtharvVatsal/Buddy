@@ -17,12 +17,18 @@ export const AgentSettingsSchema = z.object({
 });
 export type AgentSettings = z.infer<typeof AgentSettingsSchema>;
 
-export const SettingsSchema = z.object({ privacy: PrivacySettingsSchema, agents: AgentSettingsSchema });
+export const IndexingSettingsSchema = z.object({
+  /** When true, Buddy watches project folders and re-indexes (and re-analyses) after files change. */
+  autoReindex: z.boolean(),
+});
+export type IndexingSettings = z.infer<typeof IndexingSettingsSchema>;
+
+export const SettingsSchema = z.object({ privacy: PrivacySettingsSchema, agents: AgentSettingsSchema, indexing: IndexingSettingsSchema });
 export type Settings = z.infer<typeof SettingsSchema>;
 
-export const DEFAULT_SETTINGS: Settings = { privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: true } };
+export const DEFAULT_SETTINGS: Settings = { privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: true }, indexing: { autoReindex: true } };
 
-export const UpdateSettingsSchema = z.object({ privacy: PrivacySettingsSchema.partial().optional(), agents: AgentSettingsSchema.partial().optional() }).strict();
+export const UpdateSettingsSchema = z.object({ privacy: PrivacySettingsSchema.partial().optional(), agents: AgentSettingsSchema.partial().optional(), indexing: IndexingSettingsSchema.partial().optional() }).strict();
 export type UpdateSettingsInput = z.infer<typeof UpdateSettingsSchema>;
 
 export const BackupFileSchema = z.object({

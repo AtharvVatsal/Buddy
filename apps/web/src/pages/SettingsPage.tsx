@@ -33,6 +33,7 @@ export function SettingsPage() {
       <div className="max-w-2xl space-y-12 px-6 py-8 lg:px-10">
         <Privacy />
         <Agents />
+        <Indexing />
         <Storage />
         <Service />
       </div>
@@ -165,6 +166,45 @@ function Agents() {
               </p>
             </div>
             <Toggle on={s.agents.sessionBriefing} labelledBy="briefing-label" describedBy="briefing-help" disabled={update.isPending} onChange={(on) => update.mutate({ agents: { sessionBriefing: on } })} />
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Indexing() {
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  const s = settings.data;
+
+  return (
+    <section aria-labelledby="indexing-heading">
+      <h2 id="indexing-heading" className="text-[15px] font-semibold tracking-tight">
+        Indexing
+      </h2>
+      <p className="mt-1 text-sm leading-relaxed text-muted">How Buddy keeps its list of files and its reading of the code up to date.</p>
+
+      {settings.isError ? (
+        <p role="alert" className="mt-4 text-sm text-danger">
+          Couldn't load the settings.
+        </p>
+      ) : !s ? (
+        <Skeleton aria-label="Loading indexing settings" className="mt-4 h-16 w-full" />
+      ) : (
+        <div className="mt-4 border-y border-line">
+          <div className="flex items-start justify-between gap-6 py-4">
+            <div>
+              <p id="reindex-label" className="text-sm font-medium">
+                Re-index when files change
+              </p>
+              <p id="reindex-help" className="mt-0.5 max-w-md text-[13px] leading-relaxed text-muted">
+                {s.indexing.autoReindex
+                  ? "Buddy watches each project's folder and, a moment after files stop changing, re-reads the ones that changed, then the code analysis. The Changes page and agents' code tools stay current without pressing Re-index."
+                  : "Off: the index changes only when you press Re-index, so the Changes page and agents' code tools can fall behind your edits."}
+              </p>
+            </div>
+            <Toggle on={s.indexing.autoReindex} labelledBy="reindex-label" describedBy="reindex-help" disabled={update.isPending} onChange={(on) => update.mutate({ indexing: { autoReindex: on } })} />
           </div>
         </div>
       )}

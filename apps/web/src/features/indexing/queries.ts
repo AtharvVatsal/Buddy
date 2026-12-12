@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { IndexStatus } from "@buddy/shared";
 import { api } from "@/lib/api";
 
 export const indexKeys = {
@@ -7,13 +8,15 @@ export const indexKeys = {
 };
 
 const POLL_WHILE_RUNNING_MS = 600;
+/** While Buddy re-indexes by itself, a new run can start at any time; look now and then. */
+const POLL_WHILE_WATCHING_MS = 10_000;
 
-/** Latest index run. Polls only while a run is in progress. */
+/** Latest index run. Polls quickly while a run is in progress, and slowly while files are being watched. */
 export function useIndexStatus(projectId: string) {
   return useQuery({
     queryKey: indexKeys.status(projectId),
     queryFn: () => api.indexStatus(projectId),
-    refetchInterval: (query) => (query.state.data?.run?.status === "running" ? POLL_WHILE_RUNNING_MS : false),
+    refetchInterval: (query) => (query.state.data?.run?.status === "running" ? POLL_WHILE_RUNNING_MS : query.state.data?.autoReindex.state === "watching" ? POLL_WHILE_WATCHING_MS : false),
   });
 }
 
@@ -35,7 +38,7 @@ export function useStartIndex(projectId: string) {
     mutationFn: () => api.startIndex(projectId),
     onSuccess: (run) => {
       // Seeds the status query so the progress UI (and polling) starts immediately.
-      qc.setQueryData(indexKeys.status(projectId), { run });
+      qc.setQueryData(indexKeys.status(projectId), (prev: IndexStatus | undefined): IndexStatus => ({ run, autoReindex: prev?.autoReindex ?? { state: "off", detail: null } }));
     },
   });
 }

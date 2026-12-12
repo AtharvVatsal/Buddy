@@ -8,7 +8,7 @@ import { useIndex } from "./useIndex";
 /** Compact index overview for the project's Overview page. */
 export function CodebaseSection({ project }: { project: Project }) {
   const index = useIndex(project.id);
-  const { run, start, isRunning } = index;
+  const { run, start, isRunning, autoReindex } = index;
 
   return (
     <section aria-labelledby="codebase-heading" className="min-w-0">
@@ -30,7 +30,7 @@ export function CodebaseSection({ project }: { project: Project }) {
                 {summary.testFileCount > 0 ? <Stat value={formatNumber(summary.testFileCount)} label={summary.testFileCount === 1 ? "test file" : "test files"} /> : null}
               </dl>
               {summary.languages.length > 0 ? <LanguageBar languages={summary.languages} /> : <p className="text-sm text-muted">No source code recognised yet.</p>}
-              {run.status !== "running" ? <IndexFootnote run={run} summary={summary} /> : null}
+              {run.status !== "running" ? <IndexFootnote run={run} summary={summary} autoReindex={autoReindex} /> : null}
             </div>
           )}
         </IndexGate>

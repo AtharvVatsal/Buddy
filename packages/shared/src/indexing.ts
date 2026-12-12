@@ -4,7 +4,8 @@ export const IndexRunSchema = z.object({
   id: z.string(),
   projectId: z.string(),
   status: z.enum(["running", "completed", "failed"]),
-  trigger: z.enum(["auto", "manual"]),
+  /** auto: on registration · manual: the Re-index button · watch: files changed and Buddy re-indexed by itself. */
+  trigger: z.enum(["auto", "manual", "watch"]),
   /** Only meaningful while `status` is `running`. */
   phase: z.enum(["listing", "scanning"]).nullable(),
   startedAt: z.iso.datetime(),
@@ -26,8 +27,16 @@ export const IndexRunSchema = z.object({
 });
 export type IndexRun = z.infer<typeof IndexRunSchema>;
 
+/** Whether Buddy re-indexes this project by itself when files change. */
+export const AutoReindexStatusSchema = z.object({
+  /** watching: on and working · off: switched off in Settings · unavailable: on, but the folder can't be watched. */
+  state: z.enum(["watching", "off", "unavailable"]),
+  detail: z.string().nullable(),
+});
+export type AutoReindexStatus = z.infer<typeof AutoReindexStatusSchema>;
+
 /** `run` is null for a project that has never been indexed. */
-export const IndexStatusSchema = z.object({ run: IndexRunSchema.nullable() });
+export const IndexStatusSchema = z.object({ run: IndexRunSchema.nullable(), autoReindex: AutoReindexStatusSchema });
 export type IndexStatus = z.infer<typeof IndexStatusSchema>;
 
 export const LanguageStatSchema = z.object({

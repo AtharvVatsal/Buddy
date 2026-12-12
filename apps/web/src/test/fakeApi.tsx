@@ -305,7 +305,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
   const agents: FakeAgents = {
     sessions: [],
     details: {},
-    settings: { privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: true } },
+    settings: { privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: true }, indexing: { autoReindex: true } },
     readme: { source: "README.md", text: "A small app that tracks orders." },
     projectUpdateError: null,
     deliverySummary: { days: 7, deliveries: 0, notesGiven: 0, claudeSessions: 0, claudeSessionsWithoutContext: 0 },
@@ -377,7 +377,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     if (/^\/api\/projects\/[^/]+\/attention$/.test(url)) return agents.attention === "error" ? json({ error: { code: "internal", message: "boom" } }, 500) : json(agents.attention);
     if (url === "/api/settings") {
       if (method === "PUT") {
-        agents.settings = { privacy: { ...agents.settings.privacy, ...body.privacy }, agents: { ...agents.settings.agents, ...body.agents } };
+        agents.settings = { privacy: { ...agents.settings.privacy, ...body.privacy }, agents: { ...agents.settings.agents, ...body.agents }, indexing: { ...agents.settings.indexing, ...body.indexing } };
         return json(agents.settings);
       }
       return json(agents.settings);
@@ -550,7 +550,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
         idx.run = { ...completedRun, id: "r-new", trigger: "manual", status: "running", phase: "scanning", finishedAt: null, filesProcessed: 10, filesTotal: 40 };
         return json(idx.run, 202);
       }
-      return json({ run: idx.run });
+      return json({ run: idx.run, autoReindex: agents.settings.indexing.autoReindex ? { state: "watching", detail: null } : { state: "off", detail: null } });
     }
     if (/^\/api\/projects\/[^/]+\/git$/.test(url)) {
       return json({

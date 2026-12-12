@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
 import { CommitRail, NoCommitsYet, RepositoryHeader } from "@/features/git/CommitRail";
+import { AttentionSection } from "@/features/attention/AttentionSection";
 import { CodebaseSection } from "@/features/indexing/CodebaseSection";
 import { MemorySection } from "@/features/memory/MemorySection";
 import { AgentSection } from "@/features/sessions/AgentSection";
@@ -28,6 +29,7 @@ export function OverviewPage() {
 
       <div className="grid gap-12 px-6 py-8 lg:px-10 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0 space-y-12">
+          <AttentionSection project={project} />
           <AboutSection project={project} />
           <CodebaseSection project={project} />
           <MemorySection project={project} />

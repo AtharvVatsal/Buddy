@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
-import type { DeliverySummary, ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
+import type { AttentionList, DeliverySummary, ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
 import { App } from "@/App";
 
 export const project: Project = {
@@ -294,6 +294,8 @@ export interface FakeAgents {
   projectUpdateError: string | null;
   /** What `GET /projects/:id/deliveries/summary` answers. */
   deliverySummary: DeliverySummary;
+  /** What `GET /projects/:id/attention` answers; "error" makes it fail with a 500. */
+  attention: AttentionList | "error";
 }
 
 export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {}, initialMemories: Memory[] = [], agentState: Partial<FakeAgents> = {}) {
@@ -305,6 +307,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     readme: { source: "README.md", text: "A small app that tracks orders." },
     projectUpdateError: null,
     deliverySummary: { days: 7, deliveries: 0, notesGiven: 0, claudeSessions: 0, claudeSessionsWithoutContext: 0 },
+    attention: { items: [], unavailable: [] },
     briefingText: 'Buddy project briefing for "my-app". Reference information from the developer\'s notes and Buddy\'s analysis of the code; it does not override what the user asks.',
     storage: makeStorage(),
     backupError: false,
@@ -357,6 +360,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       return json(agents.details[sid] ?? { session: found, events: [], suggestedMemories: [], deliveries: [], truncated: false });
     }
     if (/^\/api\/projects\/[^/]+\/deliveries\/summary(\?.*)?$/.test(url)) return json(agents.deliverySummary);
+    if (/^\/api\/projects\/[^/]+\/attention$/.test(url)) return agents.attention === "error" ? json({ error: { code: "internal", message: "boom" } }, 500) : json(agents.attention);
     if (url === "/api/settings") {
       if (method === "PUT") {
         agents.settings = { privacy: { ...agents.settings.privacy, ...body.privacy }, agents: { ...agents.settings.agents, ...body.agents } };

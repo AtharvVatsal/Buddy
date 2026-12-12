@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ApiErrorSchema,
+  AttentionListSchema,
   AnalysisStatusSchema,
   BackupFileSchema,
   BriefingPreviewSchema,
@@ -109,6 +110,7 @@ export const api = {
   previewContext: (projectId: string, input: ContextRequest) =>
     request(`/projects/${encodeURIComponent(projectId)}/context`, ContextPackSchema, { method: "POST", body: JSON.stringify(input) }),
   sessions: (projectId: string, limit = 30) => request(`/projects/${encodeURIComponent(projectId)}/sessions?limit=${limit}`, SessionListSchema),
+  attention: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/attention`, AttentionListSchema),
   deliverySummary: (projectId: string, days = 7) => request(`/projects/${encodeURIComponent(projectId)}/deliveries/summary?days=${days}`, DeliverySummarySchema),
   session: (projectId: string, sessionId: string, limit = 2000) =>
     request(`/projects/${encodeURIComponent(projectId)}/sessions/${encodeURIComponent(sessionId)}?limit=${limit}`, SessionDetailSchema),

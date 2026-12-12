@@ -18,6 +18,8 @@ import { BriefingService } from "./modules/context/briefing";
 import { DeliveryService } from "./modules/context/deliveries";
 import { contextPreviewRoutes } from "./modules/context/routes";
 import { ChangeService } from "./modules/codeintel/changes";
+import { AttentionService } from "./modules/attention/service";
+import { attentionRoutes } from "./modules/attention/routes";
 import { CodeQueries } from "./modules/codeintel/graph";
 import { codeIntelRoutes } from "./modules/codeintel/routes";
 import { CodeIntelService } from "./modules/codeintel/service";
@@ -137,6 +139,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
   codeIntel.recoverInterrupted();
   const codeQueries = new CodeQueries(database.db);
   const changes = new ChangeService(database.db, (id) => projects.getRootPath(id), codeQueries);
+  const attention = new AttentionService({ memory, sessions, changes, onError: (source, err) => app.log.error({ err, source }, "could not read a source for the attention list") });
   const index = new IndexService(database.db, (id) => projects.getRootPath(id), {
     onError: (err, projectId) => app.log.error({ err, projectId }, "indexing failed"),
     // a fresh index is the moment to (re)read the code
@@ -157,6 +160,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
       await api.register(healthRoutes(database, pkg.version));
       await api.register(projectRoutes({ projects, git, index, codeIntel, codeQueries }));
       await api.register(codeIntelRoutes({ projects, codeIntel, queries: codeQueries, changes }));
+      await api.register(attentionRoutes({ projects, attention }));
       await api.register(indexRoutes({ projects, index }));
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(contextPreviewRoutes({ projects, context, briefing }));

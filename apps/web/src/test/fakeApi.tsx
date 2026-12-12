@@ -253,6 +253,7 @@ export const makeChanges = (over: Partial<ChangeAnalysis> = {}): ChangeAnalysis 
   affectedTruncated: false,
   relatedTests: [{ path: "src/auth.test.ts", origin: "detected", reason: "this test imports the file", isTest: true, forFile: "src/auth.ts" }],
   memories: [{ id: "m1", title: "Tokens expire after 15 minutes", category: "decision", verified: true, path: "src/auth.ts" }],
+  decisionChecks: [],
   testEvidence: { changedAt: "2026-10-31T09:10:00.000Z", testRunObserved: false, lastResult: null, lastAt: null },
   history: { failedToolCalls: 0, sessions: 0, files: [] },
   risk: makeRisk(),

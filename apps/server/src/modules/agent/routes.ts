@@ -207,7 +207,8 @@ export const agentRoutes =
       const { paths } = ImpactQuerySchema.parse(req.body ?? {});
       const result = await changes.analyze(id, { forAgent: true, ...(paths?.length ? { explicitPaths: paths } : {}) });
       // an impact question isn't a request for notes: record it only when notes came with the answer
-      if (result.memories.length > 0) deliver(req, id, "impact", result.memories.map((m) => m.id));
+      const given = [...new Set([...result.memories.map((m) => m.id), ...result.decisionChecks.map((d) => d.id)])];
+      if (given.length > 0) deliver(req, id, "impact", given);
       return { ...result, changed: result.changed.slice(0, 60), affected: result.affected.slice(0, 80), relatedTests: result.relatedTests.slice(0, 40) };
     });
 

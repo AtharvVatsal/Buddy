@@ -196,6 +196,92 @@ describe("what Buddy remembers about the changed files", () => {
   });
 });
 
+describe("decisions a change touches", () => {
+  const make = async (payload: Record<string, unknown>) => {
+    const res = await t.call({ method: "POST", url: `/api/projects/${id}/memories`, payload: { content: "x", ...payload } });
+    expect(res.statusCode, res.body).toBe(201);
+    return res.json() as { id: string };
+  };
+  const agentImpact = async (paths?: string[]) => {
+    const res = await t.call({ method: "POST", url: `/api/agent/projects/${id}/code/impact`, payload: paths ? { paths } : {}, headers: { authorization: `Bearer ${TEST_TOKEN}` } });
+    expect(res.statusCode, res.body).toBe(200);
+    return ChangeAnalysisSchema.parse(res.json());
+  };
+
+  it("lists each decision-like note once, with every changed file it is about and what it says", async () => {
+    const d = await make({ title: "Greetings are plain text", category: "decision", content: "Never return HTML from greet(); callers escape nothing.", relatedFiles: ["src/greet.ts", "src/main.ts"] });
+    await make({ title: "Greeting must trim", category: "debugging_lesson", relatedFiles: ["src/greet.ts"] });
+    await make({ title: "Unrelated", category: "restriction", relatedFiles: ["src/standalone.ts"] });
+    writeFileSync(join(dir, "src", "greet.ts"), "export function greet(n: string) {\n  return n + '!';\n}\n");
+    writeFileSync(join(dir, "src", "main.ts"), 'import { greet } from "./greet";\nexport const run = () => greet("y");\n');
+    const c = await changes();
+    expect(c.decisionChecks).toEqual([
+      {
+        id: d.id,
+        title: "Greetings are plain text",
+        category: "decision",
+        status: "active",
+        verified: true,
+        excerpt: "Never return HTML from greet(); callers escape nothing.",
+        paths: ["src/greet.ts", "src/main.ts"],
+        deletedPaths: [],
+      },
+    ]);
+  });
+
+  it("covers restrictions, architecture and conventions; marks outdated notes; leaves archived ones out", async () => {
+    await make({ title: "R", category: "restriction", relatedFiles: ["src/greet.ts"] });
+    await make({ title: "A", category: "architecture", relatedFiles: ["src/greet.ts"] });
+    const conv = await make({ title: "C", category: "convention", relatedFiles: ["src/greet.ts"] });
+    const gone = await make({ title: "Archived", category: "decision", relatedFiles: ["src/greet.ts"] });
+    await t.call({ method: "PATCH", url: `/api/projects/${id}/memories/${conv.id}`, payload: { status: "outdated" } });
+    await t.call({ method: "PATCH", url: `/api/projects/${id}/memories/${gone.id}`, payload: { status: "archived" } });
+    writeFileSync(join(dir, "src", "greet.ts"), "export function greet(n: string) {\n  return n + '!';\n}\n");
+    const c = await changes();
+    // restrictions first: they are the rules most likely to be broken by accident
+    expect(c.decisionChecks.map((x) => [x.title, x.category, x.status])).toEqual([
+      ["R", "restriction", "active"],
+      ["A", "architecture", "active"],
+      ["C", "convention", "outdated"],
+    ]);
+  });
+
+  it("says when a file a decision is about was deleted", async () => {
+    await make({ title: "Keep old exports", category: "decision", relatedFiles: ["src/old.ts"] });
+    unlinkSync(join(dir, "src", "old.ts"));
+    const c = await changes();
+    expect(c.decisionChecks).toEqual([expect.objectContaining({ title: "Keep old exports", paths: ["src/old.ts"], deletedPaths: ["src/old.ts"] })]);
+  });
+
+  it("clips a long note to a short excerpt at a word boundary", async () => {
+    await make({ title: "Long", category: "decision", content: `${"word ".repeat(200)}end`, relatedFiles: ["src/greet.ts"] });
+    writeFileSync(join(dir, "src", "greet.ts"), "export const changed = 1;\n");
+    const [check] = (await changes()).decisionChecks;
+    expect(check!.excerpt.length).toBeLessThanOrEqual(281);
+    expect(check!.excerpt.endsWith("…")).toBe(true);
+    expect(check!.excerpt).not.toMatch(/wor…$/);
+  });
+
+  it("gives agents only reviewed decisions", async () => {
+    await make({ title: "Reviewed rule", category: "restriction", relatedFiles: ["src/greet.ts"] });
+    await t.call({ method: "POST", url: `/api/agent/projects/${id}/memories`, payload: { category: "decision", title: "Agent's own idea", content: "x", relatedFiles: ["src/greet.ts"] }, headers: { authorization: `Bearer ${TEST_TOKEN}` } });
+    const c = await agentImpact(["src/greet.ts"]);
+    expect(c.decisionChecks.map((x) => x.title)).toEqual(["Reviewed rule"]);
+    // the developer sees the unreviewed one too, labelled
+    writeFileSync(join(dir, "src", "greet.ts"), "export const changed = 1;\n");
+    expect((await changes()).decisionChecks.map((x) => [x.title, x.verified])).toEqual([
+      ["Reviewed rule", true],
+      ["Agent's own idea", false],
+    ]);
+  });
+
+  it("is empty when nothing changed touches a decision", async () => {
+    await make({ title: "Unrelated", category: "decision", relatedFiles: ["src/standalone.ts"] });
+    writeFileSync(join(dir, "src", "greet.ts"), "export const changed = 1;\n");
+    expect((await changes()).decisionChecks).toEqual([]);
+  });
+});
+
 describe("when there is no git repository", () => {
   it("says so instead of pretending the tree is clean", async () => {
     const plain = join(t.workDir, "plain");

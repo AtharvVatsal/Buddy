@@ -1,12 +1,13 @@
 import { GitBranch, GitCompareArrows, Loader2, RefreshCw, ServerCrash } from "lucide-react";
 import { Link } from "react-router-dom";
-import type { ChangeAnalysis, ChangedFile } from "@buddy/shared";
+import type { ChangeAnalysis, ChangedFile, DecisionCheck } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
 import { OriginTag } from "@/features/codebase/FileInspector";
 import { useChanges } from "@/features/codebase/queries";
 import { RiskPanel } from "@/features/changes/RiskPanel";
+import { CategoryBadge } from "@/features/memory/CategoryBadge";
 import { useCurrentProject } from "@/features/projects/queries";
 import { cn } from "@/lib/cn";
 import { plural, timeAgo } from "@/lib/format";
@@ -73,6 +74,8 @@ function Content({ projectId }: { projectId: string }) {
 function Analysis({ c }: { c: ChangeAnalysis }) {
   const direct = c.affected.filter((a) => a.distance === 1);
   const further = c.affected.filter((a) => a.distance > 1);
+  const checked = new Set(c.decisionChecks.map((d) => d.id));
+  const otherNotes = c.memories.filter((m) => !checked.has(m.id));
 
   return (
     <div className="space-y-10">
@@ -85,6 +88,8 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
           .
         </p>
       ) : null}
+
+      {c.decisionChecks.length > 0 ? <DecisionChecks checks={c.decisionChecks} /> : null}
 
       {c.risk ? <RiskPanel risk={c.risk} /> : null}
 
@@ -140,13 +145,13 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
         <TestEvidence evidence={c.testEvidence} />
       </section>
 
-      {c.memories.length > 0 ? (
+      {otherNotes.length > 0 ? (
         <section aria-labelledby="notes-heading">
           <h2 id="notes-heading" className="text-[15px] font-semibold tracking-tight">
             Notes about these files
           </h2>
           <ul className="mt-3 divide-y divide-line/60 text-sm">
-            {c.memories.map((m) => (
+            {otherNotes.map((m) => (
               <li key={`${m.id}.${m.path}`}>
                 <Link to={`/memory?m=${m.id}`} className="flex items-baseline justify-between gap-4 py-2 transition-colors hover:text-accent-strong">
                   <span className="min-w-0 truncate">
@@ -163,6 +168,35 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
 
       {c.analysisCompletedAt ? <p className="text-[12px] text-faint">Dependencies are from the code analysis made {timeAgo(c.analysisCompletedAt)}.</p> : null}
     </div>
+  );
+}
+
+function DecisionChecks({ checks }: { checks: DecisionCheck[] }) {
+  return (
+    <section aria-labelledby="decisions-heading" className="rounded-panel border border-warn/30 bg-warn-soft/40 px-4 py-3">
+      <h2 id="decisions-heading" className="text-[15px] font-semibold tracking-tight">
+        Decisions this change touches ({checks.length})
+      </h2>
+      <p className="mt-1 text-[13px] text-muted">These notes are about files you changed. Buddy can't tell whether the change agrees with them — read each one against the change.</p>
+      <ul className="mt-3 divide-y divide-line/60 text-sm">
+        {checks.map((d) => (
+          <li key={d.id} className="py-2.5">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <CategoryBadge category={d.category} />
+              <Link to={`/memory?m=${d.id}`} className="min-w-0 font-medium transition-colors hover:text-accent-strong">
+                {d.title}
+              </Link>
+              {!d.verified ? <span className="text-[12px] text-warn">awaiting review</span> : null}
+              {d.status === "outdated" ? <span className="text-[12px] text-faint">marked outdated</span> : null}
+            </div>
+            <p className="mt-1 whitespace-pre-line text-[13px] text-muted">{d.excerpt}</p>
+            <p className="mt-1 font-mono text-[12px] text-faint">
+              about {d.paths.map((p) => (d.deletedPaths.includes(p) ? `${p} (deleted)` : p)).join(", ")}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

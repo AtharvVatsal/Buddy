@@ -2,7 +2,8 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { analysisRuns, files, fileAnalysis, memories, memoryFiles, type BuddyDb } from "@buddy/database";
-import { normalizeRelatedFile, type AffectedFile, type ChangeAnalysis, type ChangedFile, type RelatedFile } from "@buddy/shared";
+import { DECISION_CATEGORIES, normalizeRelatedFile, type AffectedFile, type ChangeAnalysis, type ChangedFile, type DecisionCheck, type RelatedFile } from "@buddy/shared";
+import { clip } from "../../lib/text";
 import { runGit } from "../git/run-git";
 import { isSecretPath } from "../indexing/exclusions";
 import type { CodeQueries } from "./graph";
@@ -14,6 +15,8 @@ const MAX_AFFECTED = 200;
 const IMPACT_DEPTH = 3;
 const MAX_MEMORIES = 12;
 const IN_CHUNK = 300;
+const MAX_DECISION_CHECKS = 12;
+const EXCERPT_CHARS = 280;
 
 export type RootResolver = (projectId: string) => string;
 
@@ -171,10 +174,12 @@ export class ChangeService {
     const paths = changed.map((c) => c.path);
     const memoryRows: ChangeAnalysis["memories"] = [];
     const lessons: { title: string; path: string }[] = [];
+    const deleted = new Set(changed.filter((c) => c.status === "deleted").map((c) => c.path));
+    const decisionById = new Map<string, DecisionCheck & { updatedAt: number }>();
     if (paths.length > 0) {
       for (const part of chunks(paths, IN_CHUNK)) {
         const rows = this.db
-          .select({ id: memories.id, title: memories.title, category: memories.category, verified: memories.verified, pinned: memories.pinned, path: memoryFiles.path, updatedAt: memories.updatedAt })
+          .select({ id: memories.id, title: memories.title, category: memories.category, verified: memories.verified, status: memories.status, content: memories.content, path: memoryFiles.path, updatedAt: memories.updatedAt })
           .from(memoryFiles)
           .innerJoin(memories, eq(memories.id, memoryFiles.memoryId))
           .where(and(eq(memories.projectId, projectId), ne(memories.status, "archived"), inArray(memoryFiles.path, part), opts.forAgent ? eq(memories.verified, true) : sql`1 = 1`))
@@ -182,9 +187,20 @@ export class ChangeService {
         for (const r of rows) {
           memoryRows.push({ id: r.id, title: r.title, category: r.category, verified: r.verified, path: r.path });
           if (r.category === "debugging_lesson" || r.category === "known_issue") lessons.push({ title: r.title, path: r.path });
+          if (isDecisionCategory(r.category) && r.status !== "archived") {
+            const check = decisionById.get(r.id) ?? { id: r.id, title: r.title, category: r.category, status: r.status, verified: r.verified, excerpt: clip(r.content.trim(), EXCERPT_CHARS).text, paths: [], deletedPaths: [], updatedAt: r.updatedAt };
+            check.paths.push(r.path);
+            if (deleted.has(r.path)) check.deletedPaths.push(r.path);
+            decisionById.set(r.id, check);
+          }
         }
       }
     }
+    const decisionChecks: DecisionCheck[] = [...decisionById.values()]
+      // restrictions first (the rules most easily broken by accident), reviewed before unreviewed, then newest
+      .sort((a, b) => DECISION_CATEGORIES.indexOf(a.category) - DECISION_CATEGORIES.indexOf(b.category) || Number(b.verified) - Number(a.verified) || b.updatedAt - a.updatedAt)
+      .slice(0, MAX_DECISION_CHECKS)
+      .map(({ updatedAt: _u, ...c }) => ({ ...c, paths: c.paths.sort(), deletedPaths: c.deletedPaths.sort() }));
 
     // ---- test evidence and history from recorded sessions ----------------------------------------------------
     const changedAt = await this.newestChange(root, changed.filter((c) => c.status !== "deleted").map((c) => c.path));
@@ -242,6 +258,7 @@ export class ChangeService {
       affectedTruncated,
       relatedTests,
       memories: memoryRows.sort((a, b) => Number(b.verified) - Number(a.verified) || a.title.localeCompare(b.title)).slice(0, MAX_MEMORIES),
+      decisionChecks,
       testEvidence,
       history,
       risk,
@@ -263,6 +280,10 @@ export class ChangeService {
     }
     return newest;
   }
+}
+
+function isDecisionCategory(c: string): c is DecisionCheck["category"] {
+  return (DECISION_CATEGORIES as readonly string[]).includes(c);
 }
 
 function* chunks<T>(items: readonly T[], size: number): Generator<T[]> {

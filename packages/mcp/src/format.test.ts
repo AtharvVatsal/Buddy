@@ -208,6 +208,7 @@ const change = (over: Partial<ChangeAnalysis> = {}): ChangeAnalysis => ({
   affectedTruncated: false,
   relatedTests: [{ path: "src/a.test.ts", origin: "detected", reason: "this test imports the file", isTest: true, forFile: "src/a.ts" }],
   memories: [{ id: "m", title: "Keep it pure", category: "convention", verified: true, path: "src/a.ts" }],
+  decisionChecks: [],
   testEvidence: { changedAt: "2026-10-31T10:05:00.000Z", testRunObserved: false, lastResult: null, lastAt: null },
   history: { failedToolCalls: 0, sessions: 0, files: [] },
   risk: {
@@ -250,5 +251,29 @@ describe("formatImpact", () => {
 
   it("says when no related test was found", () => {
     expect(formatImpact(change({ relatedTests: [] }))).toContain("Buddy found no test related to the changed files.");
+  });
+
+  it("asks the agent to check its change against the decisions it touches, quoting them, before other notes", () => {
+    const out = formatImpact(
+      change({
+        memories: [
+          { id: "d", title: "Tokens expire after 15 minutes", category: "restriction", verified: true, path: "src/a.ts" },
+          { id: "l", title: "Trim before compare", category: "debugging_lesson", verified: true, path: "src/a.ts" },
+        ],
+        decisionChecks: [
+          { id: "d", title: "Tokens expire after 15 minutes", category: "restriction", status: "active", verified: true, excerpt: "Never issue a token valid for longer.", paths: ["src/a.ts"], deletedPaths: [] },
+          { id: "o", title: "Old layout", category: "architecture", status: "outdated", verified: true, excerpt: "x", paths: ["src/b.ts"], deletedPaths: ["src/b.ts"] },
+        ],
+      }),
+    );
+    expect(out).toContain("## Check the change against these decisions");
+    expect(out).toContain("[restriction] Tokens expire after 15 minutes — about src/a.ts");
+    expect(out).toContain("      Never issue a token valid for longer.");
+    expect(out).toContain("[architecture] Old layout (marked outdated) — about src/b.ts (deleted by this change)");
+    expect(out).toMatch(/cannot tell whether the change agrees/);
+    expect(out.indexOf("## Check the change")).toBeLessThan(out.indexOf("## Notes about these files"));
+    // listed once: the restriction is not repeated under the other notes
+    expect(out.match(/Tokens expire after 15 minutes/g)).toHaveLength(1);
+    expect(out).toContain("[debugging_lesson] Trim before compare");
   });
 });

@@ -199,6 +199,14 @@ export function formatImpact(c: ChangeAnalysis): string {
   }
   lines.push(...more(25, c.changed.length));
 
+  if (c.decisionChecks.length) {
+    lines.push("", "## Check the change against these decisions", "   Buddy cannot tell whether the change agrees with them, only that it touches the files they are about.");
+    for (const d of c.decisionChecks) {
+      const about = d.paths.map((p) => (d.deletedPaths.includes(p) ? `${p} (deleted by this change)` : p)).join(", ");
+      lines.push(`   [${d.category}] ${d.title}${d.status === "outdated" ? " (marked outdated)" : ""} — about ${about}`, ...d.excerpt.split("\n").slice(0, 4).map((l) => `      ${l}`));
+    }
+  }
+
   const sources = c.affected.filter((a) => !a.isTest);
   if (sources.length) {
     lines.push("", `## Files that depend on the change (${sources.length}${c.affectedTruncated ? "+" : ""}, through imports)`);
@@ -212,7 +220,9 @@ export function formatImpact(c: ChangeAnalysis): string {
   }
   if (c.testEvidence.testRunObserved) lines.push("", `A test command was seen after the change; its result: ${c.testEvidence.lastResult === "not_reported" ? "not reported by the agent" : c.testEvidence.lastResult}.`);
   else if (c.testEvidence.changedAt) lines.push("", "No test command has been seen running since the change.");
-  if (c.memories.length) lines.push("", "## Notes about these files", ...c.memories.slice(0, 8).map((m) => `   [${m.category}] ${m.title} (${m.path})`));
+  const checked = new Set(c.decisionChecks.map((d) => d.id));
+  const otherNotes = c.memories.filter((m) => !checked.has(m.id));
+  if (otherNotes.length) lines.push("", "## Notes about these files", ...otherNotes.slice(0, 8).map((m) => `   [${m.category}] ${m.title} (${m.path})`));
 
   if (c.risk) {
     lines.push("", `## Attention: ${c.risk.level} (${c.risk.score}/100)`);

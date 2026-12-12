@@ -182,6 +182,25 @@ export const RiskAssessmentSchema = z.object({
 });
 export type RiskAssessment = z.infer<typeof RiskAssessmentSchema>;
 
+/** Note categories that state how the project should be; a change to their files deserves a second look. */
+export const DECISION_CATEGORIES = ["restriction", "decision", "architecture", "convention"] as const;
+
+export const DecisionCheckSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  category: z.enum(DECISION_CATEGORIES),
+  /** Outdated notes are still listed (the developer marked them, but they may still matter), labelled. */
+  status: z.enum(["active", "outdated"]),
+  verified: z.boolean(),
+  /** The start of the note, so the reader can compare without opening it. */
+  excerpt: z.string(),
+  /** Changed files this note is about. */
+  paths: z.array(z.string()),
+  /** The subset of `paths` that the change deletes. */
+  deletedPaths: z.array(z.string()),
+});
+export type DecisionCheck = z.infer<typeof DecisionCheckSchema>;
+
 export const ChangeAnalysisSchema = z.object({
   /** False when the project is not a git repository: there is no way to know what changed. */
   isGitRepo: z.boolean(),
@@ -196,6 +215,11 @@ export const ChangeAnalysisSchema = z.object({
   relatedTests: z.array(RelatedFileSchema.extend({ forFile: z.string() })),
   /** Memories linked to the changed files, as a reminder of decisions and lessons. */
   memories: z.array(z.object({ id: z.string(), title: z.string(), category: z.string(), verified: z.boolean(), path: z.string() })),
+  /**
+   * Decisions, restrictions, architecture notes and conventions about files this change touches — one entry per
+   * note. Buddy cannot tell whether the change agrees with a note, only that it touches what the note is about.
+   */
+  decisionChecks: z.array(DecisionCheckSchema),
   /** What recorded agent sessions show about tests since the change. */
   testEvidence: z.object({
     /** The newest modification time among the changed files, if known. */

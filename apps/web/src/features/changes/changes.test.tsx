@@ -101,6 +101,33 @@ describe("the Changes page: what changed and what it affects", () => {
     expect(section.getByRole("link", { name: /Suggested caveat/ })).toHaveTextContent("awaiting review");
   });
 
+  it("puts the decisions a change touches first, quoting them, and doesn't repeat them under the other notes", async () => {
+    await open(
+      makeChanges({
+        memories: [
+          { id: "m1", title: "Tokens expire after 15 minutes", category: "restriction", verified: true, path: "src/auth.ts" },
+          { id: "m2", title: "Trim before compare", category: "debugging_lesson", verified: true, path: "src/auth.ts" },
+        ],
+        decisionChecks: [
+          { id: "m1", title: "Tokens expire after 15 minutes", category: "restriction", status: "active", verified: true, excerpt: "Never issue a token valid for longer.", paths: ["src/auth.ts"], deletedPaths: [] },
+          { id: "m3", title: "Agent's idea", category: "decision", status: "outdated", verified: false, excerpt: "x", paths: ["src/old.ts"], deletedPaths: ["src/old.ts"] },
+        ],
+      }),
+    );
+    const section = within(await screen.findByRole("region", { name: "Decisions this change touches (2)" }));
+    expect(section.getByText(/can't tell whether the change agrees/)).toBeInTheDocument();
+    expect(section.getByRole("link", { name: /Tokens expire after 15 minutes/ })).toHaveAttribute("href", "/memory?m=m1");
+    expect(section.getByText("Never issue a token valid for longer.")).toBeInTheDocument();
+    expect(section.getByText("Restriction")).toBeInTheDocument();
+    const second = section.getByRole("link", { name: /Agent's idea/ }).closest("li")!;
+    expect(second).toHaveTextContent("awaiting review");
+    expect(second).toHaveTextContent("marked outdated");
+    expect(second).toHaveTextContent("src/old.ts (deleted)");
+    const notes = within(screen.getByRole("region", { name: "Notes about these files" }));
+    expect(notes.queryByText(/Tokens expire/)).not.toBeInTheDocument();
+    expect(notes.getByRole("link", { name: /Trim before compare/ })).toBeInTheDocument();
+  });
+
   it("warns when the code has never been analysed, and points to where to do it", async () => {
     await open(makeChanges({ analysisCompletedAt: null }));
     expect(await screen.findByText(/The code hasn't been analysed yet/)).toBeInTheDocument();

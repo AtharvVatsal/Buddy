@@ -10,6 +10,7 @@ import {
   type Memory,
 } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
+import { clip } from "../../lib/text";
 import { toTaskQuery } from "../memory/fts-query";
 import type { MemoryFilters, MemoryService } from "../memory/service";
 
@@ -31,13 +32,6 @@ interface Candidate {
   tier: number;
   rank: number;
   why: string[];
-}
-
-function clip(text: string, cap: number): { text: string; truncated: boolean } {
-  if (text.length <= cap) return { text, truncated: false };
-  const cut = text.slice(0, cap);
-  const lastBreak = Math.max(cut.lastIndexOf("\n"), cut.lastIndexOf(". "), cut.lastIndexOf(" "));
-  return { text: `${(lastBreak > cap * 0.6 ? cut.slice(0, lastBreak) : cut).trimEnd()}…`, truncated: true };
 }
 
 /** Rough stem so "authenticating" still counts as matching "authentication" when explaining a hit. */

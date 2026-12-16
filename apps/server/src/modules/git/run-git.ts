@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 
 export type GitResult =
   | { ok: true; stdout: string }
-  | { ok: false; reason: "git_missing" | "not_a_repo" | "failed" | "timeout"; stderr: string };
+  | { ok: false; reason: "git_missing" | "not_a_repo" | "failed" | "timeout"; stderr: string; /** Git's exit code, when it ran and exited. */ code?: number; /** The output passed `maxBuffer`. */ tooLarge?: true };
 
 const MAX_BUFFER = 8 * 1024 * 1024;
 
@@ -29,7 +29,8 @@ export function runGit(cwd: string, args: readonly string[], timeoutMs = 10_000,
         if (err.code === "ENOENT") return resolve({ ok: false, reason: "git_missing", stderr: "" });
         if (err.killed) return resolve({ ok: false, reason: "timeout", stderr });
         if (/not a git repository/i.test(stderr)) return resolve({ ok: false, reason: "not_a_repo", stderr });
-        resolve({ ok: false, reason: "failed", stderr });
+        if ((err.code as string | number | undefined) === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return resolve({ ok: false, reason: "failed", stderr, tooLarge: true });
+        resolve({ ok: false, reason: "failed", stderr, ...(typeof err.code === "number" ? { code: err.code } : {}) });
       },
     );
   });

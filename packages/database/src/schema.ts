@@ -355,7 +355,7 @@ export const KB_REF_KINDS = ["branch", "remote_branch", "tag"] as const;
 export const KB_REF_EVENT_KINDS = ["created", "fast_forward", "rewritten", "deleted"] as const;
 export const KB_DOC_KINDS = ["instructions", "adr", "readme", "other"] as const;
 export const KB_NODE_KINDS = ["milestone", "decision", "fix", "branch_line", "module", "person"] as const;
-export const KB_EDGE_KINDS = ["part_of", "fixes", "diverged_from", "integrates", "documents", "about", "co_change", "authored"] as const;
+export const KB_EDGE_KINDS = ["part_of", "fixes", "reverts", "diverged_from", "integrates", "documents", "about", "co_change", "authored"] as const;
 export const KB_ENDPOINT_TYPES = ["node", "commit", "file", "doc", "memory", "ref", "person"] as const;
 export const KB_ORIGINS = ["observed", "inferred"] as const;
 export const KB_INSIGHT_KINDS = ["project_summary", "history", "milestone", "decision", "branch_purpose", "commit_explanation", "answer", "risk_note"] as const;
@@ -399,6 +399,8 @@ export const kbSnapshots = sqliteTable(
     docsLeftOut: integer("docs_left_out").notNull().default(0),
     /** The branch milestones and branch lines are read along (a full ref name); null when none could be told. */
     defaultBranch: text("default_branch"),
+    /** Version of the rules that built the derived data (co-change, fixes, milestones…) as of this run; a newer Buddy rebuilds. */
+    derivedVersion: integer("derived_version").notNull().default(0),
     error: text("error"),
   },
   (t) => [index("kb_snapshots_project_idx").on(t.projectId, t.startedAt)],

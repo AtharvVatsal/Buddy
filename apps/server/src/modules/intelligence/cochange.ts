@@ -40,12 +40,3 @@ export function rebuildCoChange(db: BuddyDb, projectId: string): { pairs: number
     return { pairs: inserted.changes, skippedCommits: skipped?.n ?? 0 };
   });
 }
-
-/** Whether the project has commits but no co-change edges yet (collected before counting existed, or never counted). */
-export function coChangeMissing(db: BuddyDb, projectId: string): boolean {
-  const row = db.get<{ commits: number; edges: number }>(sql`
-    SELECT (SELECT count(*) FROM kb_commits WHERE project_id = ${projectId}) AS commits,
-           (SELECT count(*) FROM kb_edges WHERE project_id = ${projectId} AND kind = 'co_change') AS edges
-  `);
-  return !!row && row.commits > 1 && row.edges === 0;
-}

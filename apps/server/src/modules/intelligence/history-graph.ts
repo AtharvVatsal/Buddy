@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { kbCommitParents, kbCommits, type BuddyDb } from "@buddy/database";
 
@@ -72,4 +73,12 @@ export function loadGraph(db: BuddyDb, projectId: string): HistoryGraph {
     .all();
   for (const r of rows) parents.get(r.child)?.push(r.parent);
   return new HistoryGraph(parents);
+}
+
+/**
+ * A node id that depends only on what the node is (project, kind, natural key): rebuilding derived nodes gives an
+ * unchanged node the same id, so anything that refers to it keeps working.
+ */
+export function stableNodeId(projectId: string, kind: string, key: string): string {
+  return createHash("sha256").update(`${projectId}\0${kind}\0${key}`).digest("hex").slice(0, 32);
 }

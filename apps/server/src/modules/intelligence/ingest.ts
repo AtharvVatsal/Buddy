@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { kbCommitCoauthors, kbCommitFiles, kbCommitParents, kbCommits, kbIdentities, kbMergeConflicts, kbRefEvents, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
-import { coChangeMissing, rebuildCoChange } from "./cochange";
+import { rebuildCoChange } from "./cochange";
+import { rebuildRelations } from "./relations";
 import { registerDocs } from "./docs";
 import { resolvePeople } from "./people";
 import {
@@ -41,6 +42,11 @@ interface ActiveRun {
 
 const DEFAULT_BATCH = 250; // ~10 KB of command line, well under Windows' limit
 const MERGE_BATCH = 50; // each merge is merged again in memory: keep a step short
+/**
+ * Version of the rules behind the derived data (co-change counts, fix links…). Raise it when a rule changes or a new
+ * kind of derived data is added: the next run of every project then rebuilds it, history changed or not.
+ */
+export const DERIVED_VERSION = 2;
 
 /** A Git read failure, in words for the developer. */
 function describe(r: Extract<GitRead<unknown>, { ok: false }>): string {
@@ -163,14 +169,17 @@ export class HistoryIngestService {
       if (signal.aborted) return this.interrupted(snapshotId);
       await this.reconcileRefs(projectId, snapshotId, root, refs, signal);
       if (signal.aborted) return this.interrupted(snapshotId);
-      // counts depend only on which commits are reachable: recount when that changed
-      if (added > 0 || reachabilityChanged > 0 || coChangeMissing(this.db, projectId)) rebuildCoChange(this.db, projectId);
+      // derived data depends only on which commits are reachable (and on the rules): rebuild when either changed
+      if (added > 0 || reachabilityChanged > 0 || this.previousDerivedVersion(projectId) < DERIVED_VERSION) {
+        rebuildCoChange(this.db, projectId);
+        rebuildRelations(this.db, projectId, this.clock);
+      }
       const docs = head ? must(await registerDocs(this.db, projectId, root, head, snapshotId, { clock: this.clock, ...(this.opts.readBlobs ? { readBlobs: this.opts.readBlobs } : {}) })) : null;
       if (signal.aborted) return this.interrupted(snapshotId);
 
       this.db
         .update(kbSnapshots)
-        .set({ status: "completed", finishedAt: this.clock(), head, refsDigest: digest(refs), isShallow: shallow, commitsAdded: added, refsSeen: refs.length, docsLeftOut: docs?.leftOut ?? 0, defaultBranch: mainBranch })
+        .set({ status: "completed", finishedAt: this.clock(), head, refsDigest: digest(refs), isShallow: shallow, commitsAdded: added, refsSeen: refs.length, docsLeftOut: docs?.leftOut ?? 0, defaultBranch: mainBranch, derivedVersion: DERIVED_VERSION })
         .where(eq(kbSnapshots.id, snapshotId))
         .run();
     } catch (err) {
@@ -179,6 +188,18 @@ export class HistoryIngestService {
       const message = err instanceof Error ? err.message : String(err);
       this.db.update(kbSnapshots).set({ status: "failed", finishedAt: this.clock(), error: message.slice(0, 500) }).where(eq(kbSnapshots.id, snapshotId)).run();
     }
+  }
+
+  /** The derived-data version of the project's latest completed run; 0 before any. */
+  private previousDerivedVersion(projectId: string): number {
+    const row = this.db
+      .select({ v: kbSnapshots.derivedVersion })
+      .from(kbSnapshots)
+      .where(and(eq(kbSnapshots.projectId, projectId), eq(kbSnapshots.status, "completed")))
+      .orderBy(desc(kbSnapshots.startedAt), desc(sql`rowid`))
+      .limit(1)
+      .get();
+    return row?.v ?? 0;
   }
 
   private interrupted(snapshotId: string): void {

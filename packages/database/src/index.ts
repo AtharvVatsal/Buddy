@@ -28,6 +28,7 @@ export {
   kbIdentities,
   kbIdentityLinks,
   kbMergeConflicts,
+  kbNodes,
   kbPeople,
   kbProjectState,
   kbRefEvents,

@@ -1,0 +1,1 @@
+ALTER TABLE `kb_snapshots` ADD `derived_version` integer DEFAULT 0 NOT NULL;

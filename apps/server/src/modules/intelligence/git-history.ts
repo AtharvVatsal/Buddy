@@ -322,33 +322,55 @@ const BLOB_BATCH = 100; // 100 × 256 KB stays within the output limit
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 /**
- * The text of the given blobs (`cat-file --batch`), by sha. Blobs that are missing, larger than 256 KB or not UTF-8
- * text are left out of the result.
+ * The text of each requested object (`cat-file --batch`), in request order: a blob sha, or `<commit>:<path>` for a
+ * file as it was in a commit. Null for an object that is missing, not a blob, larger than 256 KB or not UTF-8 text.
  */
-export async function readBlobs(root: string, shas: readonly string[]): Promise<GitRead<Map<string, string>>> {
-  const out = new Map<string, string>();
-  for (let i = 0; i < shas.length; i += BLOB_BATCH) {
-    const batch = shas.slice(i, i + BLOB_BATCH);
+export async function readObjects(root: string, specs: readonly string[]): Promise<GitRead<(string | null)[]>> {
+  const out: (string | null)[] = [];
+  for (let i = 0; i < specs.length; i += BLOB_BATCH) {
+    const batch = specs.slice(i, i + BLOB_BATCH);
     const r = await runGitRaw(root, ["cat-file", "--batch"], batch.map((s) => `${s}\n`).join(""), BATCH_TIMEOUT_MS, BATCH_MAX_BUFFER);
     if (!r.ok) return fail(r);
     const buf = r.stdout;
     let at = 0;
-    while (at < buf.length) {
+    for (let k = 0; k < batch.length; k++) {
       const eol = buf.indexOf(0x0a, at);
-      if (eol < 0) break;
-      const [sha = "", type = "", size = ""] = buf.subarray(at, eol).toString("utf8").split(" ");
+      if (eol < 0) {
+        out.push(null);
+        continue;
+      }
+      const header = buf.subarray(at, eol).toString("utf8");
       at = eol + 1;
-      if (type === "missing" || size === "") continue;
-      const n = Number(size);
-      const content = buf.subarray(at, at + n);
-      at += n + 1; // the content is followed by a newline
-      if (type !== "blob" || n > MAX_BLOB_BYTES) continue;
+      // "<sha> <type> <size>" for an object, "<request> missing" (or "ambiguous") otherwise
+      const m = /^[0-9a-f]+ (\w+) (\d+)$/.exec(header);
+      if (!m) {
+        out.push(null);
+        continue;
+      }
+      const size = Number(m[2]);
+      const content = buf.subarray(at, at + size);
+      at += size + 1; // the content is followed by a newline
+      if (m[1] !== "blob" || size > MAX_BLOB_BYTES) {
+        out.push(null);
+        continue;
+      }
       try {
-        out.set(sha, utf8.decode(content));
+        out.push(utf8.decode(content));
       } catch {
-        // not UTF-8 text: no title or status can be read from it
+        out.push(null); // not UTF-8 text
       }
     }
   }
+  return { ok: true, value: out };
+}
+
+/** The text of the given blobs, by sha; blobs `readObjects` gives null for are left out. */
+export async function readBlobs(root: string, shas: readonly string[]): Promise<GitRead<Map<string, string>>> {
+  const r = await readObjects(root, shas);
+  if (!r.ok) return r;
+  const out = new Map<string, string>();
+  r.value.forEach((text, i) => {
+    if (text !== null) out.set(shas[i]!, text);
+  });
   return { ok: true, value: out };
 }

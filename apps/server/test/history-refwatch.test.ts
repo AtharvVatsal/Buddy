@@ -149,7 +149,10 @@ describe("with the real file system", () => {
     const watcher = new RefWatcher({ projects: () => [{ id: "p", rootPath: dir }], start: (id) => void started.push(id), isRunning: () => false, quietMs: 100, maxWaitMs: 500 });
     watcher.sync();
     try {
-      await new Promise((r) => setTimeout(r, 200));
+      // macOS can deliver events from just before the watch began (the repository was created a moment ago):
+      // let those pass, then count only what follows the working-tree change
+      await new Promise((r) => setTimeout(r, 800));
+      started.length = 0;
       writeFileSync(join(dir, "src", "a.ts"), "x");
       await new Promise((r) => setTimeout(r, 600));
       expect(started).toEqual([]);

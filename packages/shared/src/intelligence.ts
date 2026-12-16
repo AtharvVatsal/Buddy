@@ -55,3 +55,60 @@ export const UpdateIntelligenceStateSchema = z
   .strict()
   .refine((v) => v.enabled !== undefined || v.collectionPaused !== undefined, { message: "Nothing to change: give enabled or collectionPaused" });
 export type UpdateIntelligenceState = z.infer<typeof UpdateIntelligenceStateSchema>;
+
+/** A commit as history answers show it. */
+export const CommitRefSchema = z.object({
+  sha: z.string(),
+  subject: z.string(),
+  authoredAt: z.string().datetime(),
+  /** The author's resolved person; null when the identity isn't linked to one. */
+  person: z.string().nullable(),
+});
+export type CommitRef = z.infer<typeof CommitRefSchema>;
+
+export const PersonCountSchema = z.object({ personId: z.string(), name: z.string(), bot: z.boolean(), commits: z.number().int().nonnegative() });
+export type PersonCount = z.infer<typeof PersonCountSchema>;
+
+const PathCountSchema = z.object({ path: z.string(), commits: z.number().int().nonnegative() });
+
+/**
+ * How a file evolved, from the commits a branch or tag reaches. `changesWith` comes from the co-change counts (pairs
+ * seen in at least two commits of at most 50 files); `renamedFrom` lists earlier names recorded by renames into it.
+ */
+export const FileHistorySchema = z.object({
+  path: z.string(),
+  commits: z.number().int().nonnegative(),
+  firstCommit: CommitRefSchema.nullable(),
+  lastCommit: CommitRefSchema.nullable(),
+  linesAdded: z.number().int().nonnegative(),
+  linesRemoved: z.number().int().nonnegative(),
+  renamedFrom: z.array(z.string()),
+  people: z.array(PersonCountSchema),
+  changesWith: z.array(PathCountSchema),
+});
+export type FileHistory = z.infer<typeof FileHistorySchema>;
+
+export const ModuleSummarySchema = z.object({
+  module: z.string(),
+  /** Files ever changed in it, deleted ones included. */
+  files: z.number().int().nonnegative(),
+  commits: z.number().int().nonnegative(),
+  linesAdded: z.number().int().nonnegative(),
+  linesRemoved: z.number().int().nonnegative(),
+  lastChangedAt: z.string().datetime().nullable(),
+  people: z.number().int().nonnegative(),
+});
+export type ModuleSummary = z.infer<typeof ModuleSummarySchema>;
+
+/** A module's history; `changesWith` lists files outside the module that change with files inside it. */
+export const ModuleHistorySchema = FileHistorySchema.omit({ path: true, renamedFrom: true }).extend({ module: z.string(), files: z.array(PathCountSchema) });
+export type ModuleHistory = z.infer<typeof ModuleHistorySchema>;
+
+/** Commits that touched a note's files, before and after the note was written (by commit time). */
+export const MemoryCommitsSchema = z.object({
+  files: z.array(z.string()),
+  before: z.array(CommitRefSchema),
+  after: z.array(CommitRefSchema),
+  afterCount: z.number().int().nonnegative(),
+});
+export type MemoryCommits = z.infer<typeof MemoryCommitsSchema>;

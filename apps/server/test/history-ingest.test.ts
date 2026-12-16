@@ -52,7 +52,7 @@ const db = () => t.database.db;
 const latest = (id: string) => db().select().from(kbSnapshots).where(eq(kbSnapshots.projectId, id)).orderBy(desc(kbSnapshots.startedAt), desc(sql`rowid`)).limit(1).get()!;
 const commits = (id: string) => db().select().from(kbCommits).where(eq(kbCommits.projectId, id)).all();
 const refs = (id: string) => db().select().from(kbRefs).where(eq(kbRefs.projectId, id)).all();
-const events = (id: string) => db().select().from(kbRefEvents).where(eq(kbRefEvents.projectId, id)).all();
+const events = (id: string) => db().select().from(kbRefEvents).where(eq(kbRefEvents.projectId, id)).orderBy(sql`rowid`).all();
 
 describe("collecting a repository's history", () => {
   it("stores commits, parents, files, people and refs, and records the run", async () => {
@@ -137,6 +137,27 @@ describe("collecting a repository's history", () => {
     const byShas = new Map(commits(id).map((x) => [x.sha, x]));
     expect(byShas.get(spike)).toMatchObject({ reachable: false });
     expect(byShas.get(feature)).toMatchObject({ reachable: true }); // still reachable through the merge
+  });
+
+  it("is not confused by a detached HEAD or by branch names that look like paths", async () => {
+    const dir = repo("shop");
+    const a = commit(dir, "a", { "a.ts": "a\n" });
+    git(dir, "checkout", "-q", "-b", "feature/login/v2");
+    const b = commit(dir, "b", { "b.ts": "b\n" });
+    git(dir, "checkout", "-q", "--detach", a);
+    const id = await project(dir);
+
+    const snap = await collect(id);
+    expect(snap).toMatchObject({ status: "completed", head: a, commitsAdded: 2 });
+    expect(refs(id).map((r) => [r.name, r.tipSha]).sort()).toEqual([
+      ["refs/heads/feature/login/v2", b],
+      ["refs/heads/main", a],
+    ]);
+
+    git(dir, "checkout", "-q", "feature/login/v2");
+    const c = commit(dir, "c", { "c.ts": "c\n" });
+    await collect(id);
+    expect(events(id).at(-1)).toMatchObject({ refName: "refs/heads/feature/login/v2", kind: "fast_forward", oldSha: b, newSha: c });
   });
 
   it("says when a clone is shallow", async () => {
@@ -276,7 +297,7 @@ describe("interruptions and overlapping runs", () => {
     expect(db().select().from(kbSnapshots).where(eq(kbSnapshots.projectId, id)).all()).toEqual([]);
   });
 
-  it("reads a history of hundreds of commits in batches", async () => {
+  it("reads a history of hundreds of commits in batches, answering other requests meanwhile", async () => {
     const dir = repo("big");
     // fast-import builds 300 commits in one go
     const lines: string[] = [];
@@ -291,6 +312,10 @@ describe("interruptions and overlapping runs", () => {
     const id = await project(dir);
     const big = new HistoryIngestService(db(), () => dir, { batchSize: 64 });
     big.start(id);
+    // the run gives way between batches: other requests are answered while it is still going
+    const health = await t.call("/api/health");
+    expect(health.statusCode).toBe(200);
+    expect(big.isRunning(id)).toBe(true);
     await big.idle();
     expect(latest(id)).toMatchObject({ status: "completed", commitsAdded: 300 });
     expect(commits(id)).toHaveLength(300);

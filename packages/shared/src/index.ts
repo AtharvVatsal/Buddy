@@ -12,3 +12,4 @@ export * from "./integrations";
 export * from "./codebase";
 export * from "./settings";
 export * from "./attention";
+export * from "./intelligence";

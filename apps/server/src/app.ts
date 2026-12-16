@@ -20,6 +20,8 @@ import { contextPreviewRoutes } from "./modules/context/routes";
 import { ChangeService } from "./modules/codeintel/changes";
 import { AttentionService } from "./modules/attention/service";
 import { attentionRoutes } from "./modules/attention/routes";
+import { IntelligenceService } from "./modules/intelligence/service";
+import { intelligenceRoutes } from "./modules/intelligence/routes";
 import { CodeQueries } from "./modules/codeintel/graph";
 import { codeIntelRoutes } from "./modules/codeintel/routes";
 import { CodeIntelService } from "./modules/codeintel/service";
@@ -178,6 +180,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
       await api.register(projectRoutes({ projects, git, index, codeIntel, codeQueries, onProjectsChanged: () => watcher.sync() }));
       await api.register(codeIntelRoutes({ projects, codeIntel, queries: codeQueries, changes }));
       await api.register(attentionRoutes({ projects, attention }));
+      await api.register(intelligenceRoutes({ projects, intelligence: new IntelligenceService(database.db) }));
       await api.register(indexRoutes({ projects, index, autoReindex: (id) => watcher.status(id) }));
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(docSuggestionRoutes({ projects, suggestions: docSuggestions }));

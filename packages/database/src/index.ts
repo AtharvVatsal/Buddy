@@ -19,6 +19,7 @@ export {
   files,
   fileSymbols,
   indexRuns,
+  kbProjectState,
   memories,
   memoryFiles,
   projects,

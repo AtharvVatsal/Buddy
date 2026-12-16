@@ -9,7 +9,7 @@ import { CODEX_HOOK_EVENTS, HOOK_MARKER } from "../src/modules/integrations/clau
 import { FakeCodexCli } from "./fake-codex";
 import { createGitRepo, createTestApp, TEST_TOKEN } from "./helpers";
 
-const real = (p: string) => realpathSync(p);
+const real = (p: string) => realpathSync.native(p);
 const dirs: string[] = [];
 const temp = (name: string) => {
   const d = real(mkdtempSync(join(tmpdir(), `buddy-${name}-`)));

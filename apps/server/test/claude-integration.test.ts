@@ -11,7 +11,7 @@ import { HOOK_EVENTS, HOOK_MARKER, parseSettings } from "../src/modules/integrat
 import { FakeClaudeCli } from "./fake-claude";
 import { createGitRepo, createTestApp, TEST_PORT, TEST_TOKEN, type TestApp } from "./helpers";
 
-const real = (p: string) => realpathSync(p);
+const real = (p: string) => realpathSync.native(p);
 const dirs: string[] = [];
 const temp = (name: string) => {
   const d = real(mkdtempSync(join(tmpdir(), `buddy-${name}-`)));

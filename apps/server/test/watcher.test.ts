@@ -140,7 +140,7 @@ describe("with the real file system", () => {
   });
 
   it("notices a file written in a subfolder", async () => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), "buddy-watch-")));
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), "buddy-watch-")));
     mkdirSync(join(dir, "src"));
     const started: string[] = [];
     const watcher = new IndexWatcher({ index: { start: (id: string) => void started.push(id), isRunning: () => false }, projects: () => [{ id: "p", rootPath: dir! }], enabled: () => true, quietMs: 150, maxWaitMs: 2000 });

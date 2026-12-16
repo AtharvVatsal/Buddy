@@ -8,7 +8,7 @@ let t: TestApp;
 let dist: string;
 
 beforeEach(async () => {
-  dist = realpathSync(mkdtempSync(join(tmpdir(), "buddy-dist-")));
+  dist = realpathSync.native(mkdtempSync(join(tmpdir(), "buddy-dist-")));
   mkdirSync(join(dist, "assets"));
   writeFileSync(join(dist, "index.html"), "<!doctype html><title>Buddy</title><div id=root></div>");
   writeFileSync(join(dist, "assets", "app-1.js"), "console.log('one')");

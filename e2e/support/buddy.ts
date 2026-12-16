@@ -10,7 +10,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CLI = join(ROOT, "packages", "cli", "bin", "buddy.mjs");
 
 export function tempDir(name: string): string {
-  return realpathSync(mkdtempSync(join(tmpdir(), `buddy-e2e-${name}-`)));
+  return realpathSync.native(mkdtempSync(join(tmpdir(), `buddy-e2e-${name}-`)));
 }
 
 export function freePort(): Promise<number> {

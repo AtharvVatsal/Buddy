@@ -11,7 +11,7 @@ import { createGitRepo } from "./helpers";
 
 const dirs: string[] = [];
 const temp = (name: string) => {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), `buddy-${name}-`)));
+  const d = realpathSync.native(mkdtempSync(join(tmpdir(), `buddy-${name}-`)));
   dirs.push(d);
   return d;
 };

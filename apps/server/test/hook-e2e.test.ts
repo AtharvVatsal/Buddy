@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SessionDetailSchema, SessionListSchema } from "@buddy/shared";
@@ -38,7 +38,7 @@ beforeEach(async () => {
   writeFiles(projectDir, { "src/calc.js": "x\n" });
   projectId = (await t.call({ method: "POST", url: "/api/projects", payload: { path: projectDir } })).json().id;
 
-  dataDir = realpathSync(mkdtempSync(join(tmpdir(), "buddy-hook-data-")));
+  dataDir = realpathSync.native(mkdtempSync(join(tmpdir(), "buddy-hook-data-")));
   writeFileSync(join(dataDir, "agent-token"), TEST_TOKEN);
 });
 afterEach(async () => {
@@ -48,8 +48,15 @@ afterEach(async () => {
 
 /** The captured Claude Code payloads, re-pointed at the real temp project. */
 function payloads(): Record<string, any>[] {
+  // The capture was made on Windows. Re-point the folder and turn the backslashes in the rest of each path into this
+  // platform's separator: on Linux and macOS ".../demo\notes.txt" names a file next to the project, not in it.
+  const swapPath = (v: string): string =>
+    v
+      .split(fixture.fakeCwd)
+      .map((part, i) => (i === 0 ? part : projectDir + part.replace(/^[^\s"']*/, (rest) => rest.split("\\").join(sep))))
+      .join("");
   const swap = (v: any): any =>
-    typeof v === "string" ? v.split(fixture.fakeCwd).join(projectDir) : Array.isArray(v) ? v.map(swap) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)])) : v;
+    typeof v === "string" ? swapPath(v) : Array.isArray(v) ? v.map(swap) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)])) : v;
   const all = (fixture.payloads as Record<string, any>[]).map(swap);
   // The capture lists the Edit last (it came from a different run); in a real session it happens before Stop/SessionEnd.
   const edit = all.pop()!;

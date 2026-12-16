@@ -285,7 +285,7 @@ describe("the stdio server, as an agent would launch it", () => {
 
   /** A data dir containing the token file, as the real server creates it. */
   function dataDirWithToken(): string {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "buddy-data-")));
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "buddy-data-")));
     writeFileSync(join(dir, TOKEN_FILE_NAME), `${TEST_TOKEN}\n`);
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
     return dir;

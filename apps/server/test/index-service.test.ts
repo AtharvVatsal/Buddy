@@ -11,7 +11,7 @@ let workDir: string;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  workDir = realpathSync(mkdtempSync(join(tmpdir(), "buddy-index-")));
+  workDir = realpathSync.native(mkdtempSync(join(tmpdir(), "buddy-index-")));
 });
 afterEach(() => {
   db.close();

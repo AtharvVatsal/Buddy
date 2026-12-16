@@ -31,7 +31,7 @@ export interface TestApp {
 }
 
 export async function createTestApp(overrides: Partial<Config> = {}, extra: { watchFiles?: WatchFn } = {}): Promise<TestApp> {
-  const workDir = realpathSync(mkdtempSync(join(tmpdir(), "buddy-test-")));
+  const workDir = realpathSync.native(mkdtempSync(join(tmpdir(), "buddy-test-")));
   const config: Config = {
     host: "127.0.0.1",
     port: TEST_PORT,

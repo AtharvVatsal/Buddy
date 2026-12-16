@@ -442,7 +442,8 @@ export const kbIdentityLinks = sqliteTable(
 
 /**
  * One row per commit Buddy has seen. The integer id is the full-text index's stable key (an implicit rowid may change
- * on VACUUM). Commits that stop being reachable from any ref are marked, not deleted.
+ * on VACUUM). Commits that stop being reachable from any ref are marked, not deleted. Messages are searchable through
+ * `kb_commits_fts`, kept in sync by triggers (migration `*_kb_commits_fts.sql`); never write to it directly.
  */
 export const kbCommits = sqliteTable(
   "kb_commits",

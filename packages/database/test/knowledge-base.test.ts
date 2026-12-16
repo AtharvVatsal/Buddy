@@ -127,3 +127,45 @@ describe("the Knowledge Base tables", () => {
     ).toThrow(/UNIQUE/);
   });
 });
+
+describe("searching commit messages", () => {
+  const search = (h: DatabaseHandle, q: string) =>
+    (sql(h).prepare("select c.sha from kb_commits_fts f join kb_commits c on c.id = f.rowid where kb_commits_fts match ? order by c.sha").all(q) as { sha: string }[]).map((r) => r.sha);
+  const addCommit = (h: DatabaseHandle, project: string, sha: string, subject: string, body = "") =>
+    sql(h)
+      .prepare("insert into kb_commits (project_id, sha, authored_at, committed_at, subject, body, parent_count, is_merge, reachable) values (?, ?, 1, 1, ?, ?, 1, 0, 1)")
+      .run(project, sha, subject, body);
+
+  it("runs on a SQLite build with FTS5", () => {
+    handle = openDatabase(":memory:");
+    const options = (sql(handle).prepare("pragma compile_options").all() as { compile_options: string }[]).map((r) => r.compile_options);
+    expect(options).toContain("ENABLE_FTS5");
+  });
+
+  it("finds commits by words in their subject or body, with stemming", () => {
+    handle = openDatabase(":memory:");
+    fillProject(handle, "p1");
+    addCommit(handle, "p1", "c2", "Switch sessions to cookies", "Authenticating with tokens leaked into logs.");
+    addCommit(handle, "p1", "c3", "Tidy the README");
+    expect(search(handle, "cookie")).toEqual(["c2"]);
+    expect(search(handle, "authentication")).toEqual(["c2"]);
+    expect(search(handle, "orders")).toEqual(["c1"]);
+  });
+
+  it("follows edits and deletions, including a removed project's commits", () => {
+    handle = openDatabase(":memory:");
+    fillProject(handle, "p1");
+    fillProject(handle, "p2");
+    addCommit(handle, "p1", "c2", "Switch sessions to cookies");
+    sql(handle).exec("update kb_commits set subject = 'Switch sessions to tokens' where sha = 'c2'");
+    expect(search(handle, "cookies")).toEqual([]);
+    expect(search(handle, "tokens")).toEqual(["c2"]);
+
+    sql(handle).exec("delete from kb_commits where sha = 'c2'");
+    expect(search(handle, "tokens")).toEqual([]);
+
+    sql(handle).exec("delete from projects where id = 'p1'");
+    expect(search(handle, "orders")).toEqual(["c1"]); // only p2's commit is left
+    expect((sql(handle).prepare("select count(*) as n from kb_commits_fts").get() as { n: number }).n).toBe(1);
+  });
+});

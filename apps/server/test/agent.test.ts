@@ -126,6 +126,20 @@ describe("resolving a working directory to a project", () => {
     expect(res2.json().project.id).toBe(outer.id);
   });
 
+  // A working directory can name the project through another spelling of a parent folder — a link, or on Windows a
+  // short 8.3 name such as C:\Users\RUNNER~1 — and point into a folder that doesn't exist yet. The existing part is
+  // canonicalised, so it still matches the project's stored path.
+  it("matches a folder that does not exist yet below another spelling of the project's path", async () => {
+    const { id, dir } = await project("proj", { "a.txt": "a" });
+    const alias = join(t.workDir, "alias");
+    symlinkSync(dir, alias, "junction"); // "junction" needs no admin rights on Windows; ignored elsewhere
+    for (const path of [alias, join(alias, "not-created-yet", "deeper")]) {
+      const res = await agent({ url: `/resolve?path=${encodeURIComponent(path)}` });
+      expect(res.statusCode, path).toBe(200);
+      expect(res.json().project.id).toBe(id);
+    }
+  });
+
   it("rejects relative paths and missing parameters", async () => {
     await project("proj");
     expect((await agent({ url: `/resolve?path=${encodeURIComponent("src/a.ts")}` })).statusCode).toBe(404);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
-import { basename, isAbsolute, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { desc, eq } from "drizzle-orm";
 import { projects, type BuddyDb, type ProjectRow } from "@buddy/database";
 import { UpdateProjectInputSchema, type CreateProjectInput, type Project, type UpdateProjectInput } from "@buddy/shared";
@@ -25,6 +25,26 @@ async function toProject(row: ProjectRow): Promise<Project> {
     createdAt: new Date(row.createdAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
   };
+}
+
+/**
+ * `path` with its deepest existing folder canonicalised and the part that doesn't exist (yet) appended as written.
+ * The appended names don't exist, so they can't be links; the existing part may be spelled differently from the
+ * stored project path (a link, or a Windows 8.3 short name), and realpath settles that.
+ */
+async function canonicalExisting(path: string): Promise<string> {
+  const missing: string[] = [];
+  let current = path;
+  for (;;) {
+    try {
+      return join(await realpath(current), ...missing.reverse());
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return path; // nothing along the path exists
+      missing.push(basename(current));
+      current = parent;
+    }
+  }
 }
 
 export class ProjectService {
@@ -84,12 +104,7 @@ export class ProjectService {
    */
   async findContaining(path: string): Promise<{ id: string; name: string; rootPath: string } | null> {
     if (!isAbsolute(path) || path.includes("\0")) return null;
-    let canonical: string;
-    try {
-      canonical = await realpath(path);
-    } catch {
-      canonical = resolve(path); // the folder may not exist (yet); compare textually
-    }
+    const canonical = await canonicalExisting(resolve(path));
     let best: { id: string; name: string; rootPath: string } | null = null;
     for (const p of this.db.select().from(projects).all()) {
       const rel = relative(p.rootPath, canonical);

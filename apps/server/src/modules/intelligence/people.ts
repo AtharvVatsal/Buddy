@@ -138,3 +138,26 @@ export async function resolvePeople(db: BuddyDb, projectId: string, root: string
     }
   });
 }
+
+export interface IdentityPerson {
+  personId: string;
+  name: string;
+  bot: boolean;
+}
+
+// which link names a person: the developer's confirmation first, then .mailmap, then the identity itself
+const LINK_RANK: Record<string, number> = { confirmed: 0, mailmap: 1, own: 2 };
+
+/** Identity id → the person it belongs to (never through a mere suggestion). */
+export function personByIdentity(db: BuddyDb, projectId: string): Map<string, IdentityPerson> {
+  const rows = db
+    .select({ identityId: kbIdentityLinks.identityId, source: kbIdentityLinks.source, personId: kbPeople.id, name: kbPeople.displayName, bot: kbPeople.isBot })
+    .from(kbIdentityLinks)
+    .innerJoin(kbPeople, eq(kbPeople.id, kbIdentityLinks.personId))
+    .where(and(eq(kbPeople.projectId, projectId), inArray(kbIdentityLinks.source, ["own", "mailmap", "confirmed"])))
+    .all()
+    .sort((a, b) => LINK_RANK[a.source]! - LINK_RANK[b.source]!);
+  const out = new Map<string, IdentityPerson>();
+  for (const r of rows) if (!out.has(r.identityId)) out.set(r.identityId, { personId: r.personId, name: r.name, bot: r.bot });
+  return out;
+}

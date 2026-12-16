@@ -1,15 +1,14 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { kbCommitFiles, kbCommits, kbDocs, kbEdges, kbIdentityLinks, kbPeople, memories, memoryFiles, type BuddyDb } from "@buddy/database";
+import { kbCommitFiles, kbCommits, kbDocs, kbEdges, memories, memoryFiles, type BuddyDb } from "@buddy/database";
 import type { CommitRef, FileHistory, KnowledgeDoc, MemoryCommits, ModuleHistory, ModuleSummary, PersonCount } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 import { moduleOf } from "../codeintel/graph";
+import { personByIdentity, type IdentityPerson } from "./people";
 
 const TOP_PEOPLE = 10;
 const TOP_CHANGES_WITH = 10;
 const TOP_FILES = 20;
 const MAX_NOTE_COMMITS = 10;
-// which link names a person: the developer's confirmation first, then .mailmap, then the identity itself
-const LINK_RANK: Record<string, number> = { confirmed: 0, mailmap: 1, own: 2 };
 
 interface FileRow {
   /**
@@ -156,18 +155,8 @@ export class KnowledgeQueries {
       .all();
   }
 
-  /** Identity id → the person it belongs to (never through a mere suggestion). */
-  private people(projectId: string): Map<string, { personId: string; name: string; bot: boolean }> {
-    const rows = this.db
-      .select({ identityId: kbIdentityLinks.identityId, source: kbIdentityLinks.source, personId: kbPeople.id, name: kbPeople.displayName, bot: kbPeople.isBot })
-      .from(kbIdentityLinks)
-      .innerJoin(kbPeople, eq(kbPeople.id, kbIdentityLinks.personId))
-      .where(and(eq(kbPeople.projectId, projectId), inArray(kbIdentityLinks.source, ["own", "mailmap", "confirmed"])))
-      .all()
-      .sort((a, b) => LINK_RANK[a.source]! - LINK_RANK[b.source]!);
-    const out = new Map<string, { personId: string; name: string; bot: boolean }>();
-    for (const r of rows) if (!out.has(r.identityId)) out.set(r.identityId, { personId: r.personId, name: r.name, bot: r.bot });
-    return out;
+  private people(projectId: string): Map<string, IdentityPerson> {
+    return personByIdentity(this.db, projectId);
   }
 
   private ref(c: FileRow, people: Map<string, { name: string }>): CommitRef {

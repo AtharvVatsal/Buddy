@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { kbCommitCoauthors, kbCommitFiles, kbCommitParents, kbCommits, kbIdentities, kbMergeConflicts, kbRefEvents, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
 import { rebuildCoChange } from "./cochange";
+import { rebuildMilestones } from "./milestones";
 import { rebuildRelations } from "./relations";
 import { registerDocs } from "./docs";
 import { resolvePeople } from "./people";
@@ -46,7 +47,7 @@ const MERGE_BATCH = 50; // each merge is merged again in memory: keep a step sho
  * Version of the rules behind the derived data (co-change counts, fix links…). Raise it when a rule changes or a new
  * kind of derived data is added: the next run of every project then rebuilds it, history changed or not.
  */
-export const DERIVED_VERSION = 2;
+export const DERIVED_VERSION = 3;
 
 /** A Git read failure, in words for the developer. */
 function describe(r: Extract<GitRead<unknown>, { ok: false }>): string {
@@ -170,9 +171,14 @@ export class HistoryIngestService {
       await this.reconcileRefs(projectId, snapshotId, root, refs, signal);
       if (signal.aborted) return this.interrupted(snapshotId);
       // derived data depends only on which commits are reachable (and on the rules): rebuild when either changed
-      if (added > 0 || reachabilityChanged > 0 || this.previousDerivedVersion(projectId) < DERIVED_VERSION) {
+      // refs matter too: a new tag adds no commits but can end a milestone
+      const previous = this.previousCompleted(projectId);
+      if (added > 0 || reachabilityChanged > 0 || previous.refsDigest !== digest(refs) || previous.derivedVersion < DERIVED_VERSION) {
         rebuildCoChange(this.db, projectId);
         rebuildRelations(this.db, projectId, this.clock);
+        const tip = mainBranch ? (refs.find((r) => r.name === mainBranch)?.tip ?? null) : null;
+        must(await rebuildMilestones(this.db, projectId, root, tip, { clock: this.clock }));
+        if (signal.aborted) return this.interrupted(snapshotId);
       }
       const docs = head ? must(await registerDocs(this.db, projectId, root, head, snapshotId, { clock: this.clock, ...(this.opts.readBlobs ? { readBlobs: this.opts.readBlobs } : {}) })) : null;
       if (signal.aborted) return this.interrupted(snapshotId);
@@ -190,16 +196,16 @@ export class HistoryIngestService {
     }
   }
 
-  /** The derived-data version of the project's latest completed run; 0 before any. */
-  private previousDerivedVersion(projectId: string): number {
+  /** The project's latest completed run: its derived-data version (0 before any) and refs digest. */
+  private previousCompleted(projectId: string): { derivedVersion: number; refsDigest: string | null } {
     const row = this.db
-      .select({ v: kbSnapshots.derivedVersion })
+      .select({ v: kbSnapshots.derivedVersion, refsDigest: kbSnapshots.refsDigest })
       .from(kbSnapshots)
       .where(and(eq(kbSnapshots.projectId, projectId), eq(kbSnapshots.status, "completed")))
       .orderBy(desc(kbSnapshots.startedAt), desc(sql`rowid`))
       .limit(1)
       .get();
-    return row?.v ?? 0;
+    return { derivedVersion: row?.v ?? 0, refsDigest: row?.refsDigest ?? null };
   }
 
   private interrupted(snapshotId: string): void {

@@ -22,6 +22,8 @@ import { AttentionService } from "./modules/attention/service";
 import { attentionRoutes } from "./modules/attention/routes";
 import { IntelligenceService } from "./modules/intelligence/service";
 import { intelligenceRoutes } from "./modules/intelligence/routes";
+import { HistoryIngestService } from "./modules/intelligence/ingest";
+import { RefWatcher } from "./modules/intelligence/ref-watcher";
 import { CodeQueries } from "./modules/codeintel/graph";
 import { codeIntelRoutes } from "./modules/codeintel/routes";
 import { CodeIntelService } from "./modules/codeintel/service";
@@ -164,12 +166,48 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     onError: (projectId, err) => app.log.warn({ err, projectId }, "file watching stopped for a project"),
   });
   watcher.sync();
+
+  // The project knowledge base: collect each opted-in project's Git history now, and again whenever its refs move.
+  const intelligence = new IntelligenceService(database.db);
+  const history = new HistoryIngestService(database.db, (id) => projects.getRootPath(id), {
+    onError: (projectId, err) => app.log.error({ err, projectId }, "collecting the Git history failed"),
+  });
+  history.recoverInterrupted();
+  const collecting = new Set(intelligence.collectingProjects());
+  const refWatcher = new RefWatcher({
+    projects: () => projects.roots().filter((p) => collecting.has(p.id)),
+    start: (id) => history.start(id),
+    isRunning: (id) => history.isRunning(id),
+    ...(watchFiles ? { watch: watchFiles } : {}),
+    onError: (projectId, err) => app.log.warn({ err, projectId }, "watching a project's Git refs stopped"),
+  });
+  const followCollection = (projectId: string) => {
+    if (intelligence.isCollecting(projectId)) {
+      collecting.add(projectId);
+      history.start(projectId);
+    } else {
+      collecting.delete(projectId);
+      history.cancel(projectId);
+    }
+    refWatcher.sync();
+  };
+  for (const id of collecting) {
+    try {
+      history.start(id);
+    } catch (err) {
+      app.log.error({ err, projectId: id }, "could not start collecting the Git history");
+    }
+  }
+  refWatcher.sync();
+
   const briefing = new BriefingService({ projects, index, codeIntel, queries: codeQueries, memory, settings });
 
   // Stop background work before the caller closes the database.
   app.addHook("onClose", async () => {
     clearInterval(sweepTimer);
     watcher.close();
+    refWatcher.close();
+    await history.shutdown();
     await index.shutdown();
     await codeIntel.shutdown();
   });
@@ -177,10 +215,23 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
   await app.register(
     async (api) => {
       await api.register(healthRoutes(database, pkg.version));
-      await api.register(projectRoutes({ projects, git, index, codeIntel, codeQueries, onProjectsChanged: () => watcher.sync() }));
+      await api.register(
+        projectRoutes({
+          projects,
+          git,
+          index,
+          codeIntel,
+          codeQueries,
+          history,
+          onProjectsChanged: () => {
+            watcher.sync();
+            refWatcher.sync();
+          },
+        }),
+      );
       await api.register(codeIntelRoutes({ projects, codeIntel, queries: codeQueries, changes }));
       await api.register(attentionRoutes({ projects, attention }));
-      await api.register(intelligenceRoutes({ projects, intelligence: new IntelligenceService(database.db) }));
+      await api.register(intelligenceRoutes({ projects, intelligence, collect: (id) => history.start(id), onChanged: followCollection }));
       await api.register(indexRoutes({ projects, index, autoReindex: (id) => watcher.status(id) }));
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(docSuggestionRoutes({ projects, suggestions: docSuggestions }));

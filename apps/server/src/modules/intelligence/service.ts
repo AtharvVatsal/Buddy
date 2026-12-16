@@ -1,10 +1,14 @@
-import { eq } from "drizzle-orm";
-import { kbProjectState, type BuddyDb } from "@buddy/database";
-import type { IntelligenceState, UpdateIntelligenceState } from "@buddy/shared";
+import { and, count, desc, eq, sql } from "drizzle-orm";
+import { kbCommits, kbPeople, kbProjectState, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
+import type { CollectionCoverage, CollectionRun, IntelligenceState, UpdateIntelligenceState } from "@buddy/shared";
+
+const iso = (ms: number) => new Date(ms).toISOString();
+// two runs can start in the same millisecond: then the one stored last is the later one
+const LATEST_FIRST = [desc(kbSnapshots.startedAt), desc(sql`rowid`)];
 
 /**
- * Per-project switches for the project knowledge base. Collecting the knowledge comes later; this service only
- * records whether a project takes part. Turning it off or pausing never deletes anything.
+ * Per-project switches for the project knowledge base, and what collection has gathered so far. Turning it off or
+ * pausing never deletes anything.
  */
 export class IntelligenceService {
   constructor(
@@ -18,8 +22,75 @@ export class IntelligenceService {
     return {
       enabled: row?.enabled ?? false,
       collectionPaused: row?.collectionPaused ?? false,
-      enabledAt: row?.enabledAt != null ? new Date(row.enabledAt).toISOString() : null,
+      enabledAt: row?.enabledAt != null ? iso(row.enabledAt) : null,
+      collection: this.collection(projectId),
     };
+  }
+
+  /** Whether the project's history should be collected now: switched on and not paused. */
+  isCollecting(projectId: string): boolean {
+    const row = this.db.select().from(kbProjectState).where(eq(kbProjectState.projectId, projectId)).get();
+    return !!row?.enabled && !row.collectionPaused;
+  }
+
+  collectingProjects(): string[] {
+    return this.db
+      .select({ id: kbProjectState.projectId })
+      .from(kbProjectState)
+      .where(and(eq(kbProjectState.enabled, true), eq(kbProjectState.collectionPaused, false)))
+      .all()
+      .map((r) => r.id);
+  }
+
+  private collection(projectId: string): IntelligenceState["collection"] {
+    const latest = this.db.select().from(kbSnapshots).where(eq(kbSnapshots.projectId, projectId)).orderBy(...LATEST_FIRST).limit(1).get();
+    const lastRun: CollectionRun | null = latest
+      ? { status: latest.status, startedAt: iso(latest.startedAt), finishedAt: latest.finishedAt != null ? iso(latest.finishedAt) : null, commitsAdded: latest.commitsAdded, error: latest.error }
+      : null;
+    const completed = this.db
+      .select()
+      .from(kbSnapshots)
+      .where(and(eq(kbSnapshots.projectId, projectId), eq(kbSnapshots.status, "completed")))
+      .orderBy(...LATEST_FIRST)
+      .limit(1)
+      .get();
+    if (!completed) return { lastRun, coverage: null, limits: [] };
+
+    const commitCounts = this.db
+      .select({ reachable: kbCommits.reachable, isMerge: kbCommits.isMerge, n: count() })
+      .from(kbCommits)
+      .where(eq(kbCommits.projectId, projectId))
+      .groupBy(kbCommits.reachable, kbCommits.isMerge)
+      .all();
+    const sum = (f: (r: (typeof commitCounts)[number]) => boolean) => commitCounts.filter(f).reduce((n, r) => n + r.n, 0);
+    const people = this.db.select({ isBot: kbPeople.isBot, n: count() }).from(kbPeople).where(eq(kbPeople.projectId, projectId)).groupBy(kbPeople.isBot).all();
+    const refs = this.db
+      .select({ kind: kbRefs.kind, n: count() })
+      .from(kbRefs)
+      .where(and(eq(kbRefs.projectId, projectId), eq(kbRefs.deleted, false)))
+      .groupBy(kbRefs.kind)
+      .all();
+    const refCount = (kind: string) => refs.find((r) => r.kind === kind)?.n ?? 0;
+    const coverage: CollectionCoverage = {
+      asOf: iso(completed.finishedAt ?? completed.startedAt),
+      commits: sum((r) => r.reachable),
+      unreachableCommits: sum((r) => !r.reachable),
+      merges: sum((r) => r.reachable && r.isMerge),
+      people: people.find((r) => !r.isBot)?.n ?? 0,
+      bots: people.find((r) => r.isBot)?.n ?? 0,
+      branches: refCount("branch"),
+      remoteBranches: refCount("remote_branch"),
+      tags: refCount("tag"),
+      shallow: completed.isShallow ?? false,
+      head: completed.head,
+    };
+    const limits = [
+      "Only commits that a branch or tag reaches are read: stashes, and commits dropped before Buddy first looked, aren't included.",
+      "Merge commits are recorded without file changes of their own.",
+    ];
+    if (coverage.shallow) limits.push("This is a shallow clone: commits older than the ones it contains aren't available.");
+    if (coverage.remoteBranches > 0) limits.push("Remote branches are as of the last fetch: Buddy never fetches.");
+    return { lastRun, coverage, limits };
   }
 
   update(projectId: string, change: UpdateIntelligenceState): IntelligenceState {

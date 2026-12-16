@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { kbCommitFiles, kbCommitParents, kbCommits, kbIdentities, kbRefEvents, kbRefs, kbSnapshots } from "@buddy/database";
 import { HistoryIngestService } from "../src/modules/intelligence/ingest";
@@ -48,7 +48,8 @@ async function collect(id: string) {
   return latest(id);
 }
 const db = () => t.database.db;
-const latest = (id: string) => db().select().from(kbSnapshots).where(eq(kbSnapshots.projectId, id)).all().sort((a, b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id)).at(-1)!;
+// two runs can start in the same millisecond: the one stored last is the later one
+const latest = (id: string) => db().select().from(kbSnapshots).where(eq(kbSnapshots.projectId, id)).orderBy(desc(kbSnapshots.startedAt), desc(sql`rowid`)).limit(1).get()!;
 const commits = (id: string) => db().select().from(kbCommits).where(eq(kbCommits.projectId, id)).all();
 const refs = (id: string) => db().select().from(kbRefs).where(eq(kbRefs.projectId, id)).all();
 const events = (id: string) => db().select().from(kbRefEvents).where(eq(kbRefEvents.projectId, id)).all();

@@ -14,12 +14,14 @@ export interface ProjectRoutesDeps {
   codeIntel: Pick<CodeIntelService, "cancel">;
   /** Drops cached analysis views of a removed project. */
   codeQueries: Pick<CodeQueries, "forget">;
+  /** Stops a removed project's history collection (what it stored goes with the project). */
+  history?: { cancel: (projectId: string) => void };
   /** Called after a project is added or removed (the file watcher follows the list). */
   onProjectsChanged?: () => void;
 }
 
 export const projectRoutes =
-  ({ projects, git, index, codeIntel, codeQueries, onProjectsChanged }: ProjectRoutesDeps): FastifyPluginAsync =>
+  ({ projects, git, index, codeIntel, codeQueries, history, onProjectsChanged }: ProjectRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     app.get("/projects", async () => projects.list());
 
@@ -56,6 +58,7 @@ export const projectRoutes =
       const { id } = ProjectIdParamsSchema.parse(req.params);
       index.cancel(id);
       codeIntel.cancel(id);
+      history?.cancel(id);
       projects.remove(id);
       codeQueries.forget(id);
       onProjectsChanged?.();

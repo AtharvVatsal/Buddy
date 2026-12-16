@@ -21,7 +21,7 @@ const update = (id: string, payload: unknown) => t.call({ method: "PUT", url: `/
 describe("knowledge collection switches", () => {
   it("is off for a new project", async () => {
     const id = await addProject();
-    expect(await state(id)).toEqual({ enabled: false, collectionPaused: false, enabledAt: null });
+    expect(await state(id)).toEqual({ enabled: false, collectionPaused: false, enabledAt: null, collection: { lastRun: null, coverage: null, limits: [] } });
   });
 
   it("can be enabled, paused and turned off, and remembers when it was first enabled", async () => {
@@ -38,7 +38,7 @@ describe("knowledge collection switches", () => {
 
     await new Promise((r) => setTimeout(r, 5)); // a later moment, so a reset would show
     await update(id, { enabled: true, collectionPaused: false });
-    expect(await state(id)).toEqual({ enabled: true, collectionPaused: false, enabledAt: first.enabledAt });
+    expect(await state(id)).toMatchObject({ enabled: true, collectionPaused: false, enabledAt: first.enabledAt });
   });
 
   it("keeps projects apart, and forgets the state with the project", async () => {
@@ -60,6 +60,6 @@ describe("knowledge collection switches", () => {
       const res = await update(id, bad);
       expect(res.statusCode, JSON.stringify(bad)).toBe(400);
     }
-    expect(await state(id)).toEqual({ enabled: false, collectionPaused: false, enabledAt: null });
+    expect(await state(id)).toEqual({ enabled: false, collectionPaused: false, enabledAt: null, collection: { lastRun: null, coverage: null, limits: [] } });
   });
 });

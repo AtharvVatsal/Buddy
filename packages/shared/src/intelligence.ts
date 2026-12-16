@@ -5,11 +5,46 @@ import { z } from "zod";
  * stops collecting without forgetting anything. Neither switch ever deletes knowledge. AI reasoning is a separate,
  * app-wide switch that belongs with the model provider's settings.
  */
+/** One collection run over the project's Git history. */
+export const CollectionRunSchema = z.object({
+  status: z.enum(["running", "completed", "failed", "interrupted"]),
+  startedAt: z.string().datetime(),
+  finishedAt: z.string().datetime().nullable(),
+  commitsAdded: z.number().int().nonnegative(),
+  /** Why a failed run failed, in words. */
+  error: z.string().nullable(),
+});
+export type CollectionRun = z.infer<typeof CollectionRunSchema>;
+
+/** What the collected history holds, as of the latest completed run. */
+export const CollectionCoverageSchema = z.object({
+  asOf: z.string().datetime(),
+  commits: z.number().int().nonnegative(),
+  /** Kept from earlier runs although no branch or tag reaches them any more (rebased, amended, branch deleted). */
+  unreachableCommits: z.number().int().nonnegative(),
+  merges: z.number().int().nonnegative(),
+  people: z.number().int().nonnegative(),
+  bots: z.number().int().nonnegative(),
+  branches: z.number().int().nonnegative(),
+  remoteBranches: z.number().int().nonnegative(),
+  tags: z.number().int().nonnegative(),
+  shallow: z.boolean(),
+  /** The commit checked out then; null in a repository without commits. */
+  head: z.string().nullable(),
+});
+export type CollectionCoverage = z.infer<typeof CollectionCoverageSchema>;
+
 export const IntelligenceStateSchema = z.object({
   enabled: z.boolean(),
   collectionPaused: z.boolean(),
   /** The first time it was enabled for the project, kept when it's turned off and on again. */
   enabledAt: z.string().datetime().nullable(),
+  collection: z.object({
+    lastRun: CollectionRunSchema.nullable(),
+    coverage: CollectionCoverageSchema.nullable(),
+    /** What the collected history can't contain, stated plainly. */
+    limits: z.array(z.string()),
+  }),
 });
 export type IntelligenceState = z.infer<typeof IntelligenceStateSchema>;
 

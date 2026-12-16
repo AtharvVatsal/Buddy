@@ -9,7 +9,7 @@ import { HELP, main } from "../src/main";
 
 const dirs: string[] = [];
 const temp = (name: string) => {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), `buddy-cli-${name}-`)));
+  const d = realpathSync.native(mkdtempSync(join(tmpdir(), `buddy-cli-${name}-`)));
   dirs.push(d);
   return d;
 };
@@ -370,5 +370,39 @@ describe("buddy doctor", () => {
     const data = temp("data");
     await diagnose(ctx(), settings(data), deps(sources(temp("s"))));
     expect(existsSync(data) ? readdirSync(data) : []).toEqual([]);
+  });
+});
+
+// The real command, as a service manager or `kill` would stop it. Windows has no catchable SIGTERM (a kill there ends
+// only the one process, which is why the browser tests use `taskkill /T`), so this runs on Linux and macOS.
+describe.skipIf(process.platform === "win32")("buddy start, as a real process", () => {
+  it("stops the server too when it is sent SIGTERM", { timeout: 90_000 }, async () => {
+    const { spawn } = await import("node:child_process");
+    const { createServer } = await import("node:net");
+    const { fileURLToPath } = await import("node:url");
+    const port = await new Promise<number>((ok) => {
+      const s = createServer().listen(0, "127.0.0.1", () => {
+        const p = (s.address() as { port: number }).port;
+        s.close(() => ok(p));
+      });
+    });
+    const bin = fileURLToPath(new URL("../bin/buddy.mjs", import.meta.url));
+    const child = spawn(process.execPath, [bin, "start", "--no-open", "--port", String(port), "--data-dir", join(temp("start"), "buddy")], { stdio: "ignore" });
+    const up = async () => fetch(`http://127.0.0.1:${port}/api/health`).then((r) => r.ok, () => false);
+    const exited = new Promise<void>((done) => child.once("exit", () => done()));
+    try {
+      const deadline = Date.now() + 60_000;
+      while (!(await up())) {
+        if (Date.now() > deadline || child.exitCode !== null) throw new Error("buddy start did not come up");
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      child.kill("SIGTERM");
+      await exited;
+      const gone = Date.now() + 10_000;
+      while ((await up()) && Date.now() < gone) await new Promise((r) => setTimeout(r, 200));
+      expect(await up()).toBe(false);
+    } finally {
+      child.kill("SIGKILL");
+    }
   });
 });

@@ -15,7 +15,7 @@ const MIGRATIONS = fileURLToPath(new URL("../migrations", import.meta.url));
  * (0002 and 0003 arrived together, so "3" never existed). A database at any of these must open with the current code,
  * keep its data, and end up at the current schema.
  */
-const SHIPPED_LEVELS = [1, 2, 4, 5, 6, 7, 8];
+const SHIPPED_LEVELS = [1, 2, 4, 5, 6, 7, 8, 9];
 
 const dirs: string[] = [];
 afterEach(() => {

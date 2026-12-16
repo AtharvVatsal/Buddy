@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 /**
  * Timestamps are integer epoch milliseconds (UTC). The API layer converts them
@@ -337,3 +337,378 @@ export const appSettings = sqliteTable("app_settings", {
   value: text("value").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The project knowledge base.
+// Three layers, all owned by a project and removed with it:
+//   evidence      what Buddy knows from the repository: references, hashes and metadata, never file contents or diffs
+//   graph         how those facts relate, each relation marked observed (from Git/code) or inferred (rule or model)
+//   intelligence  what the reasoning concluded, split into claims that each carry their own label and evidence
+// Git stays the source of truth; content is read from Git or the working tree when it is needed.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export const KB_SNAPSHOT_STATUS_VALUES = ["running", "completed", "failed", "interrupted"] as const;
+export const KB_IDENTITY_LINK_SOURCES = ["mailmap", "suggested", "confirmed"] as const;
+export const KB_CHANGE_KINDS = ["A", "M", "D", "R", "C", "T"] as const;
+export const KB_REF_KINDS = ["branch", "remote_branch", "tag"] as const;
+export const KB_REF_EVENT_KINDS = ["created", "fast_forward", "rewritten", "deleted"] as const;
+export const KB_DOC_KINDS = ["instructions", "adr", "readme", "other"] as const;
+export const KB_NODE_KINDS = ["milestone", "decision", "fix", "branch_line", "module", "person"] as const;
+export const KB_EDGE_KINDS = ["part_of", "fixes", "diverged_from", "integrates", "documents", "about", "co_change", "authored"] as const;
+export const KB_ENDPOINT_TYPES = ["node", "commit", "file", "doc", "memory", "ref", "person"] as const;
+export const KB_ORIGINS = ["observed", "inferred"] as const;
+export const KB_INSIGHT_KINDS = ["project_summary", "history", "milestone", "decision", "branch_purpose", "commit_explanation", "answer", "risk_note"] as const;
+export const KB_REVIEW_STATUS_VALUES = ["unreviewed", "confirmed", "rejected"] as const;
+export const KB_CLAIM_LABELS = ["documented", "observed", "inferred", "hypothetical"] as const;
+export const KB_CONFIDENCE_VALUES = ["low", "medium", "high"] as const;
+export const KB_CLAIM_VALIDATION_VALUES = ["valid", "downgraded"] as const;
+export const KB_EVIDENCE_TYPES = ["commit", "file", "doc", "memory", "session", "ref"] as const;
+export const KB_MESSAGE_ROLES = ["user", "assistant"] as const;
+
+/** Per project: whether knowledge is collected (the AI-reasoning switch is app-wide and lives with the provider settings). */
+export const kbProjectState = sqliteTable("kb_project_state", {
+  projectId: text("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  collectionPaused: integer("collection_paused", { mode: "boolean" }).notNull().default(false),
+  /** The first time it was enabled for the project; kept when it is turned off and on again. */
+  enabledAt: integer("enabled_at"),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+/** One per ingestion run: what Buddy saw, so "what I understood then vs now" can be answered. */
+export const kbSnapshots = sqliteTable(
+  "kb_snapshots",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    status: text("status", { enum: KB_SNAPSHOT_STATUS_VALUES }).notNull(),
+    startedAt: integer("started_at").notNull(),
+    finishedAt: integer("finished_at"),
+    head: text("head"),
+    /** A digest of every ref name and tip, to notice quickly that nothing moved. */
+    refsDigest: text("refs_digest"),
+    isShallow: integer("is_shallow", { mode: "boolean" }),
+    commitsAdded: integer("commits_added").notNull().default(0),
+    refsSeen: integer("refs_seen").notNull().default(0),
+    error: text("error"),
+  },
+  (t) => [index("kb_snapshots_project_idx").on(t.projectId, t.startedAt)],
+);
+
+/** A resolved person; several identities (name + email pairs) may belong to one. */
+export const kbPeople = sqliteTable("kb_people", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  displayName: text("display_name").notNull(),
+  isBot: integer("is_bot", { mode: "boolean" }).notNull().default(false),
+  createdAt: integer("created_at").notNull(),
+});
+
+/** A name + email pair exactly as Git recorded it. */
+export const kbIdentities = sqliteTable(
+  "kb_identities",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+  },
+  (t) => [uniqueIndex("kb_identities_unique").on(t.projectId, t.name, t.email)],
+);
+
+/** Identity → person, and how Buddy knows: the repository's .mailmap, its own suggestion, or the developer. */
+export const kbIdentityLinks = sqliteTable(
+  "kb_identity_links",
+  {
+    identityId: text("identity_id")
+      .notNull()
+      .references(() => kbIdentities.id, { onDelete: "cascade" }),
+    personId: text("person_id")
+      .notNull()
+      .references(() => kbPeople.id, { onDelete: "cascade" }),
+    source: text("source", { enum: KB_IDENTITY_LINK_SOURCES }).notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.identityId, t.personId] }), index("kb_identity_links_person_idx").on(t.personId)],
+);
+
+/**
+ * One row per commit Buddy has seen. The integer id is the full-text index's stable key (an implicit rowid may change
+ * on VACUUM). Commits that stop being reachable from any ref are marked, not deleted.
+ */
+export const kbCommits = sqliteTable(
+  "kb_commits",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    sha: text("sha").notNull(),
+    authorIdentityId: text("author_identity_id").references(() => kbIdentities.id, { onDelete: "set null" }),
+    committerIdentityId: text("committer_identity_id").references(() => kbIdentities.id, { onDelete: "set null" }),
+    authoredAt: integer("authored_at").notNull(),
+    committedAt: integer("committed_at").notNull(),
+    /** Commit messages are the project's own documentation, and small: stored. */
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    parentCount: integer("parent_count").notNull(),
+    isMerge: integer("is_merge", { mode: "boolean" }).notNull(),
+    reachable: integer("reachable", { mode: "boolean" }).notNull().default(true),
+    firstSeenSnapshotId: text("first_seen_snapshot_id").references(() => kbSnapshots.id, { onDelete: "set null" }),
+  },
+  (t) => [uniqueIndex("kb_commits_project_sha_unique").on(t.projectId, t.sha), index("kb_commits_project_time_idx").on(t.projectId, t.committedAt)],
+);
+
+/** Parent links. No foreign key to the parent: in a shallow clone the parent may never be available. */
+export const kbCommitParents = sqliteTable(
+  "kb_commit_parents",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    childSha: text("child_sha").notNull(),
+    parentSha: text("parent_sha").notNull(),
+    position: integer("position").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.childSha, t.position] }), index("kb_commit_parents_parent_idx").on(t.projectId, t.parentSha)],
+);
+
+/** Which files a commit touched, and how. Never the diff itself. */
+export const kbCommitFiles = sqliteTable(
+  "kb_commit_files",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    sha: text("sha").notNull(),
+    path: text("path").notNull(),
+    changeKind: text("change_kind", { enum: KB_CHANGE_KINDS }).notNull(),
+    /** The previous path of a rename or copy. */
+    oldPath: text("old_path"),
+    /** Null for binary files. */
+    added: integer("added"),
+    removed: integer("removed"),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.sha, t.path] }), index("kb_commit_files_path_idx").on(t.projectId, t.path)],
+);
+
+/** Branches, remote-tracking branches (as of the last fetch: Buddy never fetches) and tags. */
+export const kbRefs = sqliteTable(
+  "kb_refs",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: KB_REF_KINDS }).notNull(),
+    tipSha: text("tip_sha").notNull(),
+    firstSeenSnapshotId: text("first_seen_snapshot_id").references(() => kbSnapshots.id, { onDelete: "set null" }),
+    lastSeenSnapshotId: text("last_seen_snapshot_id").references(() => kbSnapshots.id, { onDelete: "set null" }),
+    deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.name] })],
+);
+
+/** How refs moved between snapshots; "rewritten" means the old tip is not an ancestor of the new one. */
+export const kbRefEvents = sqliteTable(
+  "kb_ref_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    snapshotId: text("snapshot_id")
+      .notNull()
+      .references(() => kbSnapshots.id, { onDelete: "cascade" }),
+    refName: text("ref_name").notNull(),
+    kind: text("kind", { enum: KB_REF_EVENT_KINDS }).notNull(),
+    oldSha: text("old_sha"),
+    newSha: text("new_sha"),
+    at: integer("at").notNull(),
+  },
+  (t) => [index("kb_ref_events_project_ref_idx").on(t.projectId, t.refName)],
+);
+
+/** Docs and ADRs by path and blob hash; their text is read from Git or disk when needed. */
+export const kbDocs = sqliteTable(
+  "kb_docs",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    path: text("path").notNull(),
+    blobSha: text("blob_sha").notNull(),
+    title: text("title"),
+    kind: text("kind", { enum: KB_DOC_KINDS }).notNull(),
+    adrStatus: text("adr_status"),
+    firstSeenSnapshotId: text("first_seen_snapshot_id").references(() => kbSnapshots.id, { onDelete: "set null" }),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.path] })],
+);
+
+/** Things the graph is about beyond raw evidence: milestones, decisions, fixes, lines of development… */
+export const kbNodes = sqliteTable(
+  "kb_nodes",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: KB_NODE_KINDS }).notNull(),
+    /** Stable natural key (e.g. a milestone's commit range), so rules can rebuild a node without duplicating it. */
+    key: text("key").notNull(),
+    /** Deterministic attributes as JSON. */
+    attrs: text("attrs").notNull().default("{}"),
+    origin: text("origin", { enum: KB_ORIGINS }).notNull(),
+    /** The insight that proposed the node, for inferred ones. */
+    insightId: text("insight_id").references((): AnySQLiteColumn => kbInsights.id, { onDelete: "set null" }),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("kb_nodes_key_unique").on(t.projectId, t.kind, t.key)],
+);
+
+/**
+ * Typed relations. Endpoints are (type, id) pairs pointing into different tables, so they carry no foreign key; they
+ * are removed with the project, and rebuilt by the rules that made them.
+ */
+export const kbEdges = sqliteTable(
+  "kb_edges",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: KB_EDGE_KINDS }).notNull(),
+    fromType: text("from_type", { enum: KB_ENDPOINT_TYPES }).notNull(),
+    fromId: text("from_id").notNull(),
+    toType: text("to_type", { enum: KB_ENDPOINT_TYPES }).notNull(),
+    toId: text("to_id").notNull(),
+    /** E.g. how often two files changed together. */
+    weight: integer("weight"),
+    origin: text("origin", { enum: KB_ORIGINS }).notNull(),
+    insightId: text("insight_id").references((): AnySQLiteColumn => kbInsights.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    uniqueIndex("kb_edges_unique").on(t.projectId, t.kind, t.fromType, t.fromId, t.toType, t.toId),
+    index("kb_edges_to_idx").on(t.projectId, t.toType, t.toId),
+  ],
+);
+
+/** A developer's conversation about the project. Deleting it removes its messages and its answers. */
+export const kbConversations = sqliteTable(
+  "kb_conversations",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [index("kb_conversations_project_idx").on(t.projectId, t.updatedAt)],
+);
+
+/**
+ * Something the reasoning produced: a summary, an explanation, an answer. Records which provider, model and prompt
+ * version made it, so a provider change regenerates selectively instead of re-reading the history.
+ */
+export const kbInsights = sqliteTable(
+  "kb_insights",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: KB_INSIGHT_KINDS }).notNull(),
+    /** What it is about, e.g. ("node", milestone id) or ("commit", sha); null for project-wide insights. */
+    subjectType: text("subject_type", { enum: KB_ENDPOINT_TYPES }),
+    subjectId: text("subject_id"),
+    text: text("text").notNull(),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    promptVersion: text("prompt_version").notNull(),
+    analysisVersion: integer("analysis_version").notNull(),
+    snapshotId: text("snapshot_id").references(() => kbSnapshots.id, { onDelete: "set null" }),
+    createdAt: integer("created_at").notNull(),
+    /** Evidence it cites changed (moved refs, an edited doc…): still readable, worth regenerating. */
+    stale: integer("stale", { mode: "boolean" }).notNull().default(false),
+    staleReason: text("stale_reason"),
+    supersededBy: text("superseded_by").references((): AnySQLiteColumn => kbInsights.id, { onDelete: "set null" }),
+    /** Answers belong to a conversation and go with it; project-level insights have none. */
+    conversationId: text("conversation_id").references(() => kbConversations.id, { onDelete: "cascade" }),
+    reviewStatus: text("review_status", { enum: KB_REVIEW_STATUS_VALUES }).notNull().default("unreviewed"),
+  },
+  (t) => [index("kb_insights_project_kind_idx").on(t.projectId, t.kind), index("kb_insights_conversation_idx").on(t.conversationId)],
+);
+
+/** One statement within an insight, with its own label, confidence (never a percentage) and evidence. */
+export const kbClaims = sqliteTable(
+  "kb_claims",
+  {
+    id: text("id").primaryKey(),
+    insightId: text("insight_id")
+      .notNull()
+      .references(() => kbInsights.id, { onDelete: "cascade" }),
+    ordinal: integer("ordinal").notNull(),
+    text: text("text").notNull(),
+    label: text("label", { enum: KB_CLAIM_LABELS }).notNull(),
+    confidence: text("confidence", { enum: KB_CONFIDENCE_VALUES }).notNull(),
+    confidenceReason: text("confidence_reason").notNull(),
+    /** "downgraded": the model's label or citations didn't hold up, and Buddy lowered it. */
+    validation: text("validation", { enum: KB_CLAIM_VALIDATION_VALUES }).notNull(),
+    /** For a hypothetical claim: what it is an alternative to. */
+    alternativeTo: text("alternative_to"),
+  },
+  (t) => [index("kb_claims_insight_idx").on(t.insightId, t.ordinal)],
+);
+
+/** What a claim rests on. Notes and sessions carry no foreign key: if one disappears the claim becomes stale, not lost. */
+export const kbClaimEvidence = sqliteTable(
+  "kb_claim_evidence",
+  {
+    claimId: text("claim_id")
+      .notNull()
+      .references(() => kbClaims.id, { onDelete: "cascade" }),
+    ordinal: integer("ordinal").notNull(),
+    refType: text("ref_type", { enum: KB_EVIDENCE_TYPES }).notNull(),
+    sha: text("sha"),
+    path: text("path"),
+    lineStart: integer("line_start"),
+    lineEnd: integer("line_end"),
+    blobSha: text("blob_sha"),
+    memoryId: text("memory_id"),
+    sessionId: text("session_id"),
+    refName: text("ref_name"),
+    snapshotId: text("snapshot_id"),
+    /** The part the evidence plays, e.g. "introduces", "documents the reason". */
+    role: text("role"),
+  },
+  (t) => [primaryKey({ columns: [t.claimId, t.ordinal] })],
+);
+
+export const kbMessages = sqliteTable(
+  "kb_messages",
+  {
+    id: text("id").primaryKey(),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => kbConversations.id, { onDelete: "cascade" }),
+    role: text("role", { enum: KB_MESSAGE_ROLES }).notNull(),
+    /** The developer's question; null for an answer, whose content is its insight. */
+    text: text("text"),
+    insightId: text("insight_id").references(() => kbInsights.id, { onDelete: "set null" }),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [index("kb_messages_conversation_idx").on(t.conversationId, t.createdAt)],
+);

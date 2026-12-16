@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { kbCommitCoauthors, kbCommitFiles, kbCommitParents, kbCommits, kbIdentities, kbRefEvents, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
+import { resolvePeople } from "./people";
 import { headCommit, isAncestor, isShallow, listReachable, listRefs, readCommits, type GitRead, type HistoryCommit, type HistoryRef } from "./git-history";
 
 export interface HistoryIngestOptions {
@@ -132,6 +133,8 @@ export class HistoryIngestService {
       if (signal.aborted) return this.interrupted(snapshotId);
 
       this.updateReachability(projectId, new Set(reachable));
+      await resolvePeople(this.db, projectId, root, this.newId, this.clock);
+      if (signal.aborted) return this.interrupted(snapshotId);
       await this.reconcileRefs(projectId, snapshotId, root, refs, signal);
       if (signal.aborted) return this.interrupted(snapshotId);
 

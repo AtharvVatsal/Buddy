@@ -91,6 +91,14 @@ export async function isAncestor(root: string, ancestor: string, descendant: str
   return fail(r);
 }
 
+/** The commit HEAD points at, or null in a repository with no commits yet. */
+export async function headCommit(root: string): Promise<GitRead<string | null>> {
+  const r = await runGit(root, ["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
+  if (r.ok) return { ok: true, value: r.stdout.trim() };
+  if (r.reason === "failed" && r.code === 1) return { ok: true, value: null };
+  return fail(r);
+}
+
 export async function isShallow(root: string): Promise<GitRead<boolean>> {
   const r = await runGit(root, ["rev-parse", "--is-shallow-repository"]);
   if (!r.ok) return fail(r);

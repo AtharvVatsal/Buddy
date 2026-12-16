@@ -1,0 +1,1 @@
+ALTER TABLE `kb_snapshots` ADD `default_branch` text;

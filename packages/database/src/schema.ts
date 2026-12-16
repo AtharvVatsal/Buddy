@@ -397,6 +397,8 @@ export const kbSnapshots = sqliteTable(
     refsSeen: integer("refs_seen").notNull().default(0),
     /** Docs beyond the registry's limit, counted but not stored. */
     docsLeftOut: integer("docs_left_out").notNull().default(0),
+    /** The branch milestones and branch lines are read along (a full ref name); null when none could be told. */
+    defaultBranch: text("default_branch"),
     error: text("error"),
   },
   (t) => [index("kb_snapshots_project_idx").on(t.projectId, t.startedAt)],

@@ -5,6 +5,7 @@ import { coChangeMissing, rebuildCoChange } from "./cochange";
 import { registerDocs } from "./docs";
 import { resolvePeople } from "./people";
 import {
+  defaultBranch,
   gitVersion,
   headCommit,
   isAncestor,
@@ -136,6 +137,7 @@ export class HistoryIngestService {
       const refs = must(await listRefs(root));
       const shallow = must(await isShallow(root));
       const head = must(await headCommit(root));
+      const mainBranch = must(await defaultBranch(root, refs));
       const reachable = must(await listReachable(root));
       if (signal.aborted) return this.interrupted(snapshotId);
 
@@ -168,7 +170,7 @@ export class HistoryIngestService {
 
       this.db
         .update(kbSnapshots)
-        .set({ status: "completed", finishedAt: this.clock(), head, refsDigest: digest(refs), isShallow: shallow, commitsAdded: added, refsSeen: refs.length, docsLeftOut: docs?.leftOut ?? 0 })
+        .set({ status: "completed", finishedAt: this.clock(), head, refsDigest: digest(refs), isShallow: shallow, commitsAdded: added, refsSeen: refs.length, docsLeftOut: docs?.leftOut ?? 0, defaultBranch: mainBranch })
         .where(eq(kbSnapshots.id, snapshotId))
         .run();
     } catch (err) {

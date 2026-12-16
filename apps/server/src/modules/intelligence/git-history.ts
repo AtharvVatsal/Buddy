@@ -91,6 +91,34 @@ export async function isAncestor(root: string, ancestor: string, descendant: str
   return fail(r);
 }
 
+const CONVENTIONAL_DEFAULTS = ["main", "master", "trunk", "develop"];
+
+/**
+ * The branch the project's main line of development lives on, as a full ref name: `origin/HEAD`'s branch (the local
+ * one when it exists), else main / master / trunk / develop, else the checked-out branch; null when none applies
+ * (e.g. a detached HEAD in a repository with none of those names).
+ */
+export async function defaultBranch(root: string, refs: readonly HistoryRef[]): Promise<GitRead<string | null>> {
+  const names = new Set(refs.map((r) => r.name));
+  const symref = async (name: string): Promise<GitRead<string | null>> => {
+    const r = await runGit(root, ["symbolic-ref", "-q", name]);
+    if (r.ok) return { ok: true, value: r.stdout.trim() };
+    if (r.reason === "failed" && r.code === 1) return { ok: true, value: null };
+    return fail(r);
+  };
+  const remoteHead = await symref("refs/remotes/origin/HEAD");
+  if (!remoteHead.ok) return remoteHead;
+  if (remoteHead.value) {
+    const local = `refs/heads/${remoteHead.value.replace(/^refs\/remotes\/origin\//, "")}`;
+    if (names.has(local)) return { ok: true, value: local };
+    if (names.has(remoteHead.value)) return { ok: true, value: remoteHead.value };
+  }
+  for (const n of CONVENTIONAL_DEFAULTS) if (names.has(`refs/heads/${n}`)) return { ok: true, value: `refs/heads/${n}` };
+  const head = await symref("HEAD");
+  if (!head.ok) return head;
+  return { ok: true, value: head.value && names.has(head.value) ? head.value : null };
+}
+
 /** The commit HEAD points at, or null in a repository with no commits yet. */
 export async function headCommit(root: string): Promise<GitRead<string | null>> {
   const r = await runGit(root, ["rev-parse", "--verify", "-q", "HEAD^{commit}"]);

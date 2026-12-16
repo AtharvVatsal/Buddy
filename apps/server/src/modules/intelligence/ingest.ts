@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { kbCommitCoauthors, kbCommitFiles, kbCommitParents, kbCommits, kbIdentities, kbMergeConflicts, kbRefEvents, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
 import { rebuildCoChange } from "./cochange";
+import { rebuildBranchLines } from "./branches";
 import { rebuildMilestones } from "./milestones";
 import { rebuildRelations } from "./relations";
 import { registerDocs } from "./docs";
@@ -47,7 +48,7 @@ const MERGE_BATCH = 50; // each merge is merged again in memory: keep a step sho
  * Version of the rules behind the derived data (co-change counts, fix links…). Raise it when a rule changes or a new
  * kind of derived data is added: the next run of every project then rebuilds it, history changed or not.
  */
-export const DERIVED_VERSION = 3;
+export const DERIVED_VERSION = 4;
 
 /** A Git read failure, in words for the developer. */
 function describe(r: Extract<GitRead<unknown>, { ok: false }>): string {
@@ -178,6 +179,7 @@ export class HistoryIngestService {
         rebuildRelations(this.db, projectId, this.clock);
         const tip = mainBranch ? (refs.find((r) => r.name === mainBranch)?.tip ?? null) : null;
         must(await rebuildMilestones(this.db, projectId, root, tip, { clock: this.clock }));
+        rebuildBranchLines(this.db, projectId, tip, this.clock);
         if (signal.aborted) return this.interrupted(snapshotId);
       }
       const docs = head ? must(await registerDocs(this.db, projectId, root, head, snapshotId, { clock: this.clock, ...(this.opts.readBlobs ? { readBlobs: this.opts.readBlobs } : {}) })) : null;

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { kbCommitFiles, kbCommits, kbEdges, kbNodes, kbRefs, type BuddyDb } from "@buddy/database";
 import { moduleOf } from "../codeintel/graph";
 import type { GitRead } from "./git-history";
@@ -179,7 +179,16 @@ export async function rebuildMilestones(db: BuddyDb, projectId: string, root: st
   });
 
   db.transaction(() => {
-    db.delete(kbEdges).where(and(eq(kbEdges.projectId, projectId), eq(kbEdges.kind, "part_of"), eq(kbEdges.toType, "node"), eq(kbEdges.origin, "observed"))).run();
+    db.delete(kbEdges)
+      .where(
+        and(
+          eq(kbEdges.projectId, projectId),
+          eq(kbEdges.kind, "part_of"),
+          eq(kbEdges.origin, "observed"),
+          sql`${kbEdges.toId} IN (SELECT id FROM kb_nodes WHERE project_id = ${projectId} AND kind = 'milestone')`,
+        ),
+      )
+      .run();
     db.delete(kbNodes).where(and(eq(kbNodes.projectId, projectId), eq(kbNodes.kind, "milestone"), eq(kbNodes.origin, "observed"))).run();
     for (const n of nodes) {
       db.insert(kbNodes).values({ id: n.id, projectId, kind: "milestone", key: n.key, attrs: JSON.stringify(n.attrs), origin: "observed", createdAt: now, updatedAt: now }).run();

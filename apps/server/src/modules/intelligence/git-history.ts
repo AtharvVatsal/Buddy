@@ -1,5 +1,5 @@
 import type { KB_CHANGE_KINDS, KB_REF_KINDS } from "@buddy/database";
-import { runGit, type GitResult } from "../git/run-git";
+import { runGit, runGitRaw, type GitResult } from "../git/run-git";
 
 /**
  * Read-only access to a repository's history for the project knowledge base. Only `for-each-ref`, `rev-list`, `log`,
@@ -266,6 +266,61 @@ export async function readMergeConflicts(root: string, merges: readonly string[]
       sha,
       paths.filter((p) => conflictHeaders.some((h) => h === `diff --git a/${p} b/${p}` || h.endsWith(` b/${p}`) || h.startsWith(`diff --git a/${p} b/`))),
     );
+  }
+  return { ok: true, value: out };
+}
+
+export interface TreeEntry {
+  path: string;
+  blobSha: string;
+  /** In bytes. */
+  size: number;
+}
+
+/** Every file (blob) in a commit's tree, with its blob sha and size. Submodules and symlinks' targets aren't files here. */
+export async function listTree(root: string, commit: string): Promise<GitRead<TreeEntry[]>> {
+  const r = await runGit(root, ["ls-tree", "-r", "-z", "-l", "--full-tree", commit], LIST_TIMEOUT_MS, LIST_MAX_BUFFER);
+  if (!r.ok) return fail(r);
+  const entries: TreeEntry[] = [];
+  for (const record of r.stdout.split("\0")) {
+    const m = /^\d+ blob ([0-9a-f]+)\s+(\d+)\t(.+)$/s.exec(record);
+    if (m) entries.push({ blobSha: m[1]!, size: Number(m[2]), path: m[3]! });
+  }
+  return { ok: true, value: entries };
+}
+
+export const MAX_BLOB_BYTES = 256 * 1024;
+const BLOB_BATCH = 100; // 100 × 256 KB stays within the output limit
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+
+/**
+ * The text of the given blobs (`cat-file --batch`), by sha. Blobs that are missing, larger than 256 KB or not UTF-8
+ * text are left out of the result.
+ */
+export async function readBlobs(root: string, shas: readonly string[]): Promise<GitRead<Map<string, string>>> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < shas.length; i += BLOB_BATCH) {
+    const batch = shas.slice(i, i + BLOB_BATCH);
+    const r = await runGitRaw(root, ["cat-file", "--batch"], batch.map((s) => `${s}\n`).join(""), BATCH_TIMEOUT_MS, BATCH_MAX_BUFFER);
+    if (!r.ok) return fail(r);
+    const buf = r.stdout;
+    let at = 0;
+    while (at < buf.length) {
+      const eol = buf.indexOf(0x0a, at);
+      if (eol < 0) break;
+      const [sha = "", type = "", size = ""] = buf.subarray(at, eol).toString("utf8").split(" ");
+      at = eol + 1;
+      if (type === "missing" || size === "") continue;
+      const n = Number(size);
+      const content = buf.subarray(at, at + n);
+      at += n + 1; // the content is followed by a newline
+      if (type !== "blob" || n > MAX_BLOB_BYTES) continue;
+      try {
+        out.set(sha, utf8.decode(content));
+      } catch {
+        // not UTF-8 text: no title or status can be read from it
+      }
+    }
   }
   return { ok: true, value: out };
 }

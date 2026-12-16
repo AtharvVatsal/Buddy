@@ -1,0 +1,1 @@
+ALTER TABLE `kb_snapshots` ADD `docs_left_out` integer DEFAULT 0 NOT NULL;

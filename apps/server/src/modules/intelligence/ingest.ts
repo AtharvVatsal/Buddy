@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { kbCommitCoauthors, kbCommitFiles, kbCommitParents, kbCommits, kbIdentities, kbMergeConflicts, kbRefEvents, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
+import { registerDocs } from "./docs";
 import { resolvePeople } from "./people";
 import {
   gitVersion,
@@ -10,6 +11,7 @@ import {
   listReachable,
   listRefs,
   readCommits,
+  readBlobs,
   readMergeConflicts,
   supportsRemergeDiff,
   type GitRead,
@@ -26,6 +28,7 @@ export interface HistoryIngestOptions {
   /** Stand-ins for the Git readers, so tests can play an old or failing Git. */
   gitVersion?: typeof gitVersion;
   readMergeConflicts?: typeof readMergeConflicts;
+  readBlobs?: typeof readBlobs;
 }
 
 interface ActiveRun {
@@ -157,10 +160,12 @@ export class HistoryIngestService {
       if (signal.aborted) return this.interrupted(snapshotId);
       await this.reconcileRefs(projectId, snapshotId, root, refs, signal);
       if (signal.aborted) return this.interrupted(snapshotId);
+      const docs = head ? must(await registerDocs(this.db, projectId, root, head, snapshotId, { clock: this.clock, ...(this.opts.readBlobs ? { readBlobs: this.opts.readBlobs } : {}) })) : null;
+      if (signal.aborted) return this.interrupted(snapshotId);
 
       this.db
         .update(kbSnapshots)
-        .set({ status: "completed", finishedAt: this.clock(), head, refsDigest: digest(refs), isShallow: shallow, commitsAdded: added, refsSeen: refs.length })
+        .set({ status: "completed", finishedAt: this.clock(), head, refsDigest: digest(refs), isShallow: shallow, commitsAdded: added, refsSeen: refs.length, docsLeftOut: docs?.leftOut ?? 0 })
         .where(eq(kbSnapshots.id, snapshotId))
         .run();
     } catch (err) {

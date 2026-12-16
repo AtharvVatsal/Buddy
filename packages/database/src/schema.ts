@@ -395,6 +395,8 @@ export const kbSnapshots = sqliteTable(
     isShallow: integer("is_shallow", { mode: "boolean" }),
     commitsAdded: integer("commits_added").notNull().default(0),
     refsSeen: integer("refs_seen").notNull().default(0),
+    /** Docs beyond the registry's limit, counted but not stored. */
+    docsLeftOut: integer("docs_left_out").notNull().default(0),
     error: text("error"),
   },
   (t) => [index("kb_snapshots_project_idx").on(t.projectId, t.startedAt)],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractCandidates, guessCategory, splitSections } from "../src/modules/memory/doc-import";
+import { adrStatus, extractCandidates, guessCategory, splitSections } from "../src/modules/memory/doc-import";
 
 describe("splitting markdown into sections", () => {
   it("splits at headings, ignoring '#' lines inside fenced code and HTML comments", () => {
@@ -103,5 +103,14 @@ describe("candidates from decision records (ADRs)", () => {
     const [c] = extractCandidates([{ path: "doc/adr/1.md", text: "# Record decisions\nStatus: accepted\n\nWe will keep lightweight ADRs in doc/adr." }]);
     expect(c).toMatchObject({ category: "decision", title: "Record decisions", content: "We will keep lightweight ADRs in doc/adr." });
     expect(extractCandidates([{ path: "doc/adr/2.md", text: "# Old\nStatus: Superseded\n\nText of the old decision here." }])).toEqual([]);
+  });
+});
+
+describe("a decision record's status", () => {
+  it("reads a Status section or a Status: line, and gives null when there is none", () => {
+    expect(adrStatus("# Use SQLite\n\n## Status\n\nAccepted\n\n## Context\nWe need storage.")).toBe("Accepted");
+    expect(adrStatus("# Old\nStatus: Superseded by ADR-0012\n\nText.")).toBe("Superseded by ADR-0012");
+    expect(adrStatus("# Plain\n\nNo status here.")).toBeNull();
+    expect(adrStatus(`# Long\nStatus: ${"x".repeat(200)}`)).toHaveLength(80);
   });
 });

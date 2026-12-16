@@ -104,13 +104,20 @@ export function extractCandidates(docs: DocText[]): DocSuggestion[] {
   return out;
 }
 
+/** A decision record's status: a "## Status" section ("Accepted") or a "Status: accepted" line under the title. */
+export function adrStatus(markdown: string): string | null {
+  const sections = splitSections(markdown);
+  const h1 = sections.find((s) => s.level === 1);
+  const text = sections.find((s) => s.level > 1 && /^status$/i.test(s.heading))?.body ?? /^status:\s*(.+)$/im.exec(h1?.body ?? markdown)?.[1] ?? "";
+  const line = text.split("\n").map((l) => l.trim()).find(Boolean);
+  return line ? line.slice(0, 80) : null;
+}
+
 function fromDecisionRecord(doc: DocText): DocSuggestion | null {
   const sections = splitSections(doc.text);
   const h1 = sections.find((s) => s.level === 1);
   const named = (name: RegExp) => sections.find((s) => s.level > 1 && name.test(s.heading));
-  // "## Status\nAccepted" or a "Status: accepted" line under the title
-  const statusText = named(/^status$/i)?.body ?? /^status:\s*(.+)$/im.exec(h1?.body ?? doc.text)?.[1] ?? "";
-  if (ADR_DROPPED.test(statusText)) return null;
+  if (ADR_DROPPED.test(adrStatus(doc.text) ?? "")) return null;
 
   const heading = h1?.heading ?? doc.path.split("/").pop()!.replace(/\.md$/i, "");
   const decision = named(/^decision( outcome)?$/i)?.body ?? (h1?.body ?? doc.text).replace(/^status:.*$/im, "").trim();

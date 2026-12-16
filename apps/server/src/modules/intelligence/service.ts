@@ -57,10 +57,10 @@ export class IntelligenceService {
     if (!completed) return { lastRun, coverage: null, limits: [] };
 
     const commitCounts = this.db
-      .select({ reachable: kbCommits.reachable, isMerge: kbCommits.isMerge, n: count() })
+      .select({ reachable: kbCommits.reachable, isMerge: kbCommits.isMerge, checked: kbCommits.mergeConflictsChecked, n: count() })
       .from(kbCommits)
       .where(eq(kbCommits.projectId, projectId))
-      .groupBy(kbCommits.reachable, kbCommits.isMerge)
+      .groupBy(kbCommits.reachable, kbCommits.isMerge, kbCommits.mergeConflictsChecked)
       .all();
     const sum = (f: (r: (typeof commitCounts)[number]) => boolean) => commitCounts.filter(f).reduce((n, r) => n + r.n, 0);
     const people = this.db.select({ isBot: kbPeople.isBot, n: count() }).from(kbPeople).where(eq(kbPeople.projectId, projectId)).groupBy(kbPeople.isBot).all();
@@ -76,6 +76,7 @@ export class IntelligenceService {
       commits: sum((r) => r.reachable),
       unreachableCommits: sum((r) => !r.reachable),
       merges: sum((r) => r.reachable && r.isMerge),
+      mergesUnchecked: sum((r) => r.reachable && r.isMerge && !r.checked),
       people: people.find((r) => !r.isBot)?.n ?? 0,
       bots: people.find((r) => r.isBot)?.n ?? 0,
       branches: refCount("branch"),
@@ -88,6 +89,10 @@ export class IntelligenceService {
       "Only commits that a branch or tag reaches are read: stashes, and commits dropped before Buddy first looked, aren't included.",
       "Merge commits are recorded without file changes of their own.",
     ];
+    if (coverage.mergesUnchecked > 0) {
+      const n = coverage.mergesUnchecked;
+      limits.push(`For ${n} ${n === 1 ? "merge, the files it" : "merges, the files they"} had to resolve couldn't be read: that needs Git 2.36 or newer.`);
+    }
     if (coverage.shallow) limits.push("This is a shallow clone: commits older than the ones it contains aren't available.");
     if (coverage.remoteBranches > 0) limits.push("Remote branches are as of the last fetch: Buddy never fetches.");
     return { lastRun, coverage, limits };

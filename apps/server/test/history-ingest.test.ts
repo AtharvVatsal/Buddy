@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { kbCommitFiles, kbCommitParents, kbCommits, kbIdentities, kbRefEvents, kbRefs, kbSnapshots } from "@buddy/database";
+import { kbCommitFiles, kbCommitParents, kbCommits, kbIdentities, kbMergeConflicts, kbRefEvents, kbRefs, kbSnapshots } from "@buddy/database";
 import { HistoryIngestService } from "../src/modules/intelligence/ingest";
 import { createTestApp, git, writeFiles, type TestApp } from "./helpers";
 
@@ -164,6 +164,72 @@ describe("collecting a repository's history", () => {
     const failed = await collect(p);
     expect(failed).toMatchObject({ status: "failed" });
     expect(failed.error).toMatch(/not a Git repository/);
+  });
+});
+
+describe("merge conflicts", () => {
+  /** main and side both change f.txt; the merge resolves it. Returns the merge's sha. */
+  function conflictedMerge(dir: string): string {
+    commit(dir, "base", { "f.txt": "a\n" });
+    git(dir, "checkout", "-q", "-b", "side");
+    commit(dir, "side", { "f.txt": "side\n" });
+    git(dir, "checkout", "-q", "main");
+    commit(dir, "main", { "f.txt": "main\n" });
+    try {
+      git(dir, "merge", "-q", "--no-edit", "side");
+    } catch {
+      // the conflict is the point
+    }
+    writeFiles(dir, { "f.txt": "both\n" });
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "--no-edit");
+    return git(dir, "rev-parse", "HEAD").trim();
+  }
+  const conflicts = (id: string) => db().select().from(kbMergeConflicts).where(eq(kbMergeConflicts.projectId, id)).all();
+  const checked = (id: string, sha: string) => commits(id).find((c) => c.sha === sha)!.mergeConflictsChecked;
+
+  it("records the files a merge had to resolve", async () => {
+    const dir = repo("shop");
+    const merge = conflictedMerge(dir);
+    const id = await project(dir);
+    await collect(id);
+    expect(conflicts(id)).toEqual([{ projectId: id, sha: merge, path: "f.txt" }]);
+    expect(checked(id, merge)).toBe(true);
+  });
+
+  it("leaves a merge unchecked when its conflicts can't be read, and reads them on a later run", async () => {
+    const dir = repo("shop");
+    const merge = conflictedMerge(dir);
+    const id = await project(dir);
+    const failing = new HistoryIngestService(db(), () => dir, { readMergeConflicts: async () => ({ ok: false, reason: "failed", detail: "boom" }) });
+    failing.start(id);
+    await failing.idle();
+    expect(latest(id)).toMatchObject({ status: "completed" });
+    expect(checked(id, merge)).toBe(false);
+    expect(conflicts(id)).toEqual([]);
+
+    await collect(id);
+    expect(checked(id, merge)).toBe(true);
+    expect(conflicts(id)).toHaveLength(1);
+  });
+
+  it("doesn't try with a Git older than 2.36", async () => {
+    const dir = repo("shop");
+    const merge = conflictedMerge(dir);
+    const id = await project(dir);
+    let tried = false;
+    const old = new HistoryIngestService(db(), () => dir, {
+      gitVersion: async () => ({ ok: true, value: "git version 2.30.2" }),
+      readMergeConflicts: async () => {
+        tried = true;
+        return { ok: true, value: new Map() };
+      },
+    });
+    old.start(id);
+    await old.idle();
+    expect(latest(id)).toMatchObject({ status: "completed" });
+    expect(tried).toBe(false);
+    expect(checked(id, merge)).toBe(false);
   });
 });
 

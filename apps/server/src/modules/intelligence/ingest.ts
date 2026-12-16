@@ -1,8 +1,21 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
-import { kbCommitCoauthors, kbCommitFiles, kbCommitParents, kbCommits, kbIdentities, kbRefEvents, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
+import { kbCommitCoauthors, kbCommitFiles, kbCommitParents, kbCommits, kbIdentities, kbMergeConflicts, kbRefEvents, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
 import { resolvePeople } from "./people";
-import { headCommit, isAncestor, isShallow, listReachable, listRefs, readCommits, type GitRead, type HistoryCommit, type HistoryRef } from "./git-history";
+import {
+  gitVersion,
+  headCommit,
+  isAncestor,
+  isShallow,
+  listReachable,
+  listRefs,
+  readCommits,
+  readMergeConflicts,
+  supportsRemergeDiff,
+  type GitRead,
+  type HistoryCommit,
+  type HistoryRef,
+} from "./git-history";
 
 export interface HistoryIngestOptions {
   /** Commits read and stored per step; between steps the event loop is free for other requests. */
@@ -10,6 +23,9 @@ export interface HistoryIngestOptions {
   newId?: () => string;
   clock?: () => number;
   onError?: (projectId: string, err: unknown) => void;
+  /** Stand-ins for the Git readers, so tests can play an old or failing Git. */
+  gitVersion?: typeof gitVersion;
+  readMergeConflicts?: typeof readMergeConflicts;
 }
 
 interface ActiveRun {
@@ -19,6 +35,7 @@ interface ActiveRun {
 }
 
 const DEFAULT_BATCH = 250; // ~10 KB of command line, well under Windows' limit
+const MERGE_BATCH = 50; // each merge is merged again in memory: keep a step short
 
 /** A Git read failure, in words for the developer. */
 function describe(r: Extract<GitRead<unknown>, { ok: false }>): string {
@@ -132,7 +149,10 @@ export class HistoryIngestService {
       }
       if (signal.aborted) return this.interrupted(snapshotId);
 
-      this.updateReachability(projectId, new Set(reachable));
+      const reachableSet = new Set(reachable);
+      await this.readConflicts(projectId, root, reachableSet, signal);
+      if (signal.aborted) return this.interrupted(snapshotId);
+      this.updateReachability(projectId, reachableSet);
       await resolvePeople(this.db, projectId, root, this.newId, this.clock);
       if (signal.aborted) return this.interrupted(snapshotId);
       await this.reconcileRefs(projectId, snapshotId, root, refs, signal);
@@ -185,6 +205,35 @@ export class HistoryIngestService {
       this.db.insert(kbCommitCoauthors).values({ projectId, sha: c.sha, identityId: identities.idFor(co.name, co.email) }).onConflictDoNothing().run();
     }
     return 1;
+  }
+
+  /**
+   * Reads which files the reachable merges not yet checked had to resolve. Never fails the run: with a Git older than
+   * 2.36, or when Git can't do it, the merges stay unchecked (reported as such) and a later run tries again.
+   */
+  private async readConflicts(projectId: string, root: string, reachable: Set<string>, signal: AbortSignal): Promise<void> {
+    const pending = this.db
+      .select({ sha: kbCommits.sha })
+      .from(kbCommits)
+      .where(and(eq(kbCommits.projectId, projectId), eq(kbCommits.isMerge, true), eq(kbCommits.mergeConflictsChecked, false)))
+      .all()
+      .map((r) => r.sha)
+      .filter((sha) => reachable.has(sha));
+    if (pending.length === 0) return;
+    const version = await (this.opts.gitVersion ?? gitVersion)(root);
+    if (!version.ok || !supportsRemergeDiff(version.value)) return;
+    const read = this.opts.readMergeConflicts ?? readMergeConflicts;
+    for (let i = 0; i < pending.length; i += MERGE_BATCH) {
+      const r = await read(root, pending.slice(i, i + MERGE_BATCH));
+      if (signal.aborted || !r.ok) return;
+      this.db.transaction(() => {
+        for (const [sha, paths] of r.value) {
+          for (const path of paths) this.db.insert(kbMergeConflicts).values({ projectId, sha, path }).onConflictDoNothing().run();
+          this.db.update(kbCommits).set({ mergeConflictsChecked: true }).where(and(eq(kbCommits.projectId, projectId), eq(kbCommits.sha, sha))).run();
+        }
+      });
+      await new Promise((r) => setImmediate(r));
+    }
   }
 
   private updateReachability(projectId: string, reachable: Set<string>): void {

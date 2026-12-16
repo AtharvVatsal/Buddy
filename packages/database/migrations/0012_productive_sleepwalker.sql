@@ -1,0 +1,1 @@
+ALTER TABLE `kb_commits` ADD `merge_conflicts_checked` integer DEFAULT false NOT NULL;

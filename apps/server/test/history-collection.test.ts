@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { kbCommits, kbSnapshots } from "@buddy/database";
+import { kbCommits, kbMergeConflicts, kbSnapshots } from "@buddy/database";
 import type { IntelligenceState } from "@buddy/shared";
 import { createTestApp, git, writeFiles, type TestApp } from "./helpers";
 
@@ -71,7 +71,7 @@ describe("when the history is collected", () => {
     const s = await settled(t, id);
     expect(s.collection.lastRun).toMatchObject({ status: "completed", commitsAdded: 2, error: null });
     expect(s.collection.lastRun!.finishedAt).not.toBeNull();
-    expect(s.collection.coverage).toMatchObject({ commits: 2, unreachableCommits: 0, merges: 0, people: 1, bots: 0, branches: 1, remoteBranches: 0, tags: 1, shallow: false, head });
+    expect(s.collection.coverage).toMatchObject({ commits: 2, unreachableCommits: 0, merges: 0, mergesUnchecked: 0, people: 1, bots: 0, branches: 1, remoteBranches: 0, tags: 1, shallow: false, head });
     expect(s.collection.limits).toEqual([
       "Only commits that a branch or tag reaches are read: stashes, and commits dropped before Buddy first looked, aren't included.",
       "Merge commits are recorded without file changes of their own.",
@@ -135,6 +135,36 @@ describe("when the history is collected", () => {
     expect(paused.json().error.message).toMatch(/paused/);
 
     expect((await t.call({ method: "POST", url: `/api/projects/does-not-exist/intelligence/collect` })).statusCode).toBe(404);
+  });
+
+  it("records merge conflicts, and says for how many merges they couldn't be read", async () => {
+    const t = await app();
+    const dir = repo(join(t.workDir, "shop"));
+    commit(dir, "base", { "f.txt": "a\n" });
+    git(dir, "checkout", "-q", "-b", "side");
+    commit(dir, "side", { "f.txt": "side\n" });
+    git(dir, "checkout", "-q", "main");
+    commit(dir, "main", { "f.txt": "main\n" });
+    try {
+      git(dir, "merge", "-q", "--no-edit", "side");
+    } catch {
+      // the conflict is the point
+    }
+    writeFiles(dir, { "f.txt": "both\n" });
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "--no-edit");
+    const id = await addProject(t, dir);
+    await enable(t, id);
+
+    const s = await settled(t, id);
+    expect(s.collection.coverage).toMatchObject({ merges: 1, mergesUnchecked: 0 });
+    expect(t.database.db.select().from(kbMergeConflicts).where(eq(kbMergeConflicts.projectId, id)).all().map((c) => c.path)).toEqual(["f.txt"]);
+
+    // as if Git had been too old to read them
+    t.database.db.update(kbCommits).set({ mergeConflictsChecked: false }).where(eq(kbCommits.projectId, id)).run();
+    const after = await state(t, id);
+    expect(after.collection.coverage).toMatchObject({ merges: 1, mergesUnchecked: 1 });
+    expect(after.collection.limits).toContain("For 1 merge, the files it had to resolve couldn't be read: that needs Git 2.36 or newer.");
   });
 
   it("says why a folder that isn't a Git repository can't be collected", async () => {

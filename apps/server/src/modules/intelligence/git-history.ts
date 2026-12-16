@@ -206,3 +206,66 @@ export function parseCommitLog(output: string): HistoryCommit[] {
   }
   return commits;
 }
+
+/** `--remerge-diff` arrived in Git 2.36. Takes `git version` output. */
+export function supportsRemergeDiff(versionOutput: string): boolean {
+  const m = /git version (\d+)\.(\d+)/.exec(versionOutput);
+  if (!m) return false;
+  const major = Number(m[1]);
+  return major > 2 || (major === 2 && Number(m[2]) >= 36);
+}
+
+export async function gitVersion(root: string): Promise<GitRead<string>> {
+  const r = await runGit(root, ["version"]);
+  return r.ok ? { ok: true, value: r.stdout.trim() } : fail(r);
+}
+
+/**
+ * The files each merge had to resolve: Git re-does the merge (`--remerge-diff`, Git 2.36+) and compares it with the
+ * recorded result. The objects that re-merge needs go to a temporary folder under the object store that Git deletes
+ * afterwards; no ref, index or working-tree file changes, and a repository Git can't write to just fails the read. Files edited by hand during the
+ * merge differ too, so only those Git reports a conflict for count. Paths come from the NUL-separated name list;
+ * the patch only says which of them conflicted. A merge whose output is too large even on its own is left out of
+ * the result, i.e. stays unchecked.
+ */
+export async function readMergeConflicts(root: string, merges: readonly string[], maxBuffer = BATCH_MAX_BUFFER): Promise<GitRead<Map<string, string[]>>> {
+  const out = new Map<string, string[]>();
+  if (merges.length === 0) return { ok: true, value: out };
+  const common = ["-c", "core.quotePath=false", "log", "--no-walk=unsorted", "--remerge-diff", "--format=%x1e%H"];
+  const names = await runGit(root, [...common, "-z", "--name-only", ...merges], BATCH_TIMEOUT_MS, maxBuffer);
+  const patch = names.ok ? await runGit(root, [...common, ...merges], BATCH_TIMEOUT_MS, maxBuffer) : names;
+  if (!patch.ok || !names.ok) {
+    const failed = !names.ok ? names : (patch as Extract<GitResult, { ok: false }>);
+    if (!failed.tooLarge) return fail(failed);
+    if (merges.length === 1) return { ok: true, value: out };
+    const half = Math.ceil(merges.length / 2);
+    for (const part of [merges.slice(0, half), merges.slice(half)]) {
+      const r = await readMergeConflicts(root, part, maxBuffer);
+      if (!r.ok) return r;
+      for (const [sha, paths] of r.value) out.set(sha, paths);
+    }
+    return { ok: true, value: out };
+  }
+
+  const changed = new Map<string, string[]>();
+  for (const chunk of names.stdout.split("\u001e").slice(1)) {
+    const [sha = "", ...paths] = chunk.split("\0").map((t) => t.replace(/^\n+/, ""));
+    changed.set(sha, paths.filter(Boolean));
+  }
+  for (const chunk of patch.stdout.split("\u001e").slice(1)) {
+    const lines = chunk.split("\n");
+    const sha = lines[0]!.trim();
+    const conflictHeaders: string[] = [];
+    let header = "";
+    for (const line of lines) {
+      if (line.startsWith("diff --git ")) header = line;
+      else if (line.startsWith("remerge CONFLICT") && header) conflictHeaders.push(header);
+    }
+    const paths = changed.get(sha) ?? [];
+    out.set(
+      sha,
+      paths.filter((p) => conflictHeaders.some((h) => h === `diff --git a/${p} b/${p}` || h.endsWith(` b/${p}`) || h.startsWith(`diff --git a/${p} b/`))),
+    );
+  }
+  return { ok: true, value: out };
+}

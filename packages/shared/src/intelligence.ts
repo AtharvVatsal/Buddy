@@ -23,6 +23,8 @@ export const CollectionCoverageSchema = z.object({
   /** Kept from earlier runs although no branch or tag reaches them any more (rebased, amended, branch deleted). */
   unreachableCommits: z.number().int().nonnegative(),
   merges: z.number().int().nonnegative(),
+  /** Reachable merges whose resolved files couldn't be read (Git older than 2.36, or Git failed); retried each run. */
+  mergesUnchecked: z.number().int().nonnegative(),
   people: z.number().int().nonnegative(),
   bots: z.number().int().nonnegative(),
   branches: z.number().int().nonnegative(),

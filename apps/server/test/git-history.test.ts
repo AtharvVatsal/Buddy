@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { isAncestor, isShallow, listReachable, listRefs, readCommits } from "../src/modules/intelligence/git-history";
+import { isAncestor, isShallow, listReachable, listRefs, readCommits, readMergeConflicts, supportsRemergeDiff } from "../src/modules/intelligence/git-history";
 import { git, writeFiles } from "./helpers";
 
 let work: string;
@@ -201,5 +201,55 @@ describe("refs and reachability", () => {
     mkdirSync(plain);
     const r = await listRefs(plain);
     expect(r).toMatchObject({ ok: false, reason: "not_a_repo" });
+  });
+});
+
+describe("merge conflicts", () => {
+  /** Merges `side` into the current branch; `resolve` writes the final files before the merge is committed. */
+  function mergeWithConflict(dir: string, side: string, resolve: Record<string, string>, removeFiles: string[] = []): string {
+    try {
+      git(dir, "merge", "-q", "--no-edit", side);
+    } catch {
+      // the conflict is the point
+    }
+    writeFiles(dir, resolve);
+    for (const f of removeFiles) git(dir, "rm", "-q", "--", f);
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "--no-edit");
+    return git(dir, "rev-parse", "HEAD").trim();
+  }
+
+  it("lists the files each merge had to resolve, not hand edits made during the merge", async () => {
+    const dir = repo();
+    commit(dir, "base", { "f.txt": "a\nb\nc\n", "my notes.md": "x\n", "café.txt": "1\n", "gone.txt": "g\n", "calm.txt": "c\n" });
+    git(dir, "checkout", "-q", "-b", "side");
+    commit(dir, "side", { "f.txt": "a\nSIDE\nc\n", "my notes.md": "side\n", "café.txt": "side\n", "gone.txt": "changed\n" });
+    git(dir, "checkout", "-q", "main");
+    writeFiles(dir, { "f.txt": "a\nMAIN\nc\n", "my notes.md": "main\n", "café.txt": "main\n", "calm.txt": "calm, merged cleanly\n" });
+    git(dir, "rm", "-q", "gone.txt");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "main");
+    const conflicted = mergeWithConflict(dir, "side", { "f.txt": "a\nBOTH\nc\n", "my notes.md": "both\n", "café.txt": "both\n", "hand-edit.txt": "added while merging\n" }, ["gone.txt"]);
+
+    git(dir, "checkout", "-q", "-b", "clean");
+    commit(dir, "clean side", { "new.txt": "n\n" });
+    git(dir, "checkout", "-q", "main");
+    commit(dir, "main again", { "other.txt": "o\n" });
+    git(dir, "merge", "-q", "--no-edit", "clean");
+    const clean = git(dir, "rev-parse", "HEAD").trim();
+
+    const found = ok(await readMergeConflicts(dir, [conflicted, clean]));
+    expect([...found.keys()].sort()).toEqual([conflicted, clean].sort());
+    expect(found.get(conflicted)!.sort()).toEqual(["café.txt", "f.txt", "gone.txt", "my notes.md"]);
+    expect(found.get(clean)).toEqual([]);
+  });
+
+  it("knows which Git versions can read them", () => {
+    expect(supportsRemergeDiff("git version 2.36.0")).toBe(true);
+    expect(supportsRemergeDiff("git version 2.56.1.windows.2")).toBe(true);
+    expect(supportsRemergeDiff("git version 3.0.0")).toBe(true);
+    expect(supportsRemergeDiff("git version 2.35.8")).toBe(false);
+    expect(supportsRemergeDiff("git version 1.9.1")).toBe(false);
+    expect(supportsRemergeDiff("something else")).toBe(false);
   });
 });

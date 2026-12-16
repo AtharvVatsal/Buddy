@@ -464,6 +464,8 @@ export const kbCommits = sqliteTable(
     parentCount: integer("parent_count").notNull(),
     isMerge: integer("is_merge", { mode: "boolean" }).notNull(),
     reachable: integer("reachable", { mode: "boolean" }).notNull().default(true),
+    /** Merges only: whether the files it had to resolve were read (kb_merge_conflicts). False also when Git was too old. */
+    mergeConflictsChecked: integer("merge_conflicts_checked", { mode: "boolean" }).notNull().default(false),
     firstSeenSnapshotId: text("first_seen_snapshot_id").references(() => kbSnapshots.id, { onDelete: "set null" }),
   },
   (t) => [uniqueIndex("kb_commits_project_sha_unique").on(t.projectId, t.sha), index("kb_commits_project_time_idx").on(t.projectId, t.committedAt)],

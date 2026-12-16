@@ -348,7 +348,8 @@ export const appSettings = sqliteTable("app_settings", {
 // ---------------------------------------------------------------------------------------------------------------------
 
 export const KB_SNAPSHOT_STATUS_VALUES = ["running", "completed", "failed", "interrupted"] as const;
-export const KB_IDENTITY_LINK_SOURCES = ["mailmap", "suggested", "confirmed"] as const;
+/** "own": the identity is its own person (no .mailmap entry, no confirmed merge). */
+export const KB_IDENTITY_LINK_SOURCES = ["own", "mailmap", "suggested", "confirmed"] as const;
 export const KB_CHANGE_KINDS = ["A", "M", "D", "R", "C", "T"] as const;
 export const KB_REF_KINDS = ["branch", "remote_branch", "tag"] as const;
 export const KB_REF_EVENT_KINDS = ["created", "fast_forward", "rewritten", "deleted"] as const;
@@ -499,6 +500,34 @@ export const kbCommitFiles = sqliteTable(
     removed: integer("removed"),
   },
   (t) => [primaryKey({ columns: [t.projectId, t.sha, t.path] }), index("kb_commit_files_path_idx").on(t.projectId, t.path)],
+);
+
+/** Co-authors named in a commit's `Co-authored-by:` trailers. */
+export const kbCommitCoauthors = sqliteTable(
+  "kb_commit_coauthors",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    sha: text("sha").notNull(),
+    identityId: text("identity_id")
+      .notNull()
+      .references(() => kbIdentities.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.sha, t.identityId] }), index("kb_commit_coauthors_identity_idx").on(t.identityId)],
+);
+
+/** Files a merge commit had to resolve by hand (where Git can tell: 2.36+). Never the resolution itself. */
+export const kbMergeConflicts = sqliteTable(
+  "kb_merge_conflicts",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    sha: text("sha").notNull(),
+    path: text("path").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.sha, t.path] })],
 );
 
 /** Branches, remote-tracking branches (as of the last fetch: Buddy never fetches) and tags. */

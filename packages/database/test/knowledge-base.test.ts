@@ -11,6 +11,8 @@ const KB_TABLES = [
   "kb_commits",
   "kb_commit_parents",
   "kb_commit_files",
+  "kb_commit_coauthors",
+  "kb_merge_conflicts",
   "kb_refs",
   "kb_ref_events",
   "kb_docs",
@@ -53,6 +55,8 @@ function fillProject(h: DatabaseHandle, id: string) {
       values ('${id}', 'c1', '${id}-ident', '${id}-ident', 1, 1, 'Add orders', '', 0, 0, 1, '${id}-snap');
     insert into kb_commit_parents (project_id, child_sha, parent_sha, position) values ('${id}', 'c2', 'c1', 0);
     insert into kb_commit_files (project_id, sha, path, change_kind, old_path, added, removed) values ('${id}', 'c1', 'src/orders.ts', 'A', null, 10, 0);
+    insert into kb_commit_coauthors (project_id, sha, identity_id) values ('${id}', 'c1', '${id}-ident');
+    insert into kb_merge_conflicts (project_id, sha, path) values ('${id}', 'c1', 'src/orders.ts');
     insert into kb_refs (project_id, name, kind, tip_sha, first_seen_snapshot_id, last_seen_snapshot_id, deleted) values ('${id}', 'refs/heads/main', 'branch', 'c1', '${id}-snap', '${id}-snap', 0);
     insert into kb_ref_events (project_id, snapshot_id, ref_name, kind, old_sha, new_sha, at) values ('${id}', '${id}-snap', 'refs/heads/main', 'created', null, 'c1', 1);
     insert into kb_docs (project_id, path, blob_sha, title, kind, adr_status, first_seen_snapshot_id, updated_at) values ('${id}', 'docs/adr/0001.md', 'b1', 'Use PostgreSQL', 'adr', 'accepted', '${id}-snap', 1);

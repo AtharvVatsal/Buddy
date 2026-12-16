@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { kbCommitFiles, kbCommits, kbEdges, kbIdentityLinks, kbPeople, memories, memoryFiles, type BuddyDb } from "@buddy/database";
-import type { CommitRef, FileHistory, MemoryCommits, ModuleHistory, ModuleSummary, PersonCount } from "@buddy/shared";
+import { kbCommitFiles, kbCommits, kbDocs, kbEdges, kbIdentityLinks, kbPeople, memories, memoryFiles, type BuddyDb } from "@buddy/database";
+import type { CommitRef, FileHistory, KnowledgeDoc, MemoryCommits, ModuleHistory, ModuleSummary, PersonCount } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 import { moduleOf } from "../codeintel/graph";
 
@@ -83,6 +83,27 @@ export class KnowledgeQueries {
       .slice(0, TOP_FILES);
     const inside = new Set(perFile.keys());
     return { module, ...this.summarise(projectId, rows), files, changesWith: this.changesWith(projectId, inside) };
+  }
+
+  /** The registered docs, each with the last reachable commit that touched it. */
+  docs(projectId: string): KnowledgeDoc[] {
+    const docs = this.db.select().from(kbDocs).where(eq(kbDocs.projectId, projectId)).all();
+    if (docs.length === 0) return [];
+    const people = this.people(projectId);
+    const last = new Map<string, FileRow>();
+    const paths = docs.map((d) => d.path);
+    for (let i = 0; i < paths.length; i += 400) {
+      for (const r of this.fileRows(projectId, inArray(kbCommitFiles.path, paths.slice(i, i + 400)))) {
+        const seen = last.get(r.path);
+        if (!seen || r.committedAt > seen.committedAt || (r.committedAt === seen.committedAt && r.commitId < seen.commitId)) last.set(r.path, r);
+      }
+    }
+    return docs
+      .map((d) => {
+        const c = last.get(d.path);
+        return { path: d.path, blobSha: d.blobSha, kind: d.kind, title: d.title, adrStatus: d.adrStatus, lastCommit: c ? this.ref(c, people) : null };
+      })
+      .sort((a, b) => (a.path < b.path ? -1 : 1));
   }
 
   memoryCommits(projectId: string, memoryId: string): MemoryCommits {

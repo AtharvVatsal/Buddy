@@ -30,6 +30,8 @@ export const CollectionCoverageSchema = z.object({
   branches: z.number().int().nonnegative(),
   remoteBranches: z.number().int().nonnegative(),
   tags: z.number().int().nonnegative(),
+  /** Docs registered from HEAD (instruction files, decision records, READMEs, other markdown docs). */
+  docs: z.number().int().nonnegative(),
   shallow: z.boolean(),
   /** The commit checked out then; null in a repository without commits. */
   head: z.string().nullable(),
@@ -112,3 +114,28 @@ export const MemoryCommitsSchema = z.object({
   afterCount: z.number().int().nonnegative(),
 });
 export type MemoryCommits = z.infer<typeof MemoryCommitsSchema>;
+
+/** A doc registered from HEAD; its content is read from Git at `blobSha` when needed, never copied. */
+export const KnowledgeDocSchema = z.object({
+  path: z.string(),
+  blobSha: z.string(),
+  kind: z.enum(["instructions", "adr", "readme", "other"]),
+  title: z.string().nullable(),
+  /** Decision records only: their stated status, e.g. "Accepted". */
+  adrStatus: z.string().nullable(),
+  lastCommit: CommitRefSchema.nullable(),
+});
+export type KnowledgeDoc = z.infer<typeof KnowledgeDocSchema>;
+
+/** A project-relative path as Git records it: forward slashes, no `..` segment, not absolute. Never read from disk. */
+const RelativePathSchema = z
+  .string()
+  .min(1)
+  .max(1024)
+  .refine((p) => !p.includes("\\") && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").includes(".."), {
+    message: "Give a path relative to the project, with forward slashes and no '..'",
+  });
+
+export const HistoryPathQuerySchema = z.object({ path: RelativePathSchema });
+export const HistoryModuleQuerySchema = z.object({ module: z.union([z.literal("(root)"), RelativePathSchema]) });
+export const MemoryCommitsParamsSchema = z.object({ id: z.string().min(1), memoryId: z.string().min(1) });

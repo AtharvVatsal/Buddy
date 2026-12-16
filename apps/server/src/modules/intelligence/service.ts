@@ -1,5 +1,7 @@
 import { and, count, desc, eq, sql } from "drizzle-orm";
-import { kbCommits, kbPeople, kbProjectState, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
+import { kbCommits, kbDocs, kbPeople, kbProjectState, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
+import { MAX_DOCS } from "./docs";
+import { MAX_COCHANGE_FILES, MIN_COCHANGE_COMMITS } from "./cochange";
 import type { CollectionCoverage, CollectionRun, IntelligenceState, UpdateIntelligenceState } from "@buddy/shared";
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -31,6 +33,16 @@ export class IntelligenceService {
   isCollecting(projectId: string): boolean {
     const row = this.db.select().from(kbProjectState).where(eq(kbProjectState.projectId, projectId)).get();
     return !!row?.enabled && !row.collectionPaused;
+  }
+
+  /** Whether a collection run has completed for the project, so there is history to answer from. */
+  hasCollected(projectId: string): boolean {
+    return !!this.db
+      .select({ id: kbSnapshots.id })
+      .from(kbSnapshots)
+      .where(and(eq(kbSnapshots.projectId, projectId), eq(kbSnapshots.status, "completed")))
+      .limit(1)
+      .get();
   }
 
   collectingProjects(): string[] {
@@ -82,13 +94,16 @@ export class IntelligenceService {
       branches: refCount("branch"),
       remoteBranches: refCount("remote_branch"),
       tags: refCount("tag"),
+      docs: this.db.select({ n: count() }).from(kbDocs).where(eq(kbDocs.projectId, projectId)).get()?.n ?? 0,
       shallow: completed.isShallow ?? false,
       head: completed.head,
     };
     const limits = [
       "Only commits that a branch or tag reaches are read: stashes, and commits dropped before Buddy first looked, aren't included.",
       "Merge commits are recorded without file changes of their own.",
+      `Files that change together are counted from commits touching at most ${MAX_COCHANGE_FILES} files, and only pairs seen in at least ${MIN_COCHANGE_COMMITS} commits; renamed files aren't followed.`,
     ];
+    if (completed.docsLeftOut > 0) limits.push(`Only the first ${MAX_DOCS.toLocaleString("en")} docs are registered (${completed.docsLeftOut} more weren't).`);
     if (coverage.mergesUnchecked > 0) {
       const n = coverage.mergesUnchecked;
       limits.push(`For ${n} ${n === 1 ? "merge, the files it" : "merges, the files they"} had to resolve couldn't be read: that needs Git 2.36 or newer.`);

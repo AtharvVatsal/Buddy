@@ -1,12 +1,26 @@
 import type { FastifyPluginAsync } from "fastify";
-import { ProjectIdParamsSchema, UpdateIntelligenceStateSchema, type IntelligenceState } from "@buddy/shared";
+import {
+  HistoryModuleQuerySchema,
+  HistoryPathQuerySchema,
+  MemoryCommitsParamsSchema,
+  ProjectIdParamsSchema,
+  UpdateIntelligenceStateSchema,
+  type FileHistory,
+  type IntelligenceState,
+  type KnowledgeDoc,
+  type MemoryCommits,
+  type ModuleHistory,
+  type ModuleSummary,
+} from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 import type { ProjectService } from "../projects/service";
+import type { KnowledgeQueries } from "./queries";
 import type { IntelligenceService } from "./service";
 
 export interface IntelligenceRoutesDeps {
   projects: Pick<ProjectService, "getRootPath">;
   intelligence: IntelligenceService;
+  queries: KnowledgeQueries;
   /** Starts (or queues) a collection run. */
   collect: (projectId: string) => void;
   /** Called after a project's switches change: start or stop collecting, and follow its refs or not. */
@@ -14,13 +28,35 @@ export interface IntelligenceRoutesDeps {
 }
 
 export const intelligenceRoutes =
-  ({ projects, intelligence, collect, onChanged }: IntelligenceRoutesDeps): FastifyPluginAsync =>
+  ({ projects, intelligence, queries, collect, onChanged }: IntelligenceRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     const projectOf = (params: unknown): string => {
       const { id } = ProjectIdParamsSchema.parse(params);
       projects.getRootPath(id); // 404 for unknown projects
       return id;
     };
+
+    /** A project with history to answer from: 404 when unknown, 409 before the first completed run. */
+    const collectedProject = (params: unknown): string => {
+      const id = projectOf(params);
+      if (!intelligence.hasCollected(id)) throw AppError.conflict("Knowledge collection hasn't completed a run for this project yet.");
+      return id;
+    };
+
+    app.get("/projects/:id/intelligence/docs", async (req): Promise<KnowledgeDoc[]> => queries.docs(collectedProject(req.params)));
+    app.get("/projects/:id/intelligence/modules", async (req): Promise<ModuleSummary[]> => queries.modules(collectedProject(req.params)));
+    app.get("/projects/:id/intelligence/module", async (req): Promise<ModuleHistory> => {
+      const id = collectedProject(req.params);
+      return queries.moduleHistory(id, HistoryModuleQuerySchema.parse(req.query).module);
+    });
+    app.get("/projects/:id/intelligence/file", async (req): Promise<FileHistory> => {
+      const id = collectedProject(req.params);
+      return queries.fileHistory(id, HistoryPathQuerySchema.parse(req.query).path);
+    });
+    app.get("/projects/:id/intelligence/memories/:memoryId/commits", async (req): Promise<MemoryCommits> => {
+      const { memoryId } = MemoryCommitsParamsSchema.parse(req.params);
+      return queries.memoryCommits(collectedProject(req.params), memoryId);
+    });
 
     app.get("/projects/:id/intelligence", async (req): Promise<IntelligenceState> => intelligence.state(projectOf(req.params)));
 

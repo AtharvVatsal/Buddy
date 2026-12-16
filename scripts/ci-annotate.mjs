@@ -35,7 +35,12 @@ for (let i = 0; i < lines.length && picked.length < 4; i++) {
 const tail = lines.filter((l) => l.trim() !== "").slice(-LINES_PER_ANNOTATION * 2);
 for (let i = 0; i < tail.length; i += LINES_PER_ANNOTATION) picked.push(tail.slice(i, i + LINES_PER_ANNOTATION));
 
-picked.slice(0, MAX_ANNOTATIONS).forEach((chunk, n) => {
+// Vitest prints its own annotations (with the test's file and line), but `pnpm -r` puts "apps/server test: " in front
+// of every line, so GitHub ignores them. Pass the first few on without the prefix.
+const ownAnnotations = lines.map((l) => /^[^:\s][^:]*?: (::error .*)$/.exec(l)?.[1]).filter(Boolean).slice(0, 4);
+for (const a of ownAnnotations) console.log(a);
+
+picked.slice(0, MAX_ANNOTATIONS - ownAnnotations.length).forEach((chunk, n) => {
   console.log(`::error title=${escapeProperty(`${title} (${n + 1})`)}::${escapeData(chunk.join("\n"))}`);
 });
 

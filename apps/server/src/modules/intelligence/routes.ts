@@ -1,14 +1,18 @@
 import type { FastifyPluginAsync } from "fastify";
 import {
+  CommitParamsSchema,
   HistoryModuleQuerySchema,
   HistoryPathQuerySchema,
   MemoryCommitsParamsSchema,
   ProjectIdParamsSchema,
   UpdateIntelligenceStateSchema,
+  type BranchLine,
+  type CommitDetail,
   type FileHistory,
   type IntelligenceState,
   type KnowledgeDoc,
   type MemoryCommits,
+  type MilestoneCandidate,
   type ModuleHistory,
   type ModuleSummary,
 } from "@buddy/shared";
@@ -56,6 +60,13 @@ export const intelligenceRoutes =
     app.get("/projects/:id/intelligence/memories/:memoryId/commits", async (req): Promise<MemoryCommits> => {
       const { memoryId } = MemoryCommitsParamsSchema.parse(req.params);
       return queries.memoryCommits(collectedProject(req.params), memoryId);
+    });
+
+    app.get("/projects/:id/intelligence/milestones", async (req): Promise<MilestoneCandidate[]> => queries.milestones(collectedProject(req.params)));
+    app.get("/projects/:id/intelligence/branches", async (req): Promise<BranchLine[]> => queries.branchLines(collectedProject(req.params)));
+    app.get("/projects/:id/intelligence/commits/:sha", async (req): Promise<CommitDetail> => {
+      const id = collectedProject(req.params);
+      return queries.commit(id, CommitParamsSchema.parse(req.params).sha);
     });
 
     app.get("/projects/:id/intelligence", async (req): Promise<IntelligenceState> => intelligence.state(projectOf(req.params)));

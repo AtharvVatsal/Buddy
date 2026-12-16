@@ -1,8 +1,10 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { kbCommitFiles, kbCommits, kbDocs, kbEdges, memories, memoryFiles, type BuddyDb } from "@buddy/database";
-import type { CommitRef, FileHistory, KnowledgeDoc, MemoryCommits, ModuleHistory, ModuleSummary, PersonCount } from "@buddy/shared";
+import { kbCommitFiles, kbCommitParents, kbCommits, kbDocs, kbEdges, kbNodes, memories, memoryFiles, type BuddyDb } from "@buddy/database";
+import type { BranchLine, CommitDetail, CommitRef, FileHistory, KnowledgeDoc, MemoryCommits, MilestoneCandidate, ModuleHistory, ModuleSummary, PersonCount } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 import { moduleOf } from "../codeintel/graph";
+import type { BranchLineAttrs } from "./branches";
+import type { MilestoneAttrs } from "./milestones";
 import { personByIdentity, type IdentityPerson } from "./people";
 
 const TOP_PEOPLE = 10;
@@ -153,6 +155,141 @@ export class KnowledgeQueries {
       .innerJoin(kbCommits, and(eq(kbCommits.projectId, kbCommitFiles.projectId), eq(kbCommits.sha, kbCommitFiles.sha)))
       .where(and(eq(kbCommitFiles.projectId, projectId), eq(kbCommits.reachable, true), filter))
       .all();
+  }
+
+  /** The project's milestone candidates, oldest first. */
+  milestones(projectId: string): MilestoneCandidate[] {
+    const nodes = this.nodes(projectId, "milestone").map((n) => ({ id: n.id, attrs: JSON.parse(n.attrs) as MilestoneAttrs }));
+    const refs = this.commitRefs(projectId, nodes.flatMap((n) => [n.attrs.from, n.attrs.to]));
+    return nodes
+      .sort((a, b) => a.attrs.index - b.attrs.index)
+      .map(({ id, attrs: { candidate: _candidate, from, to, ...rest } }) => ({ id, ...rest, from: refs.get(from)!, to: refs.get(to)! }))
+      .filter((m) => m.from && m.to);
+  }
+
+  /** Branch lines: open ones first (by name), then merged ones, latest merge first. */
+  branchLines(projectId: string): BranchLine[] {
+    const nodes = this.nodes(projectId, "branch_line").map((n) => ({ id: n.id, key: n.key, attrs: JSON.parse(n.attrs) as BranchLineAttrs }));
+    const refs = this.commitRefs(projectId, nodes.flatMap((n) => [n.attrs.tip, ...(n.attrs.mergeSha ? [n.attrs.mergeSha] : [])]));
+    const when = (sha: string | null) => (sha ? (refs.get(sha)?.authoredAt ?? "") : "");
+    return nodes
+      .sort((a, b) =>
+        a.attrs.state !== b.attrs.state
+          ? a.attrs.state === "open"
+            ? -1
+            : 1
+          : a.attrs.state === "open"
+            ? (a.key < b.key ? -1 : 1)
+            : when(b.attrs.mergeSha).localeCompare(when(a.attrs.mergeSha)) || (a.key < b.key ? -1 : 1),
+      )
+      .filter((n) => refs.has(n.attrs.tip))
+      .map(({ id, attrs }) => ({
+        id,
+        state: attrs.state,
+        branch: attrs.branch,
+        nameFrom: attrs.nameFrom,
+        ref: attrs.ref,
+        merge: attrs.mergeSha ? (refs.get(attrs.mergeSha) ?? null) : null,
+        tip: refs.get(attrs.tip)!,
+        commits: attrs.commits,
+        divergedAt: attrs.divergedAt,
+        partial: attrs.partial,
+      }));
+  }
+
+  /** One commit, by its full or abbreviated id, with its files and what links to it. */
+  commit(projectId: string, id: string): CommitDetail {
+    const matches = this.db
+      .select()
+      .from(kbCommits)
+      .where(and(eq(kbCommits.projectId, projectId), sql`${kbCommits.sha} LIKE ${`${id}%`}`))
+      .limit(2)
+      .all();
+    if (matches.length === 0) throw AppError.notFound(`No collected commit matches ${id}.`);
+    if (matches.length > 1) throw AppError.validation(`${id} matches more than one commit: give more of its id.`);
+    const c = matches[0]!;
+    const parents = this.db
+      .select({ sha: kbCommitParents.parentSha })
+      .from(kbCommitParents)
+      .where(and(eq(kbCommitParents.projectId, projectId), eq(kbCommitParents.childSha, c.sha)))
+      .orderBy(kbCommitParents.position)
+      .all()
+      .map((p) => p.sha);
+    const files = this.db
+      .select({ path: kbCommitFiles.path, changeKind: kbCommitFiles.changeKind, oldPath: kbCommitFiles.oldPath, added: kbCommitFiles.added, removed: kbCommitFiles.removed })
+      .from(kbCommitFiles)
+      .where(and(eq(kbCommitFiles.projectId, projectId), eq(kbCommitFiles.sha, c.sha)))
+      .orderBy(kbCommitFiles.path)
+      .all();
+    const fixNode = this.db
+      .select({ attrs: kbNodes.attrs })
+      .from(kbNodes)
+      .where(and(eq(kbNodes.projectId, projectId), eq(kbNodes.kind, "fix"), eq(kbNodes.key, c.sha)))
+      .get();
+    const fixAttrs = fixNode ? (JSON.parse(fixNode.attrs) as { rules: string[]; issues: string[]; unresolved: string[] }) : null;
+    const links = this.db
+      .select({ kind: kbEdges.kind, fromId: kbEdges.fromId, toId: kbEdges.toId })
+      .from(kbEdges)
+      .where(
+        and(
+          eq(kbEdges.projectId, projectId),
+          inArray(kbEdges.kind, ["fixes", "reverts"]),
+          eq(kbEdges.fromType, "commit"),
+          eq(kbEdges.toType, "commit"),
+          sql`(${kbEdges.fromId} = ${c.sha} OR ${kbEdges.toId} = ${c.sha})`,
+        ),
+      )
+      .all();
+    const refs = this.commitRefs(projectId, [c.sha, ...links.flatMap((l) => [l.fromId, l.toId])]);
+    const linked = (kind: "fixes" | "reverts", outgoing: boolean) =>
+      links
+        .filter((l) => l.kind === kind && (outgoing ? l.fromId === c.sha : l.toId === c.sha))
+        .map((l) => refs.get(outgoing ? l.toId : l.fromId))
+        .filter((r): r is CommitRef => r !== undefined)
+        .sort((a, b) => a.authoredAt.localeCompare(b.authoredAt));
+    const containers = this.db
+      .select({ id: kbNodes.id, kind: kbNodes.kind, attrs: kbNodes.attrs })
+      .from(kbEdges)
+      .innerJoin(kbNodes, eq(kbNodes.id, kbEdges.toId))
+      .where(and(eq(kbEdges.projectId, projectId), eq(kbEdges.kind, "part_of"), eq(kbEdges.fromType, "commit"), eq(kbEdges.fromId, c.sha), eq(kbEdges.toType, "node")))
+      .all();
+    const milestone = containers.find((n) => n.kind === "milestone");
+    return {
+      commit: { ...refs.get(c.sha)!, body: c.body, committedAt: iso(c.committedAt), parents, isMerge: c.isMerge, reachable: c.reachable },
+      files,
+      fix: fixAttrs ? { rules: fixAttrs.rules, issues: fixAttrs.issues, unresolved: fixAttrs.unresolved } : null,
+      fixes: linked("fixes", true),
+      fixedBy: linked("fixes", false),
+      reverts: linked("reverts", true),
+      revertedBy: linked("reverts", false),
+      milestone: milestone ? { id: milestone.id, index: (JSON.parse(milestone.attrs) as MilestoneAttrs).index } : null,
+      branchLines: containers
+        .filter((n) => n.kind === "branch_line")
+        .map((n) => {
+          const a = JSON.parse(n.attrs) as BranchLineAttrs;
+          return { id: n.id, state: a.state, branch: a.branch };
+        }),
+    };
+  }
+
+  private nodes(projectId: string, kind: "milestone" | "branch_line") {
+    return this.db.select({ id: kbNodes.id, key: kbNodes.key, attrs: kbNodes.attrs }).from(kbNodes).where(and(eq(kbNodes.projectId, projectId), eq(kbNodes.kind, kind))).all();
+  }
+
+  /** CommitRefs for the given commits, by sha (unknown ones are left out). */
+  private commitRefs(projectId: string, shas: readonly string[]): Map<string, CommitRef> {
+    const people = this.people(projectId);
+    const out = new Map<string, CommitRef>();
+    const unique = [...new Set(shas)];
+    for (let i = 0; i < unique.length; i += 500) {
+      const rows = this.db
+        .select({ sha: kbCommits.sha, subject: kbCommits.subject, authoredAt: kbCommits.authoredAt, authorIdentityId: kbCommits.authorIdentityId })
+        .from(kbCommits)
+        .where(and(eq(kbCommits.projectId, projectId), inArray(kbCommits.sha, unique.slice(i, i + 500))))
+        .all();
+      for (const r of rows) out.set(r.sha, { sha: r.sha, subject: r.subject, authoredAt: iso(r.authoredAt), person: (r.authorIdentityId && people.get(r.authorIdentityId)?.name) || null });
+    }
+    return out;
   }
 
   private people(projectId: string): Map<string, IdentityPerson> {

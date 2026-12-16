@@ -1,7 +1,8 @@
 import { and, count, desc, eq, sql } from "drizzle-orm";
-import { kbCommits, kbDocs, kbPeople, kbProjectState, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
+import { kbCommits, kbDocs, kbNodes, kbPeople, kbProjectState, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
 import { MAX_DOCS } from "./docs";
 import { MAX_COCHANGE_FILES, MIN_COCHANGE_COMMITS } from "./cochange";
+import { PAUSE_DAYS } from "./milestones";
 import type { CollectionCoverage, CollectionRun, IntelligenceState, UpdateIntelligenceState } from "@buddy/shared";
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -83,6 +84,8 @@ export class IntelligenceService {
       .groupBy(kbRefs.kind)
       .all();
     const refCount = (kind: string) => refs.find((r) => r.kind === kind)?.n ?? 0;
+    const nodes = this.db.select({ kind: kbNodes.kind, n: count() }).from(kbNodes).where(eq(kbNodes.projectId, projectId)).groupBy(kbNodes.kind).all();
+    const nodeCount = (kind: string) => nodes.find((r) => r.kind === kind)?.n ?? 0;
     const coverage: CollectionCoverage = {
       asOf: iso(completed.finishedAt ?? completed.startedAt),
       commits: sum((r) => r.reachable),
@@ -95,6 +98,10 @@ export class IntelligenceService {
       remoteBranches: refCount("remote_branch"),
       tags: refCount("tag"),
       docs: this.db.select({ n: count() }).from(kbDocs).where(eq(kbDocs.projectId, projectId)).get()?.n ?? 0,
+      defaultBranch: completed.defaultBranch,
+      milestones: nodeCount("milestone"),
+      branchLines: nodeCount("branch_line"),
+      fixes: nodeCount("fix"),
       shallow: completed.isShallow ?? false,
       head: completed.head,
     };
@@ -102,7 +109,12 @@ export class IntelligenceService {
       "Only commits that a branch or tag reaches are read: stashes, and commits dropped before Buddy first looked, aren't included.",
       "Merge commits are recorded without file changes of their own.",
       `Files that change together are counted from commits touching at most ${MAX_COCHANGE_FILES} files, and only pairs seen in at least ${MIN_COCHANGE_COMMITS} commits; renamed files aren't followed.`,
+      `Milestones are candidates cut by rules (tags, version changes, changelog versions, pauses of ${PAUSE_DAYS} days or more), not confirmed releases.`,
+      "Fixes and reverts are only what commit messages state (fix: subjects, fixes/closes/resolves #n, Fixes: trailers, Git's revert message).",
     ];
+    if (!coverage.defaultBranch) {
+      limits.push("No default branch was found (no origin/HEAD, and no main, master, trunk or develop branch), so there are no milestone candidates or branch lines.");
+    }
     if (completed.docsLeftOut > 0) limits.push(`Only the first ${MAX_DOCS.toLocaleString("en")} docs are registered (${completed.docsLeftOut} more weren't).`);
     if (coverage.mergesUnchecked > 0) {
       const n = coverage.mergesUnchecked;

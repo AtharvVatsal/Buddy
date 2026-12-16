@@ -32,6 +32,12 @@ export const CollectionCoverageSchema = z.object({
   tags: z.number().int().nonnegative(),
   /** Docs registered from HEAD (instruction files, decision records, READMEs, other markdown docs). */
   docs: z.number().int().nonnegative(),
+  /** The branch milestones and branch lines follow (a full ref name); null when none was found. */
+  defaultBranch: z.string().nullable(),
+  milestones: z.number().int().nonnegative(),
+  branchLines: z.number().int().nonnegative(),
+  /** Commits whose message states that they fix or revert something. */
+  fixes: z.number().int().nonnegative(),
   shallow: z.boolean(),
   /** The commit checked out then; null in a repository without commits. */
   head: z.string().nullable(),
@@ -126,6 +132,92 @@ export const KnowledgeDocSchema = z.object({
   lastCommit: CommitRefSchema.nullable(),
 });
 export type KnowledgeDoc = z.infer<typeof KnowledgeDocSchema>;
+
+/** Why a milestone candidate ends: seen in Git's structure (observed) or stated in a file (documented). */
+export const MilestoneEndSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("tag"), name: z.string(), label: z.literal("observed") }),
+  z.object({ kind: z.literal("version"), version: z.string(), path: z.string(), label: z.literal("documented") }),
+  z.object({ kind: z.literal("changelog"), version: z.string(), path: z.string(), label: z.literal("documented") }),
+  z.object({ kind: z.literal("pause"), days: z.number().int().positive(), label: z.literal("observed") }),
+]);
+export type MilestoneEnd = z.infer<typeof MilestoneEndSchema>;
+
+/**
+ * A stretch of the default branch's history, cut by rules: a candidate for a milestone, never a confirmed one.
+ * `commits` counts what merges brought in too; `lineCommits` only the default branch's own commits.
+ */
+export const MilestoneCandidateSchema = z.object({
+  id: z.string(),
+  index: z.number().int().positive(),
+  from: CommitRefSchema,
+  to: CommitRefSchema,
+  startedAt: z.string().datetime(),
+  endedAt: z.string().datetime(),
+  commits: z.number().int().nonnegative(),
+  lineCommits: z.number().int().nonnegative(),
+  /** The latest stretch, which nothing ends yet. */
+  ongoing: z.boolean(),
+  ends: z.array(MilestoneEndSchema),
+  modules: z.array(z.object({ module: z.string(), commits: z.number().int().nonnegative() })),
+  people: z.array(z.object({ name: z.string(), commits: z.number().int().nonnegative() })),
+  /** At most 20 of each are listed; the counts are complete. */
+  events: z.object({
+    merges: z.array(z.object({ sha: z.string(), branch: z.string().nullable(), commits: z.number().int().nonnegative() })),
+    mergeCount: z.number().int().nonnegative(),
+    newModules: z.array(z.object({ sha: z.string(), module: z.string() })),
+    newModuleCount: z.number().int().nonnegative(),
+  }),
+});
+export type MilestoneCandidate = z.infer<typeof MilestoneCandidateSchema>;
+
+/** Work merged into the default branch, or a current branch not merged yet. */
+export const BranchLineSchema = z.object({
+  id: z.string(),
+  state: z.enum(["merged", "open"]),
+  /** From the merge message (documented) or the ref's name; null when neither says. */
+  branch: z.string().nullable(),
+  nameFrom: z.enum(["message", "ref"]).nullable(),
+  ref: z.string().nullable(),
+  merge: CommitRefSchema.nullable(),
+  tip: CommitRefSchema,
+  commits: z.number().int().nonnegative(),
+  divergedAt: z.array(z.string()),
+  /** The walk reached the edge of a shallow clone: there may be more. */
+  partial: z.boolean(),
+});
+export type BranchLine = z.infer<typeof BranchLineSchema>;
+
+/** One commit with what Buddy knows about it. */
+export const CommitDetailSchema = z.object({
+  commit: CommitRefSchema.extend({
+    body: z.string(),
+    committedAt: z.string().datetime(),
+    parents: z.array(z.string()),
+    isMerge: z.boolean(),
+    /** False for a commit kept from an earlier run that no branch or tag reaches any more. */
+    reachable: z.boolean(),
+  }),
+  files: z.array(
+    z.object({ path: z.string(), changeKind: z.string(), oldPath: z.string().nullable(), added: z.number().int().nullable(), removed: z.number().int().nullable() }),
+  ),
+  /** What the message states it fixes, when it does; ids that matched no single commit are `unresolved`. */
+  fix: z.object({ rules: z.array(z.string()), issues: z.array(z.string()), unresolved: z.array(z.string()) }).nullable(),
+  fixes: z.array(CommitRefSchema),
+  fixedBy: z.array(CommitRefSchema),
+  reverts: z.array(CommitRefSchema),
+  revertedBy: z.array(CommitRefSchema),
+  milestone: z.object({ id: z.string(), index: z.number().int().positive() }).nullable(),
+  branchLines: z.array(z.object({ id: z.string(), state: z.enum(["merged", "open"]), branch: z.string().nullable() })),
+});
+export type CommitDetail = z.infer<typeof CommitDetailSchema>;
+
+export const CommitParamsSchema = z.object({
+  id: z.string().min(1),
+  sha: z
+    .string()
+    .regex(/^[0-9a-fA-F]{4,40}$/, { message: "Give a commit id: 4 to 40 hexadecimal characters" })
+    .transform((v) => v.toLowerCase()),
+});
 
 /** A project-relative path as Git records it: forward slashes, no `..` segment, not absolute. Never read from disk. */
 const RelativePathSchema = z

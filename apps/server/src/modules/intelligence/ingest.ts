@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { kbCommitCoauthors, kbCommitFiles, kbCommitParents, kbCommits, kbIdentities, kbMergeConflicts, kbRefEvents, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
+import { coChangeMissing, rebuildCoChange } from "./cochange";
 import { registerDocs } from "./docs";
 import { resolvePeople } from "./people";
 import {
@@ -155,11 +156,13 @@ export class HistoryIngestService {
       const reachableSet = new Set(reachable);
       await this.readConflicts(projectId, root, reachableSet, signal);
       if (signal.aborted) return this.interrupted(snapshotId);
-      this.updateReachability(projectId, reachableSet);
+      const reachabilityChanged = this.updateReachability(projectId, reachableSet);
       await resolvePeople(this.db, projectId, root, this.newId, this.clock);
       if (signal.aborted) return this.interrupted(snapshotId);
       await this.reconcileRefs(projectId, snapshotId, root, refs, signal);
       if (signal.aborted) return this.interrupted(snapshotId);
+      // counts depend only on which commits are reachable: recount when that changed
+      if (added > 0 || reachabilityChanged > 0 || coChangeMissing(this.db, projectId)) rebuildCoChange(this.db, projectId);
       const docs = head ? must(await registerDocs(this.db, projectId, root, head, snapshotId, { clock: this.clock, ...(this.opts.readBlobs ? { readBlobs: this.opts.readBlobs } : {}) })) : null;
       if (signal.aborted) return this.interrupted(snapshotId);
 
@@ -241,7 +244,8 @@ export class HistoryIngestService {
     }
   }
 
-  private updateReachability(projectId: string, reachable: Set<string>): void {
+  /** Returns how many commits became reachable or unreachable. */
+  private updateReachability(projectId: string, reachable: Set<string>): number {
     const rows = this.db.select({ id: kbCommits.id, sha: kbCommits.sha, reachable: kbCommits.reachable }).from(kbCommits).where(eq(kbCommits.projectId, projectId)).all();
     const nowReachable: number[] = [];
     const nowUnreachable: number[] = [];
@@ -254,6 +258,7 @@ export class HistoryIngestService {
       for (let i = 0; i < nowReachable.length; i += 500) this.db.update(kbCommits).set({ reachable: true }).where(inArray(kbCommits.id, nowReachable.slice(i, i + 500))).run();
       for (let i = 0; i < nowUnreachable.length; i += 500) this.db.update(kbCommits).set({ reachable: false }).where(inArray(kbCommits.id, nowUnreachable.slice(i, i + 500))).run();
     });
+    return nowReachable.length + nowUnreachable.length;
   }
 
   private async reconcileRefs(projectId: string, snapshotId: string, root: string, current: HistoryRef[], signal: AbortSignal): Promise<void> {

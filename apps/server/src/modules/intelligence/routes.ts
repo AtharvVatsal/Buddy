@@ -1,7 +1,9 @@
 import type { FastifyPluginAsync } from "fastify";
+import type { BuddyDb } from "@buddy/database";
 import {
   AskQuestionSchema,
   CommitParamsSchema,
+  DocAtQuerySchema,
   ConversationParamsSchema,
   InsightParamsSchema,
   ReviewInsightSchema,
@@ -19,6 +21,7 @@ import {
   type BranchLine,
   type CommitDetail,
   type DataControls,
+  type DocText,
   type FileHistory,
   type IntelligenceState,
   type KnowledgeDoc,
@@ -32,6 +35,7 @@ import type { ProjectService } from "../projects/service";
 import type { AskService } from "./ask";
 import type { ConversationService } from "./conversations";
 import type { DataControlsService } from "./data-controls";
+import { readDocAt } from "./docs";
 import type { KnowledgeQueries } from "./queries";
 import type { IntelligenceService } from "./service";
 
@@ -42,6 +46,7 @@ export interface IntelligenceRoutesDeps {
   dataControls: DataControlsService;
   ask: AskService;
   conversations: ConversationService;
+  db: BuddyDb;
   /** Starts (or queues) a collection run. */
   collect: (projectId: string) => void;
   /** Called after a project's switches change: start or stop collecting, and follow its refs or not. */
@@ -49,7 +54,7 @@ export interface IntelligenceRoutesDeps {
 }
 
 export const intelligenceRoutes =
-  ({ projects, intelligence, queries, dataControls, ask, conversations, collect, onChanged }: IntelligenceRoutesDeps): FastifyPluginAsync =>
+  ({ projects, intelligence, queries, dataControls, ask, conversations, db, collect, onChanged }: IntelligenceRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     const projectOf = (params: unknown): string => {
       const { id } = ProjectIdParamsSchema.parse(params);
@@ -91,6 +96,13 @@ export const intelligenceRoutes =
       const id = projectOf(req.params);
       const { question, conversationId } = AskQuestionSchema.parse(req.body ?? {});
       return ask.ask(id, question, conversationId);
+    });
+
+    // reads Git (read-only) for a doc version Buddy recorded; nothing is sent anywhere
+    app.get("/projects/:id/intelligence/doc", async (req): Promise<DocText> => {
+      const id = projectOf(req.params);
+      const { path, blob } = DocAtQuerySchema.parse(req.query);
+      return readDocAt(db, id, projects.getRootPath(id), path, blob);
     });
 
     app.get("/projects/:id/intelligence/summary", async (req): Promise<ProjectSummary> => ({ summary: ask.summary(projectOf(req.params)) }));

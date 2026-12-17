@@ -259,7 +259,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
       await api.register(codeIntelRoutes({ projects, codeIntel, queries: codeQueries, changes }));
       await api.register(attentionRoutes({ projects, attention }));
       await api.register(modelProviderRoutes({ models }));
-      await api.register(intelligenceRoutes({ projects, intelligence, queries: knowledge, dataControls, ask, conversations, collect: (id) => history.start(id), onChanged: followCollection }));
+      await api.register(intelligenceRoutes({ projects, intelligence, queries: knowledge, dataControls, ask, conversations, db: database.db, collect: (id) => history.start(id), onChanged: followCollection }));
       await api.register(indexRoutes({ projects, index, autoReindex: (id) => watcher.status(id) }));
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(docSuggestionRoutes({ projects, suggestions: docSuggestions }));

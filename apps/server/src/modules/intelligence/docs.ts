@@ -1,8 +1,10 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { kbDocs, type BuddyDb, type KB_DOC_KINDS } from "@buddy/database";
-import { DOC_SUGGESTION_ADR_DIRS } from "@buddy/shared";
+import { kbClaimEvidence, kbClaims, kbDocs, kbInsights, type BuddyDb, type KB_DOC_KINDS } from "@buddy/database";
+import { DOC_SUGGESTION_ADR_DIRS, type DocText } from "@buddy/shared";
+import { AppError } from "../../lib/errors";
+import { isSecretPath } from "../indexing/exclusions";
 import { adrStatus, isDecisionRecordPath, splitSections } from "../memory/doc-import";
-import { listTree, MAX_BLOB_BYTES, readBlobs as gitReadBlobs, type GitRead } from "./git-history";
+import { listTree, MAX_BLOB_BYTES, readBlobs as gitReadBlobs, readObjects, type GitRead } from "./git-history";
 
 export type DocKind = (typeof KB_DOC_KINDS)[number];
 
@@ -84,4 +86,31 @@ export async function registerDocs(
   });
   const added = changed.filter((d) => !existing.has(d.path)).length;
   return { ok: true, value: { added, changed: changed.length - added, removed: gone.length, leftOut: candidates.length - kept.length } };
+}
+
+/** The most of a doc's text shown at once; the rest stays in the repository. */
+const MAX_DOC_TEXT_CHARS = 200_000;
+
+/**
+ * A doc's text at a version Buddy recorded: its current registered version, or one an answer of this project cited
+ * (which may since have changed). Anything else, and any secret-looking path, is not found.
+ */
+export async function readDocAt(db: BuddyDb, projectId: string, root: string, path: string, blobSha: string): Promise<DocText> {
+  if (isSecretPath(path)) throw AppError.notFound("No such doc version was recorded for this project");
+  const registered = db.select({ blobSha: kbDocs.blobSha }).from(kbDocs).where(and(eq(kbDocs.projectId, projectId), eq(kbDocs.path, path))).get();
+  const cited =
+    registered?.blobSha === blobSha ||
+    !!db
+      .select({ claimId: kbClaimEvidence.claimId })
+      .from(kbClaimEvidence)
+      .innerJoin(kbClaims, eq(kbClaims.id, kbClaimEvidence.claimId))
+      .innerJoin(kbInsights, eq(kbInsights.id, kbClaims.insightId))
+      .where(and(eq(kbInsights.projectId, projectId), eq(kbClaimEvidence.refType, "doc"), eq(kbClaimEvidence.path, path), eq(kbClaimEvidence.blobSha, blobSha)))
+      .get();
+  if (!cited) throw AppError.notFound("No such doc version was recorded for this project");
+  const read = await readObjects(root, [blobSha]);
+  if (!read.ok) throw AppError.internal("Git couldn't read the doc.");
+  const text = read.value[0];
+  if (text == null) throw AppError.notFound("That version of the doc is no longer in the repository");
+  return { path, blobSha, current: registered?.blobSha === blobSha, text: text.slice(0, MAX_DOC_TEXT_CHARS), truncated: text.length > MAX_DOC_TEXT_CHARS };
 }

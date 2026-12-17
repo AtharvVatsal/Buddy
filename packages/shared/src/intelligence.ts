@@ -229,5 +229,18 @@ const RelativePathSchema = z
   });
 
 export const HistoryPathQuerySchema = z.object({ path: RelativePathSchema });
+export const DocAtQuerySchema = z.object({ path: RelativePathSchema, blob: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/, "Give a full blob id") });
+
+/** A doc's text at the version Buddy recorded, as it was when an answer cited it. */
+export const DocTextSchema = z.object({
+  path: z.string(),
+  blobSha: z.string(),
+  /** Whether this is still the doc's current version. */
+  current: z.boolean(),
+  text: z.string(),
+  /** Very long docs are cut; the rest is in the repository. */
+  truncated: z.boolean(),
+});
+export type DocText = z.infer<typeof DocTextSchema>;
 export const HistoryModuleQuerySchema = z.object({ module: z.union([z.literal("(root)"), RelativePathSchema]) });
 export const MemoryCommitsParamsSchema = z.object({ id: z.string().min(1), memoryId: z.string().min(1) });

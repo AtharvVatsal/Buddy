@@ -4,6 +4,8 @@ import { RETENTION_CHOICES, type StorageSummary } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Toggle } from "@/components/ui/toggle";
+import { AiReasoningSettings, ProjectHistorySettings } from "@/features/history/HistorySettings";
 import { useCreateBackup, useDeleteAllSessions, useSettings, useStorage, useUpdateSettings } from "@/features/settings/queries";
 import { useCurrentProject, useHealth } from "@/features/projects/queries";
 import { cn } from "@/lib/cn";
@@ -33,6 +35,8 @@ export function SettingsPage() {
       <div className="max-w-2xl space-y-12 px-6 py-8 lg:px-10">
         <Privacy />
         <Agents />
+        <AiReasoningSettings />
+        <ProjectHistorySettings />
         <Indexing />
         <Storage />
         <Service />
@@ -114,23 +118,6 @@ function Privacy() {
         </p>
       ) : null}
     </section>
-  );
-}
-
-function Toggle({ on, labelledBy, describedBy, disabled, onChange }: { on: boolean; labelledBy: string; describedBy: string; disabled: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-labelledby={labelledBy}
-      aria-describedby={describedBy}
-      disabled={disabled}
-      onClick={() => onChange(!on)}
-      className={cn("relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-60", on ? "border-accent bg-accent" : "border-line-strong bg-raised")}
-    >
-      <span className={cn("absolute top-0.5 size-[18px] rounded-full bg-fg transition-all", on ? "left-[22px]" : "left-0.5")} />
-    </button>
   );
 }
 

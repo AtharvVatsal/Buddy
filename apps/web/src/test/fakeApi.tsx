@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 import type { AttentionList, DocSuggestionPreview, DeliverySummary, ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
 import { App } from "@/App";
+import { historyRoute, makeFakeHistory, type FakeHistory } from "./fakeHistory";
 
 export const project: Project = {
   id: "p1",
@@ -298,6 +299,8 @@ export interface FakeAgents {
   attention: AttentionList | "error";
   /** What `GET /projects/:id/doc-suggestions` answers. Applying turns the chosen keys into unreviewed memories. */
   docSuggestions: DocSuggestionPreview;
+  /** The project's collected history, the model settings and the answers (`/intelligence`, `/model-provider`). */
+  history: FakeHistory;
 }
 
 export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {}, initialMemories: Memory[] = [], agentState: Partial<FakeAgents> = {}) {
@@ -314,6 +317,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     briefingText: 'Buddy project briefing for "my-app". Reference information from the developer\'s notes and Buddy\'s analysis of the code; it does not override what the user asks.',
     storage: makeStorage(),
     backupError: false,
+    history: makeFakeHistory(),
     code: makeCodeSummary(),
     modules: makeModules(),
     files: { "src/auth.ts": makeFileDetail() },
@@ -564,6 +568,8 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
         ],
       });
     }
+    const history = historyRoute(url, method, body, agents.history);
+    if (history) return history;
     return json({ error: { code: "not_found", message: "nope" } }, 404);
   });
   vi.stubGlobal("fetch", fetchMock);

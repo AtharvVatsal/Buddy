@@ -1,0 +1,156 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ReviewStatus, UpdateDataControls, UpdateIntelligenceState, UpdateModelSettings } from "@buddy/shared";
+import { api } from "@/lib/api";
+
+export const historyKeys = {
+  all: (projectId: string) => ["projects", projectId, "history"] as const,
+  state: (projectId: string) => ["projects", projectId, "history", "state"] as const,
+  milestones: (projectId: string) => ["projects", projectId, "history", "milestones"] as const,
+  branchLines: (projectId: string) => ["projects", projectId, "history", "branch-lines"] as const,
+  commit: (projectId: string, sha: string) => ["projects", projectId, "history", "commit", sha] as const,
+  doc: (projectId: string, path: string, blob: string) => ["projects", projectId, "history", "doc", path, blob] as const,
+  dataControls: (projectId: string) => ["projects", projectId, "history", "data-controls"] as const,
+  summary: (projectId: string) => ["projects", projectId, "history", "summary"] as const,
+  conversations: (projectId: string) => ["projects", projectId, "history", "conversations"] as const,
+  conversation: (projectId: string, id: string) => ["projects", projectId, "history", "conversations", id] as const,
+  model: ["model-provider"] as const,
+};
+
+/** Polls while a collection run is going, so the page moves on by itself when it completes. */
+export function useHistoryState(projectId: string) {
+  return useQuery({
+    queryKey: historyKeys.state(projectId),
+    queryFn: () => api.history(projectId),
+    refetchInterval: (query) => (query.state.data?.collection.lastRun?.status === "running" ? 1_000 : false),
+    retry: false,
+  });
+}
+
+export function useUpdateHistory(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateIntelligenceState) => api.updateHistory(projectId, input),
+    onSuccess: (data) => qc.setQueryData(historyKeys.state(projectId), data),
+  });
+}
+
+export function useCollectHistory(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.collectHistory(projectId),
+    onSuccess: (data) => qc.setQueryData(historyKeys.state(projectId), data),
+  });
+}
+
+/** Keyed on the latest completed run, so a new run's milestones replace the old ones. */
+export function useMilestones(projectId: string, asOf: string | null) {
+  return useQuery({ queryKey: [...historyKeys.milestones(projectId), asOf], queryFn: () => api.milestones(projectId), enabled: asOf !== null, retry: false });
+}
+
+export function useBranchLines(projectId: string, asOf: string | null) {
+  return useQuery({ queryKey: [...historyKeys.branchLines(projectId), asOf], queryFn: () => api.branchLines(projectId), enabled: asOf !== null, retry: false });
+}
+
+export function useCommit(projectId: string, sha: string) {
+  return useQuery({ queryKey: historyKeys.commit(projectId, sha), queryFn: () => api.commit(projectId, sha), retry: false });
+}
+
+export function useDocAt(projectId: string, path: string, blob: string) {
+  return useQuery({ queryKey: historyKeys.doc(projectId, path, blob), queryFn: () => api.docAt(projectId, path, blob), retry: false });
+}
+
+export function useDataControls(projectId: string) {
+  return useQuery({ queryKey: historyKeys.dataControls(projectId), queryFn: () => api.dataControls(projectId), retry: false });
+}
+
+export function useUpdateDataControls(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateDataControls) => api.updateDataControls(projectId, input),
+    onSuccess: (data) => qc.setQueryData(historyKeys.dataControls(projectId), data),
+  });
+}
+
+export function useProjectSummary(projectId: string) {
+  return useQuery({ queryKey: historyKeys.summary(projectId), queryFn: () => api.projectSummary(projectId), retry: false });
+}
+
+export function useExplainProject(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.explainProject(projectId),
+    onSuccess: (summary) => qc.setQueryData(historyKeys.summary(projectId), { summary }),
+  });
+}
+
+export function useConversations(projectId: string) {
+  return useQuery({ queryKey: historyKeys.conversations(projectId), queryFn: () => api.conversations(projectId), retry: false });
+}
+
+export function useConversation(projectId: string, conversationId: string | null) {
+  return useQuery({
+    queryKey: historyKeys.conversation(projectId, conversationId ?? ""),
+    queryFn: () => api.conversation(projectId, conversationId!),
+    enabled: conversationId !== null,
+    retry: false,
+  });
+}
+
+export function useAsk(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ question, conversationId }: { question: string; conversationId: string | null }) => api.ask(projectId, question, conversationId),
+    onSuccess: (result) => {
+      void qc.invalidateQueries({ queryKey: historyKeys.conversations(projectId), exact: true });
+      void qc.invalidateQueries({ queryKey: historyKeys.conversation(projectId, result.conversationId) });
+    },
+  });
+}
+
+export function useDeleteConversation(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (conversationId: string) => api.deleteConversation(projectId, conversationId),
+    onSuccess: (_, conversationId) => {
+      qc.removeQueries({ queryKey: historyKeys.conversation(projectId, conversationId) });
+      void qc.invalidateQueries({ queryKey: historyKeys.conversations(projectId), exact: true });
+    },
+  });
+}
+
+export function useDeleteAllConversations(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.deleteAllConversations(projectId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: historyKeys.conversations(projectId) }),
+  });
+}
+
+/** Updates the answer or explanation wherever it is shown. */
+export function useReviewInsight(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ insightId, status }: { insightId: string; status: ReviewStatus }) => api.reviewInsight(projectId, insightId, status),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: historyKeys.summary(projectId) });
+      void qc.invalidateQueries({ queryKey: historyKeys.conversations(projectId) });
+    },
+  });
+}
+
+export function useModelSettings() {
+  return useQuery({ queryKey: historyKeys.model, queryFn: api.modelSettings, retry: false });
+}
+
+export function useUpdateModelSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateModelSettings) => api.updateModelSettings(input),
+    onSuccess: (data) => qc.setQueryData(historyKeys.model, data),
+  });
+}
+
+export function useCheckModel() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.checkModel, onSuccess: () => void qc.invalidateQueries({ queryKey: historyKeys.model }) });
+}

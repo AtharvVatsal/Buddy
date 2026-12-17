@@ -1,6 +1,23 @@
 import { z } from "zod";
 import {
   ApiErrorSchema,
+  AskResultSchema,
+  BranchLineSchema,
+  CommitDetailSchema,
+  ConversationSchema,
+  ConversationSummarySchema,
+  DataControlsSchema,
+  DocTextSchema,
+  InsightSchema,
+  IntelligenceStateSchema,
+  MilestoneCandidateSchema,
+  ModelCheckSchema,
+  ModelSettingsSchema,
+  ProjectSummarySchema,
+  type ReviewStatus,
+  type UpdateDataControls,
+  type UpdateIntelligenceState,
+  type UpdateModelSettings,
   ApplyDocSuggestionsResultSchema,
   DocSuggestionPreviewSchema,
   AttentionListSchema,
@@ -131,6 +148,32 @@ export const api = {
     request(`${integrationPath(agent, projectId)}/disconnect`, ConnectResultSchema, { method: "POST", body: JSON.stringify({ scope, confirm: true }) }),
   integrationVerify: (agent: IntegrationAgent, projectId: string) => request(`${integrationPath(agent, projectId)}/verify`, VerificationSchema, { method: "POST" }),
 
+  // the project's collected history, and what a model the developer chose says about it
+  history: (projectId: string) => request(historyPath(projectId), IntelligenceStateSchema),
+  updateHistory: (projectId: string, input: UpdateIntelligenceState) => request(historyPath(projectId), IntelligenceStateSchema, { method: "PUT", body: JSON.stringify(input) }),
+  collectHistory: (projectId: string) => request(`${historyPath(projectId)}/collect`, IntelligenceStateSchema, { method: "POST" }),
+  milestones: (projectId: string) => request(`${historyPath(projectId)}/milestones`, z.array(MilestoneCandidateSchema)),
+  branchLines: (projectId: string) => request(`${historyPath(projectId)}/branches`, z.array(BranchLineSchema)),
+  commit: (projectId: string, sha: string) => request(`${historyPath(projectId)}/commits/${encodeURIComponent(sha)}`, CommitDetailSchema),
+  docAt: (projectId: string, path: string, blob: string) => request(`${historyPath(projectId)}/doc?${new URLSearchParams({ path, blob })}`, DocTextSchema),
+  dataControls: (projectId: string) => request(`${historyPath(projectId)}/data-controls`, DataControlsSchema),
+  updateDataControls: (projectId: string, input: UpdateDataControls) =>
+    request(`${historyPath(projectId)}/data-controls`, DataControlsSchema, { method: "PUT", body: JSON.stringify(input) }),
+  projectSummary: (projectId: string) => request(`${historyPath(projectId)}/summary`, ProjectSummarySchema),
+  explainProject: (projectId: string) => request(`${historyPath(projectId)}/summary`, InsightSchema, { method: "POST" }),
+  conversations: (projectId: string) => request(`${historyPath(projectId)}/conversations`, z.array(ConversationSummarySchema)),
+  conversation: (projectId: string, conversationId: string) => request(`${historyPath(projectId)}/conversations/${encodeURIComponent(conversationId)}`, ConversationSchema),
+  deleteConversation: (projectId: string, conversationId: string) =>
+    request(`${historyPath(projectId)}/conversations/${encodeURIComponent(conversationId)}`, z.undefined(), { method: "DELETE" }),
+  deleteAllConversations: (projectId: string) => request(`${historyPath(projectId)}/conversations`, z.undefined(), { method: "DELETE" }),
+  ask: (projectId: string, question: string, conversationId: string | null) =>
+    request(`${historyPath(projectId)}/ask`, AskResultSchema, { method: "POST", body: JSON.stringify({ question, ...(conversationId ? { conversationId } : {}) }) }),
+  reviewInsight: (projectId: string, insightId: string, status: ReviewStatus) =>
+    request(`${historyPath(projectId)}/insights/${encodeURIComponent(insightId)}/review`, InsightSchema, { method: "PUT", body: JSON.stringify({ status }) }),
+  modelSettings: () => request("/model-provider", ModelSettingsSchema),
+  updateModelSettings: (input: UpdateModelSettings) => request("/model-provider", ModelSettingsSchema, { method: "PUT", body: JSON.stringify(input) }),
+  checkModel: () => request("/model-provider/check", ModelCheckSchema, { method: "POST" }),
+
   settings: () => request("/settings", SettingsSchema),
   updateSettings: (input: UpdateSettingsInput) => request("/settings", SettingsSchema, { method: "PUT", body: JSON.stringify(input) }),
   storage: () => request("/storage", StorageSummarySchema),
@@ -149,3 +192,4 @@ export const api = {
 
 const integrationPath = (agent: IntegrationAgent, projectId: string) => `/projects/${encodeURIComponent(projectId)}/integrations/${agent}`;
 const memoriesPath = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/memories`;
+const historyPath = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/intelligence`;

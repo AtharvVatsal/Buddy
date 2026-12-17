@@ -11,6 +11,9 @@ export const ModelSettingsSchema = z.object({
   model: z.string().nullable(),
   timeoutSeconds: z.number().int(),
   keySet: z.boolean(),
+  /** How replies are made machine-readable, as the last capability check found; null until a check succeeds. */
+  outputMode: z.enum(["json_schema", "json_object"]).nullable(),
+  checkedAt: z.string().datetime().nullable(),
 });
 export type ModelSettings = z.infer<typeof ModelSettingsSchema>;
 
@@ -46,3 +49,16 @@ export const UpdateModelSettingsSchema = z
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: "Nothing to change" });
 export type UpdateModelSettings = z.infer<typeof UpdateModelSettingsSchema>;
+
+/** What a capability check found on the configured endpoint. */
+export const ModelCheckSchema = z.object({
+  reachable: z.boolean(),
+  /** Every address the endpoint resolves to is on this machine. */
+  local: z.boolean(),
+  models: z.array(z.string()).nullable(),
+  modelAvailable: z.boolean().nullable(),
+  outputMode: z.enum(["json_schema", "json_object"]).nullable(),
+  /** What's missing or worth knowing, in words. Empty when everything works. */
+  problems: z.array(z.string()),
+});
+export type ModelCheck = z.infer<typeof ModelCheckSchema>;

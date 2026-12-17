@@ -1,8 +1,10 @@
 import { execFileSync } from "node:child_process";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ModelSettingsSchema } from "@buddy/shared";
+import { ModelCheckSchema, ModelSettingsSchema } from "@buddy/shared";
 import { keyFileAccess, keyFilePath, readKeyFile, removeKeyFile, writeKeyFile } from "../src/modules/intelligence/model-key";
 import { createTestApp, type TestApp } from "./helpers";
 
@@ -18,7 +20,7 @@ const put = (payload: unknown) => t.call({ method: "PUT", url: "/api/model-provi
 describe("the model provider settings", () => {
   it("start switched off, with nothing chosen", async () => {
     t = await createTestApp();
-    expect(await get()).toEqual({ enabled: false, endpoint: null, model: null, timeoutSeconds: 120, keySet: false });
+    expect(await get()).toEqual({ enabled: false, endpoint: null, model: null, timeoutSeconds: 120, keySet: false, outputMode: null, checkedAt: null });
   });
 
   it("keep the endpoint and model, and only switch on once both are chosen", async () => {
@@ -29,7 +31,7 @@ describe("the model provider settings", () => {
 
     expect((await put({ endpoint: "http://127.0.0.1:11434/v1", model: "qwen2.5:1.5b" })).statusCode).toBe(200);
     const on = await put({ enabled: true, timeoutSeconds: 30 });
-    expect(on.json()).toEqual({ enabled: true, endpoint: "http://127.0.0.1:11434/v1", model: "qwen2.5:1.5b", timeoutSeconds: 30, keySet: false });
+    expect(on.json()).toEqual({ enabled: true, endpoint: "http://127.0.0.1:11434/v1", model: "qwen2.5:1.5b", timeoutSeconds: 30, keySet: false, outputMode: null, checkedAt: null });
     // clearing the endpoint while on switches it off rather than leaving it on with nowhere to send
     expect((await put({ endpoint: null })).json()).toMatchObject({ enabled: false, endpoint: null });
   });
@@ -141,3 +143,48 @@ describe("the API key", () => {
     expect(refused.body).not.toContain(SECRET);
   });
 });
+
+describe("checking the endpoint", () => {
+  let server: Server | null = null;
+  afterEach(async () => {
+    await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
+    server = null;
+  });
+  async function fakeEndpoint(): Promise<{ base: string; auth: (string | undefined)[] }> {
+    const auth: (string | undefined)[] = [];
+    server = createServer((req, res) => {
+      auth.push(req.headers.authorization);
+      req.resume();
+      req.on("end", () => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(req.url === "/v1/models" ? { data: [{ id: "tiny" }] } : { choices: [{ message: { content: '{"answer": 4}' } }] }));
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+    return { base: `http://127.0.0.1:${(server!.address() as AddressInfo).port}/v1`, auth };
+  }
+
+  it("reports what works, remembers the output mode, and forgets it when the model changes", async () => {
+    t = await createTestApp();
+    expect((await t.call({ method: "POST", url: "/api/model-provider/check" })).statusCode).toBe(409);
+    const { base, auth } = await fakeEndpoint();
+    await put({ endpoint: base, model: "tiny", apiKey: "local-key" });
+
+    const check = await t.call({ method: "POST", url: "/api/model-provider/check" });
+    expect(ModelCheckSchema.parse(check.json())).toEqual({ reachable: true, local: true, models: ["tiny"], modelAvailable: true, outputMode: "json_schema", problems: [] });
+    expect(auth.every((a) => a === "Bearer local-key")).toBe(true);
+    expect(await get()).toMatchObject({ outputMode: "json_schema", checkedAt: expect.any(String) });
+
+    expect((await put({ model: "other" })).json()).toMatchObject({ outputMode: null, checkedAt: null, keySet: true });
+  });
+
+  it("removes the key when the endpoint moves to another host, unless a new key comes with it", async () => {
+    t = await createTestApp();
+    await put({ endpoint: "https://one.example.com/v1", model: "m", apiKey: "key-for-one" });
+    expect((await put({ endpoint: "https://one.example.com/v2" })).json().keySet).toBe(true); // same host
+    expect((await put({ endpoint: "https://two.example.com/v1" })).json().keySet).toBe(false);
+    expect((await put({ endpoint: "https://three.example.com/v1", apiKey: "key-for-three" })).json().keySet).toBe(true);
+    expect(await readKeyFile(join(t.workDir, "data"))).toBe("key-for-three");
+  });
+});
+

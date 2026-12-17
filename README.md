@@ -40,6 +40,7 @@ Buddy keeps that knowledge in one place on your machine and puts it in front of 
 - **A briefing** handed to the agent before your first message.
 - **A record** of what each agent session did, without storing your prompts or code.
 - **A map** of how your code depends on itself, and what uncommitted changes could affect.
+- **A history** of how the project came to be, read from Git, and, if you connect a model, explanations checked claim by claim against that history.
 
 The guiding rule is *evidence, not opinion*: Buddy shows where everything it says comes from, labels guesses as guesses, and never presents a heuristic as a fact.
 
@@ -140,6 +141,40 @@ The **Changes** page looks at your uncommitted work (read-only `git status` and 
 
 The score is a set of transparent rules — sensitive areas such as auth or payments, database or API files, how many files depend on the change, its size, code without tests, tests not run or failing, earlier problems in the same files. Every point comes with its evidence, what Buddy couldn't see is listed, and the score is explicitly **not a probability** that anything will break. The weights are a starting point, not yet calibrated against real outcomes.
 
+### History
+
+When you choose *Collect the history* for a project, Buddy reads its Git history: every commit a branch or tag reaches, with its message, author, date and changed files, plus the project's README, instruction files and decision records. Git is only ever read. Collection runs in the background, keeps up as branches move, and can be paused. The **History** page then shows:
+
+- **Counts:** commits, branches, contributors and milestone candidates.
+- **How it developed:** milestone candidates, which are stretches of the main branch cut by fixed rules (tags, version changes in a manifest or changelog, pauses of 30 days or more). For each one: its dates, its commit count, what ended it, and its first and last commit. They are candidates, not confirmed releases.
+- **Where it stands:** the current branch, uncommitted changes and the latest commit.
+- **What this history can't show:** commits no branch reaches, the file changes inside merges, renamed files, and remote branches newer than your last fetch (Buddy never fetches).
+
+All of this comes from rules, not a model. The collected history is also the evidence AI reasoning works from.
+
+**How long it takes.** Measured on a laptop CPU (Intel Core i5-12500H) with Django's full history (53,000 commits, 528 tags): the first collection took under 3 minutes at a peak of about 700 MB, and Buddy kept answering agents meanwhile (the longest pause was 1.5 s). Later runs read only new commits; with nothing new, a run took 4 s. Projects with a few hundred commits are collected in about 2 s.
+
+### AI reasoning (optional)
+
+AI reasoning is off until you turn it on in Settings and point it at a model. Any endpoint with the OpenAI-compatible chat API works: a local server such as [Ollama](https://ollama.com) or LM Studio, or a cloud service. Once it's on, the History page can:
+
+- **Explain what the project is**, how it got here and where it stands.
+- **Answer questions** about the history ("why was X built this way?", "when did Y change?"), with follow-ups in a conversation.
+
+Answers are shown as separate claims, never as one block of text. Each claim:
+
+- cites the commits, docs or notes it rests on (you can open each one);
+- is labelled **documented** (a cited message, doc or note says it), **observed** (the cited history shows it), **inferred** or **hypothetical**;
+- has a confidence level with the reason for it, never a percentage.
+
+Buddy checks every claim before showing it. A claim that cites nothing Buddy supplied is dropped. A claim whose label is stronger than its evidence allows is lowered, and the page says so. What the evidence doesn't establish is listed separately. You can confirm or reject each answer, and answers are marked out of date when the history they rest on changes.
+
+**What a citation doesn't prove.** The check makes sure a claim cites real evidence, and that its label fits the *kind* of evidence cited. It doesn't read the evidence to confirm it says what the claim says, so a claim labelled *documented* can cite a commit that doesn't state it. Read the cited commits before relying on an answer.
+
+**What to expect from small local models.** We checked every claim by hand in answers about three real projects. With a 7B model (Mistral), about two thirds of the claims were backed by what they cited and a quarter weren't. With a 1.5B model (Qwen 2.5), only about a quarter were backed. Both models sometimes went along with a question built on a false premise, or gave a reason nobody had written down. Answers to questions about structure ("who contributed most?", "what changed most recently?") are weak, because the evidence is chosen by matching words. On a CPU, a 7B model takes one to two minutes per answer. Use the largest model you can run, and treat answers as pointers into the history, not as findings.
+
+**What is sent.** Only what the question needs, chosen from the collected history, within the model's context size. Per project, you choose which kinds of text may be sent: commit messages, file paths, doc text, note text and code excerpts. A local endpoint (one whose address resolves only to this computer) may receive all of them by default. A cloud endpoint receives nothing until you allow it for the project, and then only the kinds you switch on. Secret-looking files are never sent, and keys, tokens and passwords found in text are blanked first. You can also exclude paths.
+
 ### Needs your attention
 
 The Overview opens with one list of what needs you, gathered from the other pages: the latest recorded test run if it failed, an agent touching a secret-looking file, uncommitted changes that score high or touch a recorded decision, suggested notes awaiting review, and notes whose linked files are gone. Each item says why it's there and links to where to deal with it; it disappears once its cause is gone.
@@ -165,7 +200,7 @@ flowchart LR
   end
   subgraph core["Buddy (one local process)"]
     API["HTTP API on 127.0.0.1:47321"]
-    MOD["Projects · Index · Memory · Sessions<br/>Code analysis · Changes · Settings"]
+    MOD["Projects · Index · Memory · Sessions<br/>Code analysis · Changes · History · Settings"]
     DB[("SQLite<br/>buddy.db")]
   end
   UI["Web app in your browser"]
@@ -178,10 +213,12 @@ flowchart LR
   MCP -- "token-protected requests" --> API
   UI --> API
   API --> MOD --> DB
-  MOD -- "file list, tree-sitter, git status" --> REPO
+  MOD -- "file list, tree-sitter, git status, git log" --> REPO
+  LLM["Model endpoint you choose<br/>(optional)"]
+  MOD -. "AI reasoning: allowed evidence only" .-> LLM
 ```
 
-- **One core process** (Node.js, Fastify, SQLite via Drizzle) serves the API and the web app. No cloud, no accounts, no background services of its own.
+- **One core process** (Node.js, Fastify, SQLite via Drizzle) serves the API and the web app. No cloud, no accounts, no background services of its own. The only outbound requests go to a model endpoint, and only if you set up AI reasoning.
 - **The hook** is a small plain-JavaScript script the agent runs for each event. It has a short timeout and **always exits successfully**, so a problem in Buddy can never break your agent's session. If Buddy is down, it queues events on disk and delivers them later.
 - **The MCP server** is a single bundled file the agent starts. It asks the core for answers over local HTTP with a token.
 - Buddy keeps its own copies of the hook and MCP server in its data folder, so moving or updating the checkout doesn't break your agent's configuration.
@@ -247,7 +284,8 @@ Buddy is built to be safe to leave running next to your work.
 | **Agent access** | Everything agents call lives under `/api/agent/` and needs a random 256-bit token stored in Buddy's data folder. Browsers can't use it, even with the token. |
 | **What agents can do** | Read reviewed notes and code facts; suggest notes. They can't edit, delete, approve or read unreviewed notes. |
 | **Secrets** | Files that look like credentials (`.env`, keys, certificates, cloud credentials…) are never opened or stored — not even their names. |
-| **No content stored** | No prompts, replies, command text, command output or file contents are stored. The index holds file metadata, symbols and import specifiers only. |
+| **No content stored** | No agent prompts, replies, command text, command output or file contents are stored. The index holds file metadata, symbols and import specifiers only. If you collect a project's history, commit messages and changed-file names are stored (secret-looking names are never stored, and credentials in messages are blanked). Questions you ask AI reasoning and its answers are stored until you delete them; the evidence sent with a question is not. |
+| **Models** | AI reasoning is off by default. It sends nothing to a cloud endpoint unless you allow it per project, and then only the kinds of text you choose. An API key is kept in a file of its own that only your user account can read: never in the database, in backups or in the browser. Model requests are logged as counts and timings only. |
 | **Your repository** | Git access is read-only. Buddy never writes into a project folder except, with your confirmation, the agent settings file the connect wizard previews. |
 | **Fail-open** | Hooks time out quickly and always succeed; MCP tools answer with a plain message when Buddy is unavailable. |
 
@@ -276,7 +314,7 @@ buddy --version
 
 Command-line flags take precedence over these variables.
 
-**Data folder:** `%APPDATA%\Buddy` on Windows, `~/Library/Application Support/Buddy` on macOS, `$XDG_DATA_HOME/buddy` (or `~/.local/share/buddy`) on Linux. It holds `buddy.db`, `backups/`, the agent token, and `bin/` with the hook and MCP server agents run.
+**Data folder:** `%APPDATA%\Buddy` on Windows, `~/Library/Application Support/Buddy` on macOS, `$XDG_DATA_HOME/buddy` (or `~/.local/share/buddy`) on Linux. It holds `buddy.db`, `backups/`, the agent token, `bin/` with the hook and MCP server agents run, and `secrets/` with a model API key if you set one.
 
 ---
 
@@ -299,6 +337,8 @@ Command-line flags take precedence over these variables.
 - Running as a background service — closing the terminal stops Buddy (hooks queue events until it's back).
 - Languages beyond TypeScript, JavaScript and Python; call graphs; semantic (embedding) search.
 - A calibrated attention score — the weights are informed judgement.
+- Telling which names and emails belong to one person, beyond the repository's `.mailmap`: History records likely matches (same name, or the same email name at another domain) as suggestions and doesn't apply them, so one person can count as several contributors.
+- Search by meaning (embeddings) for AI reasoning: evidence is chosen by matching words.
 - Scheduled or human-readable (JSON/Markdown) backups; encryption of backups.
 - Light theme, notifications, per-project recording settings.
 

@@ -6,6 +6,9 @@ All notable changes to Buddy are recorded here. The format follows [Keep a Chang
 
 ### Added
 
+- **History:** *Collect the history* reads a project's Git history (read-only, in the background, kept up to date as branches move, pausable) and the History page shows its counts, milestone candidates cut by fixed rules, where the project stands, and what the collected history can't show. Secret-looking file names are never stored and credentials in commit messages are blanked.
+- **AI reasoning (optional, off by default):** connect any OpenAI-compatible endpoint (a local server such as Ollama or LM Studio, or a cloud service) to have the project explained and to ask questions about its history. Answers are claims, each citing its evidence with a label (documented, observed, inferred, hypothetical) and a confidence level with its reason. Buddy drops claims that cite nothing it supplied, lowers labels the evidence doesn't support, and marks answers out of date when their evidence changes. Per-project data controls choose what may be sent; a cloud endpoint gets nothing until allowed.
+
 - **Needs your attention:** one list on Overview of what needs you — the latest recorded test run when it failed, an agent touching a secret-looking file, uncommitted changes that score high or touch a recorded decision, suggested notes awaiting review, and notes whose files are gone. Computed on request; nothing is stored.
 - **Suggest notes from your docs:** Memory → *Suggest from docs* offers sections of `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, design sections of the README and accepted ADRs as notes. Rule-based, read-only; chosen ones wait for your review like an agent's suggestion.
 - **Decisions a change touches:** the Changes page and the change-impact tool list the decisions, restrictions, architecture notes and conventions linked to files you changed, quoting them, so the change can be checked against them.

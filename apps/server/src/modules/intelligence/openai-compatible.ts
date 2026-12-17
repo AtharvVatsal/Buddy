@@ -1,4 +1,6 @@
 import { lookup as dnsLookup } from "node:dns/promises";
+import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 
 /** How a reply is made machine-readable: strict JSON schema where the endpoint supports it, plain JSON mode otherwise. */
@@ -105,20 +107,68 @@ export class OpenAiCompatibleProvider implements ModelProvider {
   private async request(method: string, path: string, body: unknown, signal: AbortSignal | undefined): Promise<Response> {
     const timeout = AbortSignal.timeout(this.opts.timeoutMs);
     try {
-      return await fetch(`${this.base}${path}`, {
+      return await exchange(new URL(`${this.base}${path}`), {
         method,
         headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(this.opts.apiKey ? { authorization: `Bearer ${this.opts.apiKey}` } : {}) },
         body: body !== undefined ? JSON.stringify(body) : undefined,
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-        redirect: "error", // never follow the request (and its key) somewhere else
       });
     } catch (err) {
       if (timeout.aborted) throw new ProviderError("timeout", `The model didn't answer within ${+(this.opts.timeoutMs / 1000).toFixed(1)} s.`);
       if (signal?.aborted) throw new ProviderError("timeout", "The request was cancelled.");
-      const code = (err as { cause?: { code?: string } }).cause?.code;
+      if (err instanceof ProviderError) throw err;
+      const e = err as { code?: string; cause?: { code?: string } };
+      const code = e.code ?? e.cause?.code;
       throw new ProviderError("unreachable", `Couldn't reach the endpoint${code ? ` (${code === "ECONNREFUSED" ? "connection refused" : code})` : ""}.`);
     }
   }
+}
+
+/** A model's reply is a few kilobytes; anything near this is not one. */
+const MAX_REPLY_BYTES = 16 * 1024 * 1024;
+
+/**
+ * One HTTP exchange, read to the end under the signal. node:http rather than fetch: fetch stops waiting for a reply's
+ * headers after 300 s whatever the timeout, and a model on a CPU can take longer. Redirects are never followed, so the
+ * request and its key go nowhere else.
+ */
+function exchange(url: URL, init: { method: string; headers: Record<string, string>; body: string | undefined; signal: AbortSignal }): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const send = url.protocol === "https:" ? httpsRequest : httpRequest;
+    const req = send(url, { method: init.method, headers: init.headers, signal: init.signal }, (res) => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      const tooLarge = new ProviderError("malformed", "The model endpoint's reply was too large.");
+      res.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > MAX_REPLY_BYTES) req.destroy(tooLarge);
+        else chunks.push(chunk);
+      });
+      res.on("error", (err) => reject(size > MAX_REPLY_BYTES ? tooLarge : err));
+      res.on("close", () => {
+        if (size > MAX_REPLY_BYTES) return reject(tooLarge);
+        if (!res.complete) return reject(new Error("The reply ended early."));
+        try {
+          const status = res.statusCode ?? 0;
+          const empty = status === 204 || status === 205 || status === 304;
+          resolve(new Response(empty ? null : Buffer.concat(chunks), { status, headers: plainHeaders(res.headers) }));
+        } catch (err) {
+          reject(err);
+        }
+      });
+    });
+    req.on("error", (err) => reject(err));
+    req.end(init.body);
+  });
+}
+
+function plainHeaders(h: IncomingHttpHeaders): [string, string][] {
+  const out: [string, string][] = [];
+  for (const [name, value] of Object.entries(h)) {
+    if (typeof value === "string") out.push([name, value]);
+    else if (Array.isArray(value)) for (const v of value) out.push([name, v]);
+  }
+  return out;
 }
 
 /** The endpoint's own error message, if it gave one in the usual place; never the raw body (it may echo the request). */

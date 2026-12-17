@@ -86,6 +86,72 @@ describe("talking to an OpenAI-compatible endpoint", () => {
     await expect(provider("http://127.0.0.1:9/v1").chatJson([{ role: "user", content: "x" }], SCHEMA, "json_schema")).rejects.toMatchObject({ kind: "unreachable" });
   });
 
+  it("waits as long as the user's timeout allows, not the HTTP stack's own limit on waiting for a reply", async () => {
+    // Node's fetch stops waiting for a reply's headers after 300 s whatever the timeout; stand in a 200 ms limit
+    // (its timers tick about once a second, hence the longer wait)
+    const base = await fake((_req, res) => setTimeout(() => json(res, 200, reply('{"answer": 4}')), 2_500));
+    await fetch(`${base}/ping`).catch(() => undefined);
+    const key = Symbol.for("undici.globalDispatcher.1");
+    const global = globalThis as unknown as Record<symbol, { constructor: new (o: object) => unknown }>;
+    const original = global[key]!;
+    global[key] = new original.constructor({ headersTimeout: 200 }) as never;
+    try {
+      const out = await provider(base, { timeoutMs: 10_000 }).chatJson([{ role: "user", content: "2+2?" }], SCHEMA, "json_schema");
+      expect(out.value).toEqual({ answer: 4 });
+    } finally {
+      global[key] = original;
+    }
+  });
+
+  it("counts a reply that stops halfway as a timeout", async () => {
+    const base = await fake((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.write('{"choices": [');
+    });
+    await expect(provider(base, { timeoutMs: 500 }).chatJson([{ role: "user", content: "x" }], SCHEMA, "json_schema")).rejects.toMatchObject({
+      kind: "timeout",
+      message: "The model didn't answer within 0.5 s.",
+    });
+  });
+
+  it("stops reading a reply far larger than any answer", async () => {
+    const base = await fake((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      const block = Buffer.alloc(1024 * 1024, 32);
+      let sent = 0;
+      const more = () => {
+        while (sent < 20 && res.write(block)) sent++;
+        if (sent < 20) res.once("drain", () => (sent++, more()));
+        else res.end();
+      };
+      more();
+    });
+    await expect(provider(base, { timeoutMs: 10_000 }).chatJson([{ role: "user", content: "x" }], SCHEMA, "json_schema")).rejects.toMatchObject({
+      kind: "malformed",
+      message: "The model endpoint's reply was too large.",
+    });
+  });
+
+  it("never follows a redirect, so the request and its key go nowhere else", async () => {
+    let elsewhere = 0;
+    const other = createServer((_req, res) => {
+      elsewhere++;
+      res.end();
+    });
+    await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
+    try {
+      const target = `http://127.0.0.1:${(other.address() as AddressInfo).port}/steal`;
+      const base = await fake((_req, res) => {
+        res.writeHead(307, { location: target });
+        res.end();
+      });
+      await expect(provider(base, { apiKey: "sk-123" }).chatJson([{ role: "user", content: "x" }], SCHEMA, "json_schema")).rejects.toMatchObject({ kind: "http", status: 307 });
+      expect(elsewhere).toBe(0);
+    } finally {
+      await new Promise<void>((resolve) => other.close(() => resolve()));
+    }
+  });
+
   it("lists models, or says it can't when the endpoint doesn't offer that", async () => {
     let offer = true;
     const base = await fake((req, res) => {

@@ -21,6 +21,8 @@ export interface FakeModel {
   base: string;
   requests: { url: string; body: Chat | null }[];
   behaviour: "answer" | "junk" | "slow" | "made-up" | "all-made-up";
+  /** How many of the next questions get an answer cut off at the length limit, as a model that ran out of room. */
+  cutOffs: number;
   /** Replaces the reply: an answer, or any other JSON (an architecture proposal…), or a string sent as-is. */
   answer: ((items: Map<string, Record<string, unknown>>, body: Chat) => Answer | unknown) | null;
   /** The real questions it was asked (not the capability probe). */
@@ -48,6 +50,7 @@ export async function startFakeModel(): Promise<FakeModel> {
     base: "",
     requests: [],
     behaviour: "answer",
+    cutOffs: 0,
     answer: null,
     chats: () => fake.requests.filter((r) => r.url === "/v1/chat/completions" && !r.body!.messages[0]!.content.includes(PROBE)),
     close: async () => {
@@ -63,6 +66,10 @@ export async function startFakeModel(): Promise<FakeModel> {
       fake.requests.push({ url: req.url!, body });
       if (req.url === "/v1/models") return send(res, 200, { data: [{ id: "tiny" }] });
       if (body!.messages[0]!.content.includes(PROBE)) return send(res, 200, reply({ answer: 4 }));
+      if (fake.cutOffs > 0) {
+        fake.cutOffs--;
+        return send(res, 200, { choices: [{ message: { content: '{"explanation": "A long answer that' }, finish_reason: "length" }], usage: { prompt_tokens: 900, completion_tokens: 2048 } });
+      }
       if (fake.behaviour === "junk") return send(res, 200, reply("I think Stripe was chosen."));
       if (fake.behaviour === "slow") return void setTimeout(() => send(res, 200, reply({ claims: [], cannotTell: [] })), 7_000);
       const items = evidence(body!);

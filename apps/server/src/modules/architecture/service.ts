@@ -16,7 +16,7 @@ import { codeUnder, fileView, insideOf, neighbours } from "./levels";
 import { componentProfile } from "./profile";
 import { buildOutline, isArchitectureFile } from "./outline";
 import { isStandardLibrary } from "./stdlib";
-import { buildPrompt, fittedPrompt, PROMPT_VERSION } from "./prompt";
+import { askedLimits, buildPrompt, fittedPrompt, PROMPT_VERSION } from "./prompt";
 import { PROPOSAL_JSON_SCHEMA, readProposal } from "./proposal";
 
 /** Room kept for the answer: at most this many tokens and at most half the window. */
@@ -341,6 +341,8 @@ export class ArchitectureService {
     const started = this.now();
     let note: string | null = null;
     let attempts = 0;
+    // each answer cut off at the length limit halves what the next attempt asks for
+    let shrink = 0;
     let lastProblem = "";
     while (attempts < MAX_ATTEMPTS) {
       attempts++;
@@ -362,7 +364,13 @@ export class ArchitectureService {
         // an unreadable reply is worth another try; an endpoint that's down or slow isn't
         if (err instanceof ProviderError && err.kind === "malformed") {
           lastProblem = err.message;
-          note = "Your previous answer couldn't be read as JSON. Answer with the JSON object only.";
+          if (err.cutOff) {
+            shrink++;
+            const max = askedLimits(answerTokens);
+            const nodes = Math.max(3, Math.floor(max.nodes / 2 ** shrink));
+            const edges = Math.max(2, Math.floor(max.edges / 2 ** shrink));
+            note = `Your previous answer was cut off because it was too long. Answer again with at most ${nodes} components and ${edges} arrows, and keep each description to one short sentence.`;
+          } else note = "Your previous answer couldn't be read as JSON. Answer with the JSON object only.";
           continue;
         }
         if (err instanceof ProviderError) throw AppError.model(err.message, err.kind === "timeout");

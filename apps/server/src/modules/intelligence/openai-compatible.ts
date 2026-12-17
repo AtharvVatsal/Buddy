@@ -38,6 +38,8 @@ export class ProviderError extends Error {
     readonly kind: ProviderErrorKind,
     message: string,
     readonly status?: number,
+    /** The answer stopped at the length limit: asking again for the same thing would stop there again. */
+    readonly cutOff = false,
   ) {
     super(message);
     this.name = "ProviderError";
@@ -97,7 +99,7 @@ export class OpenAiCompatibleProvider implements ModelProvider {
     } catch (err) {
       // a reply cut off at the length limit is unreadable for a reason worth naming
       if (parsed.choices?.[0]?.finish_reason === "length") {
-        throw new ProviderError("malformed", `The model's answer was cut off at its length limit${usage ? ` (${usage.completionTokens} tokens)` : ""}, so it couldn't be read.`);
+        throw new ProviderError("malformed", `The model's answer was cut off at its length limit${usage ? ` (${usage.completionTokens} tokens)` : ""}, so it couldn't be read.`, undefined, true);
       }
       throw err;
     }

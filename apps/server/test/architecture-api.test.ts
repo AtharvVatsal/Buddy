@@ -187,6 +187,22 @@ describe("architecture diagram", () => {
     ]);
   });
 
+  it("asks for fewer parts after an answer is cut off at its length limit", async () => {
+    await setUp();
+    await t.call({ method: "PUT", url: "/api/model-provider", payload: { enabled: true } });
+    fake.cutOffs = 2;
+    const before = fake.chats().length;
+    await generate();
+    const { diagram } = await settled();
+    expect(diagram!.context!.attempts).toBe(3);
+    const asked = fake.chats().slice(before);
+    const limits = (text: string) => [Number(text.match(/at most (\d+) components/)![1]), Number(text.match(/at most (\d+) arrows/)![1])];
+    const [nodes, edges] = limits(asked[0]!.body!.messages[0]!.content);
+    const fewer = /Your previous answer was cut off because it was too long\. Answer again with at most (\d+) components and (\d+) arrows, and keep each description to one short sentence\./;
+    expect(userMessage(asked[1]!).match(fewer)!.slice(1).map(Number)).toEqual([Math.floor(nodes! / 2), Math.floor(edges! / 2)]);
+    expect(userMessage(asked[2]!).match(fewer)!.slice(1).map(Number)).toEqual([Math.floor(nodes! / 4), Math.floor(edges! / 4)]);
+  });
+
   it("uses a second attempt when the first can't be read", async () => {
     await setUp();
     await t.call({ method: "PUT", url: "/api/model-provider", payload: { enabled: true } });

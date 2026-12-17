@@ -30,6 +30,7 @@ import { ModelSettingsService } from "./modules/intelligence/model-settings";
 import { DataControlsService } from "./modules/intelligence/data-controls";
 import { AskService } from "./modules/intelligence/ask";
 import { ConversationService } from "./modules/intelligence/conversations";
+import { recordStaleness } from "./modules/intelligence/staleness";
 import { EvidenceCollector } from "./modules/intelligence/context-evidence";
 import { CodeQueries } from "./modules/codeintel/graph";
 import { codeIntelRoutes } from "./modules/codeintel/routes";
@@ -195,6 +196,8 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
   });
   const history = new HistoryIngestService(database.db, (id) => projects.getRootPath(id), {
     onError: (projectId, err) => app.log.error({ err, projectId }, "collecting the Git history failed"),
+    // answers citing what just changed are marked, so lists and later readers see it without recomputing
+    onCompleted: (projectId) => recordStaleness(database.db, projectId),
   });
   history.recoverInterrupted();
   const collecting = new Set(intelligence.collectingProjects());

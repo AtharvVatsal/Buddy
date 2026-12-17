@@ -4,6 +4,7 @@ import { kbClaimEvidence, kbClaims, kbInsights, kbSnapshots, type BuddyDb } from
 import { AnswerContextSchema, type AnswerContext, type Claim, type EvidenceRef, type Insight } from "@buddy/shared";
 import type { CheckedClaim } from "./claims";
 import { DERIVED_VERSION } from "./ingest";
+import { staleReasons } from "./staleness";
 
 export const PROVIDER = "openai-compatible";
 
@@ -58,6 +59,8 @@ export function readInsights(db: BuddyDb, ids: string[]): Map<string, Insight> {
   const out = new Map<string, Insight>();
   if (ids.length === 0) return out;
   const rows = db.select().from(kbInsights).where(inArray(kbInsights.id, ids)).all();
+  // checked as it is read, so an edited note shows at once rather than after the next collection
+  const stale = staleReasons(db, rows);
   const claims = db.select().from(kbClaims).where(inArray(kbClaims.insightId, ids)).orderBy(asc(kbClaims.insightId), asc(kbClaims.ordinal)).all();
   const evidence = claims.length === 0 ? [] : db.select().from(kbClaimEvidence).where(inArray(kbClaimEvidence.claimId, claims.map((c) => c.id))).orderBy(asc(kbClaimEvidence.ordinal)).all();
   const evidenceByClaim = new Map<string, EvidenceRef[]>();
@@ -82,7 +85,7 @@ export function readInsights(db: BuddyDb, ids: string[]): Map<string, Insight> {
       model: r.model,
       createdAt: new Date(r.createdAt).toISOString(),
       reviewStatus: r.reviewStatus,
-      stale: r.stale ? (r.staleReason ?? "Its evidence changed.") : null,
+      stale: stale.get(r.id) ?? null,
     });
   }
   return out;

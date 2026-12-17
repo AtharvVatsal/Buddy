@@ -30,6 +30,8 @@ export interface HistoryIngestOptions {
   newId?: () => string;
   clock?: () => number;
   onError?: (projectId: string, err: unknown) => void;
+  /** After a run completes; its failure is reported through onError and doesn't touch the run. */
+  onCompleted?: (projectId: string) => void;
   /** Stand-ins for the Git readers, so tests can play an old or failing Git. */
   gitVersion?: typeof gitVersion;
   readMergeConflicts?: typeof readMergeConflicts;
@@ -195,6 +197,12 @@ export class HistoryIngestService {
       if (!(err instanceof ReadFailed)) this.opts.onError?.(projectId, err);
       const message = err instanceof Error ? err.message : String(err);
       this.db.update(kbSnapshots).set({ status: "failed", finishedAt: this.clock(), error: message.slice(0, 500) }).where(eq(kbSnapshots.id, snapshotId)).run();
+      return;
+    }
+    try {
+      this.opts.onCompleted?.(projectId);
+    } catch (err) {
+      this.opts.onError?.(projectId, err);
     }
   }
 

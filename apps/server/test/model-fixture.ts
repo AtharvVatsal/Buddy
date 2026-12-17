@@ -126,3 +126,19 @@ export async function collected(t: TestApp, id: string): Promise<IntelligenceSta
   );
   return state!;
 }
+
+/** Runs collection again and waits until that run, not an earlier one, has completed. */
+export async function recollect(t: TestApp, id: string): Promise<IntelligenceState> {
+  const before = (await t.call(`/api/projects/${id}/intelligence`)).json().collection.coverage?.asOf as string | undefined;
+  await t.call({ method: "POST", url: `/api/projects/${id}/intelligence/collect` });
+  let state: IntelligenceState | undefined;
+  await vi.waitFor(
+    async () => {
+      state = (await t.call(`/api/projects/${id}/intelligence`)).json();
+      expect(state!.collection.lastRun?.status).toBe("completed");
+      expect(state!.collection.coverage?.asOf).not.toBe(before);
+    },
+    { timeout: 10_000, interval: 50 },
+  );
+  return state!;
+}

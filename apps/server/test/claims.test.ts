@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AnswerSchema, validateClaims, type ModelClaim } from "../src/modules/intelligence/claims";
+import { ANSWER_JSON_SCHEMA, AnswerSchema, validateClaims, type ModelClaim } from "../src/modules/intelligence/claims";
 import type { EvidenceItem } from "../src/modules/intelligence/outbound";
 
 const SHA = "a".repeat(40);
@@ -76,9 +76,21 @@ describe("checking a model's claims", () => {
   });
 
   it("drops a hypothetical that doesn't say what it is an alternative to", () => {
-    const out = validateClaims([claim({ label: "hypothetical", alternativeTo: null }), claim({ label: "hypothetical", alternativeTo: "  " })], SUPPLIED, everythingExists);
+    const out = validateClaims([claim({ label: "hypothetical", alternativeTo: null }), claim({ text: "Another possibility.", label: "hypothetical", alternativeTo: "  " })], SUPPLIED, everythingExists);
     expect(out.claims).toEqual([]);
     expect(out.dropped.map((d) => d.reason)).toEqual(["It's marked hypothetical but doesn't say what it is an alternative to.", "It's marked hypothetical but doesn't say what it is an alternative to."]);
+  });
+
+  it("drops a claim that repeats an earlier one", () => {
+    const out = validateClaims([claim({}), claim({ text: "  stripe handles payments. " }), claim({ text: "Something else.", evidence: ["E5"] })], SUPPLIED, everythingExists);
+    expect(out.claims.map((c) => c.text)).toEqual(["Stripe handles payments.", "Something else."]);
+    expect(out.dropped).toEqual([{ text: "  stripe handles payments. ", reason: "It repeats an earlier claim." }]);
+  });
+
+  it("asks for a bounded answer, so a model that repeats itself stops instead of running out of room", () => {
+    const schema = ANSWER_JSON_SCHEMA.jsonSchema as { properties: { claims: { maxItems: number }; cannotTell: { maxItems: number } } };
+    expect(schema.properties.claims.maxItems).toBe(10);
+    expect(schema.properties.cannotTell.maxItems).toBe(5);
   });
 
   it("reads the model's answer strictly", () => {

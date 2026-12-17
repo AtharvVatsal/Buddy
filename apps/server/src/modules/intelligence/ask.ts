@@ -3,7 +3,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { kbClaimEvidence, kbClaims, kbCommits, kbDocs, kbInsights, kbNodes, kbSnapshots, memories, type BuddyDb } from "@buddy/database";
 import type { AskResult } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
-import { ANSWER_JSON_SCHEMA, AnswerSchema, validateClaims, type CheckedClaim } from "./claims";
+import { ANSWER_JSON_SCHEMA, AnswerSchema, MAX_CANNOT_TELL, MAX_CLAIMS, validateClaims, type CheckedClaim } from "./claims";
 import { buildContext, estimateTokens, type EvidenceCollector } from "./context-evidence";
 import type { DataControlsService } from "./data-controls";
 import { DERIVED_VERSION } from "./ingest";
@@ -12,7 +12,7 @@ import { endpointLocality, ProviderError, type ChatMessage } from "./openai-comp
 import { outboundPolicy, type EvidenceRef } from "./outbound";
 import { redact } from "./redaction";
 
-const PROMPT_VERSION = "answer-1";
+const PROMPT_VERSION = "answer-2";
 /** Room kept for the answer itself, at most this many tokens and at most a third of the window. */
 const ANSWER_TOKENS = 1_500;
 const MIN_EVIDENCE_TOKENS = 200;
@@ -25,6 +25,7 @@ Rules for every claim:
 - "label": "documented" when the evidence explicitly states it (a commit message, doc or note); "observed" when it is directly visible in commits, files or the history's structure; "inferred" when it is a conclusion drawn from two or more pieces of evidence; "hypothetical" for a plausible alternative or possibility, with "alternativeTo" saying what it is an alternative to (otherwise null).
 - Never say that someone considered or rejected an alternative unless the evidence states it.
 - "confidence" is "low", "medium" or "high", with a one-line "confidenceReason". Never a percentage.
+- Make at most ${MAX_CLAIMS} claims, each a different statement; never repeat one. List at most ${MAX_CANNOT_TELL} things in "cannotTell".
 - When the evidence doesn't answer the question, say so in "cannotTell" rather than guessing.`;
 
 export interface AskDeps {

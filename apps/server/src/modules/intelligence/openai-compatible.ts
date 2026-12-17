@@ -79,7 +79,7 @@ export class OpenAiCompatibleProvider implements ModelProvider {
     const body = { model: this.opts.model, messages, response_format, temperature: 0, ...(opts.maxTokens ? { max_tokens: opts.maxTokens } : {}) };
     const res = await this.request("POST", "/chat/completions", body, opts.signal);
     if (!res.ok) throw new ProviderError("http", `The model endpoint answered HTTP ${res.status}${await errorText(res)}`, res.status);
-    let parsed: { choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } };
+    let parsed: { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } };
     try {
       parsed = (await res.json()) as typeof parsed;
     } catch {
@@ -89,7 +89,17 @@ export class OpenAiCompatibleProvider implements ModelProvider {
     if (typeof content !== "string") throw new ProviderError("malformed", "The model's reply had no message in it.");
     const u = parsed.usage;
     const usage = u && typeof u.prompt_tokens === "number" && typeof u.completion_tokens === "number" ? { promptTokens: u.prompt_tokens, completionTokens: u.completion_tokens } : null;
-    return { value: parseJsonReply(content), usage, ms: Math.round(performance.now() - started) };
+    let value: unknown;
+    try {
+      value = parseJsonReply(content);
+    } catch (err) {
+      // a reply cut off at the length limit is unreadable for a reason worth naming
+      if (parsed.choices?.[0]?.finish_reason === "length") {
+        throw new ProviderError("malformed", `The model's answer was cut off at its length limit${usage ? ` (${usage.completionTokens} tokens)` : ""}, so it couldn't be read.`);
+      }
+      throw err;
+    }
+    return { value, usage, ms: Math.round(performance.now() - started) };
   }
 
   private async request(method: string, path: string, body: unknown, signal: AbortSignal | undefined): Promise<Response> {

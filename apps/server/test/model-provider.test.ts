@@ -69,6 +69,7 @@ describe("talking to an OpenAI-compatible endpoint", () => {
       if (mode === "status") json(res, 401, { error: { message: "bad key" } });
       else if (mode === "junk") json(res, 200, reply("Sure! The answer is 4."));
       else if (mode === "empty") json(res, 200, { choices: [] });
+      else if (mode === "cut") json(res, 200, { choices: [{ message: { content: '{"answer": ' }, finish_reason: "length" }], usage: { prompt_tokens: 5, completion_tokens: 3 } });
       else setTimeout(() => json(res, 200, reply('{"answer":4}')), 1_500);
     });
     const p = provider(base, { timeoutMs: 500 });
@@ -76,6 +77,8 @@ describe("talking to an OpenAI-compatible endpoint", () => {
     await expect(ask()).rejects.toMatchObject({ kind: "http", status: 401, message: "The model endpoint answered HTTP 401: bad key" });
     mode = "junk";
     await expect(ask()).rejects.toMatchObject({ kind: "malformed" });
+    mode = "cut";
+    await expect(ask()).rejects.toMatchObject({ kind: "malformed", message: "The model's answer was cut off at its length limit (3 tokens), so it couldn't be read." });
     mode = "empty";
     await expect(ask()).rejects.toMatchObject({ kind: "malformed", message: "The model's reply had no message in it." });
     mode = "slow";

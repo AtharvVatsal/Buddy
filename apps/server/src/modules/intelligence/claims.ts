@@ -3,6 +3,8 @@ import type { EvidenceItem, EvidenceRef } from "./outbound";
 
 const LABELS = ["documented", "observed", "inferred", "hypothetical"] as const;
 const CONFIDENCE = ["low", "medium", "high"] as const;
+export const MAX_CLAIMS = 10;
+export const MAX_CANNOT_TELL = 5;
 
 /** One statement as the model makes it: its label, confidence with a reason, and the evidence ids it rests on. */
 export const ModelClaimSchema = z.object({
@@ -31,8 +33,10 @@ export const ANSWER_JSON_SCHEMA = {
   jsonSchema: {
     type: "object",
     properties: {
+      // bounded so a model that starts repeating itself is stopped by the grammar instead of running out of room
       claims: {
         type: "array",
+        maxItems: MAX_CLAIMS,
         items: {
           type: "object",
           properties: {
@@ -47,7 +51,7 @@ export const ANSWER_JSON_SCHEMA = {
           additionalProperties: false,
         },
       },
-      cannotTell: { type: "array", items: { type: "string" } },
+      cannotTell: { type: "array", maxItems: MAX_CANNOT_TELL, items: { type: "string" } },
     },
     required: ["claims", "cannotTell"],
     additionalProperties: false,
@@ -92,7 +96,14 @@ function supports(item: EvidenceItem): { states: boolean; shows: boolean } {
 export function validateClaims(claims: readonly ModelClaim[], supplied: readonly EvidenceItem[], kb: { exists(ref: EvidenceRef): boolean }): ClaimCheck {
   const byId = new Map(supplied.map((i) => [i.id, i]));
   const out: ClaimCheck = { claims: [], dropped: [], unknownIds: [] };
+  const seen = new Set<string>();
   for (const c of claims) {
+    const key = c.text.trim().toLowerCase();
+    if (seen.has(key)) {
+      out.dropped.push({ text: c.text, reason: "It repeats an earlier claim." });
+      continue;
+    }
+    seen.add(key);
     const cited = [...new Set(c.evidence.map((e) => e.trim()))];
     const unknown = cited.filter((id) => !byId.has(id));
     out.unknownIds.push(...unknown.filter((id) => !out.unknownIds.includes(id)));

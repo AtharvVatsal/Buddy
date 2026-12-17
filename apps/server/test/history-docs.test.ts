@@ -72,6 +72,15 @@ describe("which files are docs", () => {
     expect(docKind("docs/diagram.png")).toBeNull();
     expect(docKind("docs/adr/template.txt")).toBeNull();
   });
+
+  it("takes a README in reStructuredText, plain text or without an extension as the readme, but no other such file", () => {
+    expect(docKind("README.rst")).toBe("readme");
+    expect(docKind("README.txt")).toBe("readme");
+    expect(docKind("README")).toBe("readme");
+    expect(docKind("tools/readme.rst")).toBe("readme");
+    expect(docKind("docs/intro.rst")).toBeNull();
+    expect(docKind("INSTALL")).toBeNull();
+  });
 });
 
 describe("registering a project's docs", () => {
@@ -90,6 +99,15 @@ describe("registering a project's docs", () => {
       expect.objectContaining({ path: "README.md", kind: "readme", title: "Shop", blobSha: blobOf("README.md") }),
       expect.objectContaining({ path: "docs/adr/0001-use-sqlite.md", kind: "adr", title: "Use SQLite", adrStatus: "Accepted" }),
       expect.objectContaining({ path: "docs/guide.md", kind: "other", title: "The guide" }),
+    ]);
+  });
+
+  it("titles a reStructuredText README from its heading", async () => {
+    commit("docs", { "README.rst": "======\nDjango\n======\n\nDjango is a high-level Python web framework.\n", "README": "Plain words.\n" });
+    await collect();
+    expect(docs()).toEqual([
+      expect.objectContaining({ path: "README", kind: "readme", title: "README" }),
+      expect.objectContaining({ path: "README.rst", kind: "readme", title: "Django" }),
     ]);
   });
 

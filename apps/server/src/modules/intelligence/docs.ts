@@ -16,6 +16,8 @@ export const MAX_DOCS = 1000;
  * the root or under `docs/` or `doc/`. Null for anything else.
  */
 export function docKind(path: string): DocKind | null {
+  // many projects (most Python ones) keep their README in reStructuredText or plain text
+  if (/(^|\/)readme(\.rst|\.txt)?$/i.test(path)) return "readme";
   if (!/\.md$/i.test(path)) return null;
   if (INSTRUCTION_FILES.has(path)) return "instructions";
   if (isDecisionRecordPath(path) || DOC_SUGGESTION_ADR_DIRS.some((dir) => path.startsWith(`${dir}/`))) return "adr";
@@ -24,16 +26,24 @@ export function docKind(path: string): DocKind | null {
   return null;
 }
 
-/** The first `# ` heading, else a frontmatter `title:`, else the file name without `.md`. */
+/** The first `# ` heading, else a frontmatter `title:`, else the file name without `.md`; a reStructuredText README's first heading. */
 function titleOf(path: string, text: string | undefined): string {
-  if (text !== undefined) {
+  if (text !== undefined && /\.rst$/i.test(path)) {
+    // a title is a line with a line of =, -, ~ or similar under it (and maybe over it)
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i + 1 < lines.length; i++) {
+      const title = lines[i]!.trim();
+      if (title && !/^([=\-~^"'`#*+])\1+$/.test(title) && /^([=\-~^"'`#*+])\1+$/.test(lines[i + 1]!.trim())) return title.slice(0, 200);
+    }
+  }
+  if (text !== undefined && /\.md$/i.test(path)) {
     const h1 = splitSections(text).find((s) => s.level === 1)?.heading;
     if (h1) return h1.slice(0, 200);
     const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1];
     const title = front && /^title:\s*["']?(.+?)["']?\s*$/m.exec(front)?.[1];
     if (title) return title.slice(0, 200);
   }
-  return path.split("/").pop()!.replace(/\.md$/i, "");
+  return path.split("/").pop()!.replace(/\.(md|rst|txt)$/i, "");
 }
 
 export interface RegisterDocsOptions {

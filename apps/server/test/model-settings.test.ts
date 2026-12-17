@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ModelCheckSchema, ModelSettingsSchema } from "@buddy/shared";
@@ -109,6 +109,21 @@ describe("the API key", () => {
     } else {
       expect(statSync(keyFilePath(dataDir)).mode & 0o777).toBe(0o600);
     }
+  });
+
+  it.runIf(process.platform === "win32")("is private even when Windows gives a new file explicit entries of its own", async () => {
+    t = await createTestApp();
+    const dataDir = join(t.workDir, "data");
+    const secrets = join(dataDir, "secrets");
+    mkdirSync(secrets, { recursive: true });
+    // a folder that passes nothing down: new files then get explicit entries from the process (user, SYSTEM…),
+    // as on GitHub's Windows runners
+    const system32 = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
+    const sid = /"(S-1-[0-9-]+)"/.exec(execFileSync(join(system32, "whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8" }))![1]!;
+    execFileSync(join(system32, "icacls.exe"), [secrets, "/inheritance:r", "/grant:r", `*${sid}:(F)`, "*S-1-5-18:(F)"]);
+    await writeKeyFile(dataDir, SECRET);
+    expect(await keyFileAccess(dataDir)).toMatchObject({ ok: true });
+    expect(await readKeyFile(dataDir)).toBe(SECRET);
   });
 
   it.skipIf(process.platform === "win32")("is refused when someone else could read it", async () => {

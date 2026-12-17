@@ -91,6 +91,26 @@ async function restrictToOwner(path: string): Promise<void> {
   }
   // by SID, so it works whatever language Windows is in
   await run(ICACLS, [path, "/inheritance:r", "/grant:r", `*${await currentUserSid()}:(F)`], { windowsHide: true, timeout: ACL_TIMEOUT_MS });
+  // Dropping inheritance only removes inherited entries. When the folder passes nothing down, Windows gives a new
+  // file explicit entries of its own (the user, SYSTEM, Administrators…): remove every one that isn't the user's.
+  const me = await currentUserName();
+  for (const principal of (await aclEntries(path)).map((e) => e.slice(0, e.indexOf(":("))).filter((p) => p.toLowerCase() !== me)) {
+    await run(ICACLS, [path, "/remove", principal.startsWith("S-1-") ? `*${principal}` : principal], { windowsHide: true, timeout: ACL_TIMEOUT_MS });
+  }
+}
+
+/** The file's access entries as icacls prints them, e.g. "DOMAIN\\user:(F)"; "(I)" marks an inherited one. */
+async function aclEntries(path: string): Promise<string[]> {
+  const { stdout } = await run(ICACLS, [path], { windowsHide: true, timeout: ACL_TIMEOUT_MS });
+  // the first line also carries the file's path
+  return stdout
+    .split(/\r?\n/)
+    .map((l) => (l.startsWith(path) ? l.slice(path.length) : l).trim())
+    .filter((l) => /:\(/.test(l));
+}
+
+async function currentUserName(): Promise<string> {
+  return (await run(WHOAMI, [], { windowsHide: true, timeout: ACL_TIMEOUT_MS })).stdout.trim().toLowerCase();
 }
 
 async function accessOf(path: string): Promise<{ ok: boolean; detail: string }> {
@@ -98,13 +118,8 @@ async function accessOf(path: string): Promise<{ ok: boolean; detail: string }> 
     const mode = (await stat(path)).mode & 0o777;
     return { ok: (mode & 0o077) === 0, detail: `mode ${mode.toString(8).padStart(4, "0")}` };
   }
-  const { stdout } = await run(ICACLS, [path], { windowsHide: true, timeout: ACL_TIMEOUT_MS });
-  // entries look like "DOMAIN\user:(F)", "(I)" marks an inherited one; the first line also carries the file's path
-  const entries = stdout
-    .split(/\r?\n/)
-    .map((l) => (l.startsWith(path) ? l.slice(path.length) : l).trim())
-    .filter((l) => /:\(/.test(l));
-  const me = (await run(WHOAMI, [], { windowsHide: true, timeout: ACL_TIMEOUT_MS })).stdout.trim().toLowerCase();
+  const entries = await aclEntries(path);
+  const me = await currentUserName();
   const ok = entries.length === 1 && entries[0]!.toLowerCase().startsWith(`${me}:`) && !entries[0]!.includes("(I)");
   return { ok, detail: entries.length === 0 ? "no access entries" : `${entries.length} access ${entries.length === 1 ? "entry" : "entries"}${ok ? ", the current user's only" : ""}` };
 }

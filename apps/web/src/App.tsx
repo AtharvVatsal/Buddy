@@ -6,6 +6,7 @@ import { CodebasePage } from "@/pages/CodebasePage";
 import { IntegrationsPage } from "@/pages/IntegrationsPage";
 import { MemoryPage } from "@/pages/MemoryPage";
 import { ChangesPage } from "@/pages/ChangesPage";
+import { HistoryPage } from "@/pages/HistoryPage";
 import { OverviewPage } from "@/pages/OverviewPage";
 import { SessionsPage } from "@/pages/SessionsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -21,6 +22,7 @@ export function App() {
         <Route path="memory" element={<MemoryPage />} />
         <Route path="codebase" element={<CodebasePage />} />
         <Route path="changes" element={<ChangesPage />} />
+        <Route path="history" element={<HistoryPage />} />
         <Route path="integrations" element={<IntegrationsPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route

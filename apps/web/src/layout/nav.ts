@@ -2,6 +2,7 @@ import {
   Activity,
   Brain,
   GitCompareArrows,
+  History,
   LayoutDashboard,
   Network,
   PlugZap,
@@ -22,6 +23,7 @@ export const PROJECT_NAV: NavItem[] = [
   { to: "/memory", label: "Memory", icon: Brain },
   { to: "/codebase", label: "Codebase", icon: Network },
   { to: "/changes", label: "Changes", icon: GitCompareArrows },
+  { to: "/history", label: "History", icon: History },
 ];
 
 export const SYSTEM_NAV: NavItem[] = [

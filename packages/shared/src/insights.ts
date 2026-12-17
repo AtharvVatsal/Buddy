@@ -87,3 +87,7 @@ export type ReviewInsight = z.infer<typeof ReviewInsightSchema>;
 
 export const ConversationParamsSchema = z.object({ id: z.string().min(1), conversationId: z.string().min(1) });
 export const InsightParamsSchema = z.object({ id: z.string().min(1), insightId: z.string().min(1) });
+
+/** The project's current explanation; null until one is made. */
+export const ProjectSummarySchema = z.object({ summary: InsightSchema.nullable() });
+export type ProjectSummary = z.infer<typeof ProjectSummarySchema>;

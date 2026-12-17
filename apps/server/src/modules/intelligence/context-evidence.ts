@@ -1,5 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { kbCommitFiles, kbCommits, kbDocs, type BuddyDb } from "@buddy/database";
+import type { Memory } from "@buddy/shared";
 import type { MemoryService } from "../memory/service";
 import { toTaskQuery } from "../memory/fts-query";
 import { readObjects } from "./git-history";
@@ -16,6 +17,13 @@ const MAX_MESSAGE_CHARS = 1_200;
 const MAX_DOC_CHARS = 3_000;
 const MAX_NOTE_CHARS = 1_200;
 const MAX_DOCS = 12;
+const OVERVIEW_FIRST_COMMITS = 5;
+const OVERVIEW_LATEST_COMMITS = 8;
+
+/** How much each kind of doc counts: for a question, and for explaining the whole project. */
+const QUESTION_DOC_SCORES: Record<string, number> = { readme: 80, instructions: 75, adr: 65, other: 50 };
+// what the project is (README), then how it developed (milestones, 78) and where it stands (latest commits, 72)
+const OVERVIEW_DOC_SCORES: Record<string, number> = { readme: 90, instructions: 66, adr: 60, other: 45 };
 
 interface CommitRow {
   id: number;
@@ -64,7 +72,32 @@ export class EvidenceCollector {
   async candidates(projectId: string, root: string, question: string): Promise<Candidate[]> {
     const query = toTaskQuery(question);
     const out: Candidate[] = [...this.commits(projectId, query?.match ?? null), ...this.notes(projectId, query?.match ?? null), ...this.milestones(projectId), ...this.branches(projectId)];
-    out.push(...(await this.docs(projectId, root, query?.terms ?? [])));
+    out.push(...(await this.docs(projectId, root, query?.terms ?? [], QUESTION_DOC_SCORES)));
+    return out;
+  }
+
+  /**
+   * Evidence for explaining the whole project to someone new: the README and other docs, every milestone candidate
+   * in order, the latest and the first commits, reviewed notes and merged branch lines.
+   */
+  async overview(projectId: string, root: string): Promise<Candidate[]> {
+    const select = { id: kbCommits.id, sha: kbCommits.sha, subject: kbCommits.subject, body: kbCommits.body, committedAt: kbCommits.committedAt, author: kbCommits.authorIdentityId };
+    const reachable = and(eq(kbCommits.projectId, projectId), eq(kbCommits.reachable, true));
+    const latest = this.db.select(select).from(kbCommits).where(reachable).orderBy(desc(kbCommits.committedAt), kbCommits.id).limit(OVERVIEW_LATEST_COMMITS).all();
+    const first = this.db.select(select).from(kbCommits).where(reachable).orderBy(kbCommits.committedAt, kbCommits.id).limit(OVERVIEW_FIRST_COMMITS).all();
+    const seen = new Set(latest.map((c) => c.sha));
+    const out: Candidate[] = [
+      ...this.milestones(projectId).map((m) => ({ ...m, priority: 78 })),
+      ...this.commitCandidates(projectId, latest, () => 72),
+      ...this.commitCandidates(
+        projectId,
+        first.filter((c) => !seen.has(c.sha)),
+        () => 68,
+      ),
+      ...this.memory.list(projectId, { statuses: ["active"], verified: true, limit: MAX_NOTES }).map((n) => ({ ...this.noteCandidate(n), priority: 55 })),
+      ...this.branches(projectId),
+    ];
+    out.push(...(await this.docs(projectId, root, [], OVERVIEW_DOC_SCORES)));
     return out;
   }
 
@@ -88,6 +121,11 @@ export class EvidenceCollector {
         .limit(MAX_RECENT_COMMITS)
         .all();
     }
+    // the best matches first; recent history is useful but less targeted
+    return this.commitCandidates(projectId, rows, (rank) => (matched ? 90 : 45) - rank);
+  }
+
+  private commitCandidates(projectId: string, rows: CommitRow[], priority: (rank: number) => number): Candidate[] {
     const people = personByIdentity(this.db, projectId);
     return rows.map((c, rank) => {
       const files = this.db
@@ -100,8 +138,7 @@ export class EvidenceCollector {
         .map((f) => f.path);
       const person = c.author ? people.get(c.author)?.name : undefined;
       return {
-        // the best matches first; recent history is useful but less targeted
-        priority: (matched ? 90 : 45) - rank,
+        priority: priority(rank),
         item: {
           ref: { type: "commit", sha: c.sha },
           heading: `commit ${c.sha.slice(0, 7)} · ${iso(c.committedAt)}`,
@@ -119,8 +156,12 @@ export class EvidenceCollector {
     const filters = { statuses: ["active" as const, "outdated" as const] };
     const ids = match ? this.memory.rankedIds(projectId, match, filters, MAX_NOTES) : [];
     const notes = ids.length > 0 ? this.memory.getMany(projectId, ids) : this.memory.list(projectId, { ...filters, verified: true, limit: MAX_NOTES });
-    return notes.map((n, rank) => ({
-      priority: (ids.length > 0 ? 85 : 50) - rank,
+    return notes.map((n, rank) => ({ ...this.noteCandidate(n), priority: (ids.length > 0 ? 85 : 50) - rank }));
+  }
+
+  private noteCandidate(n: Memory): Candidate {
+    return {
+      priority: 0,
       item: {
         ref: { type: "note", memoryId: n.id },
         heading: `note · ${n.category} · ${n.verified ? "reviewed" : "not reviewed"} · ${n.status}`,
@@ -129,7 +170,7 @@ export class EvidenceCollector {
           ...(n.relatedFiles.length > 0 ? [{ category: "filePaths" as const, label: "files", paths: n.relatedFiles }] : []),
         ],
       },
-    }));
+    };
   }
 
   private milestones(projectId: string): Candidate[] {
@@ -160,9 +201,8 @@ export class EvidenceCollector {
       }));
   }
 
-  private async docs(projectId: string, root: string, terms: string[]): Promise<Candidate[]> {
+  private async docs(projectId: string, root: string, terms: string[], base: Record<string, number>): Promise<Candidate[]> {
     const docs = this.db.select().from(kbDocs).where(eq(kbDocs.projectId, projectId)).orderBy(kbDocs.path).all();
-    const base: Record<string, number> = { readme: 80, instructions: 75, adr: 65, other: 50 };
     // root README first, then by kind
     const ranked = docs
       .map((d) => ({ d, score: base[d.kind]! + (d.path.toLowerCase() === "readme.md" ? 5 : 0) }))

@@ -15,6 +15,7 @@ import {
   type Conversation,
   type ConversationSummary,
   type Insight,
+  type ProjectSummary,
   type BranchLine,
   type CommitDetail,
   type DataControls,
@@ -91,6 +92,9 @@ export const intelligenceRoutes =
       const { question, conversationId } = AskQuestionSchema.parse(req.body ?? {});
       return ask.ask(id, question, conversationId);
     });
+
+    app.get("/projects/:id/intelligence/summary", async (req): Promise<ProjectSummary> => ({ summary: ask.summary(projectOf(req.params)) }));
+    app.post("/projects/:id/intelligence/summary", async (req): Promise<Insight> => ask.explain(projectOf(req.params)));
 
     app.get("/projects/:id/intelligence/conversations", async (req): Promise<ConversationSummary[]> => conversations.list(projectOf(req.params)));
     app.get("/projects/:id/intelligence/conversations/:conversationId", async (req): Promise<Conversation> => {

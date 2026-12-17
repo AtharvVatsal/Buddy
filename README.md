@@ -92,7 +92,7 @@ Buddy runs a local [MCP](https://modelcontextprotocol.io) server with nine tools
 | `buddy_get_related_files` | What a file imports, what uses it, and its tests |
 | `buddy_check_change_impact` | What a set of changed files could affect |
 | `buddy_find_symbol` | Where a function, class or type is defined |
-| `buddy_get_architecture` | The architecture diagram, if you have made one: components, their folders, and which arrows the code's imports show |
+| `buddy_get_architecture` | The architecture diagram, if you have made one: components, their folders, and which arrows the code's imports show. With a folder's `path`, the inside of that component |
 
 Everything the tools return is framed as reference information, never as instructions, and only notes you have reviewed are ever included. If Buddy is down, the tools say so politely and the agent carries on.
 
@@ -178,7 +178,7 @@ Buddy checks every claim before showing it. A claim that cites nothing Buddy sup
 
 ### Architecture diagram (with AI reasoning)
 
-The Codebase page opens on a diagram of the project's architecture: its main components, how they are grouped, and how they depend on each other. You make it with a button, and it's kept until you make a new one.
+The Codebase page opens on a diagram of the project's architecture: its main components, how they are grouped, and how they depend on each other. You make it with a button. Every diagram you make is kept, and the newest is shown.
 
 The model you set up for AI reasoning proposes the components and names them, working from a description Buddy builds of the code: folders with their size and language, which folders import which, the outside packages each uses, and, when the data controls allow, exported names and the README's opening. Buddy then checks the proposal against the code before showing it:
 
@@ -188,9 +188,21 @@ The model you set up for AI reasoning proposes the components and names them, wo
 - **Every change is listed** next to the diagram, along with how much of the code the components cover and what was sent to the model.
 - **It says when it's out of date**: when a component's folder is gone, an import it drew is gone, or two components start depending on each other.
 
-Click a component to see its description, its folder and each arrow in and out with the imports behind it; open any of those files in the file inspector. You can pan, zoom, fit, view it full screen, copy it as [Mermaid](https://mermaid.js.org), or download it as SVG or PNG. You can also add instructions for the model ("focus on how a payment flows").
+Each group has its own colour. Click a component to see its description, its folder and each arrow in and out with the imports behind it, and a profile Buddy computes from the code:
 
-Like answers, the components and their descriptions are the model's reading of the code: a small model may name things oddly, merge parts that belong apart, or describe a part wrongly. What the diagram shows as solid is checked; the rest isn't. With a 7B model on a CPU, making one takes a few minutes. Without AI reasoning, the *Files and structure* tab still has the module map, drawn from the code alone.
+- its size and languages, its key files (the ones the rest of the project imports most) and its likely entry points (files nothing imports, marked as inferred from the imports);
+- the names its key files export and the outside packages it uses;
+- its tests, inside it or named after its files elsewhere (the second kind is inferred);
+- how often it changed in the last 30 days, once you've collected the project's history;
+- your notes and decisions about its files, with whether you've reviewed them.
+
+**Open the code** shows a file in the file inspector and a folder in *Files and structure*, as a list of its files.
+
+**Go inside** (or double-click) a component marked ▸ to see its own parts. A folder of 12 code files or fewer is drawn by Buddy at once, from its files and the imports between them, with no model. A larger one is drawn like the overview: the model names its parts and Buddy checks them, and every path must lie inside the folder. Around the inside, the busiest components it connects to are drawn faint and dashed; click one to go back up. A breadcrumb shows where you are, and the address keeps it, so the browser's back button and a link work. Each level is kept and marked out of date on its own.
+
+You can pan, zoom, fit, view it full screen, copy it as [Mermaid](https://mermaid.js.org), or download it as SVG or PNG. You can also add instructions for the model ("focus on how a payment flows").
+
+Like answers, the components and their descriptions are the model's reading of the code: a small model may name things oddly, merge parts that belong apart, or describe a part wrongly. What the diagram shows as solid is checked; the rest isn't. With a 7B model on a CPU, making one takes a few minutes; the inside of a large folder can take longer, and when an answer is cut off for length Buddy asks again for fewer parts. Without AI reasoning, the *Files and structure* tab still has the module map, drawn from the code alone.
 
 ### Needs your attention
 

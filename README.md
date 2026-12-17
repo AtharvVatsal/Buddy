@@ -80,7 +80,7 @@ It is written as plain statements of fact, capped at 6,000 characters, and sent 
 
 ### Context on demand (MCP)
 
-Buddy runs a local [MCP](https://modelcontextprotocol.io) server with eight tools the agent can call:
+Buddy runs a local [MCP](https://modelcontextprotocol.io) server with nine tools the agent can call:
 
 | Tool | What the agent gets |
 |---|---|
@@ -92,6 +92,7 @@ Buddy runs a local [MCP](https://modelcontextprotocol.io) server with eight tool
 | `buddy_get_related_files` | What a file imports, what uses it, and its tests |
 | `buddy_check_change_impact` | What a set of changed files could affect |
 | `buddy_find_symbol` | Where a function, class or type is defined |
+| `buddy_get_architecture` | The architecture diagram, if you have made one: components, their folders, and which arrows the code's imports show |
 
 Everything the tools return is framed as reference information, never as instructions, and only notes you have reviewed are ever included. If Buddy is down, the tools say so politely and the agent carries on.
 
@@ -174,6 +175,22 @@ Buddy checks every claim before showing it. A claim that cites nothing Buddy sup
 **What to expect from small local models.** We checked every claim by hand in answers about three real projects. With a 7B model (Mistral), about two thirds of the claims were backed by what they cited and a quarter weren't. With a 1.5B model (Qwen 2.5), only about a quarter were backed. Both models sometimes went along with a question built on a false premise, or gave a reason nobody had written down. Answers to questions about structure ("who contributed most?", "what changed most recently?") are weak, because the evidence is chosen by matching words. On a CPU, a 7B model takes one to two minutes per answer. Use the largest model you can run, and treat answers as pointers into the history, not as findings.
 
 **What is sent.** Only what the question needs, chosen from the collected history, within the model's context size. Per project, you choose which kinds of text may be sent: commit messages, file paths, doc text, note text and code excerpts. A local endpoint (one whose address resolves only to this computer) may receive all of them by default. A cloud endpoint receives nothing until you allow it for the project, and then only the kinds you switch on. Secret-looking files are never sent, and keys, tokens and passwords found in text are blanked first. You can also exclude paths.
+
+### Architecture diagram (with AI reasoning)
+
+The Codebase page opens on a diagram of the project's architecture: its main components, how they are grouped, and how they depend on each other. You make it with a button, and it's kept until you make a new one.
+
+The model you set up for AI reasoning proposes the components and names them, working from a description Buddy builds of the code: folders with their size and language, which folders import which, the outside packages each uses, and, when the data controls allow, exported names and the README's opening. Buddy then checks the proposal against the code before showing it:
+
+- **Every arrow is decided by the imports, not by the model.** An arrow the imports show is drawn solid, with the imports behind it to open. An arrow only the model drew is dashed and marked *inferred, not in the code*. An arrow pointing against the imports is turned around.
+- **Dependencies the model left out are added**, marked as added by Buddy.
+- **Paths must exist.** A component's folder or file is checked against the project's files; one that isn't there is removed. A folder belongs to one component only, since the code can't tell which of its files would be whose. An outside service counts as confirmed only when the code imports a package for it.
+- **Every change is listed** next to the diagram, along with how much of the code the components cover and what was sent to the model.
+- **It says when it's out of date**: when a component's folder is gone, an import it drew is gone, or two components start depending on each other.
+
+Click a component to see its description, its folder and each arrow in and out with the imports behind it; open any of those files in the file inspector. You can pan, zoom, fit, view it full screen, copy it as [Mermaid](https://mermaid.js.org), or download it as SVG or PNG. You can also add instructions for the model ("focus on how a payment flows").
+
+Like answers, the components and their descriptions are the model's reading of the code: a small model may name things oddly, merge parts that belong apart, or describe a part wrongly. What the diagram shows as solid is checked; the rest isn't. With a 7B model on a CPU, making one takes a few minutes. Without AI reasoning, the *Files and structure* tab still has the module map, drawn from the code alone.
 
 ### Needs your attention
 
@@ -284,7 +301,7 @@ Buddy is built to be safe to leave running next to your work.
 | **Agent access** | Everything agents call lives under `/api/agent/` and needs a random 256-bit token stored in Buddy's data folder. Browsers can't use it, even with the token. |
 | **What agents can do** | Read reviewed notes and code facts; suggest notes. They can't edit, delete, approve or read unreviewed notes. |
 | **Secrets** | Files that look like credentials (`.env`, keys, certificates, cloud credentials…) are never opened or stored — not even their names. |
-| **No content stored** | No agent prompts, replies, command text, command output or file contents are stored. The index holds file metadata, symbols and import specifiers only. If you collect a project's history, commit messages and changed-file names are stored (secret-looking names are never stored, and credentials in messages are blanked). Questions you ask AI reasoning and its answers are stored until you delete them; the evidence sent with a question is not. |
+| **No content stored** | No agent prompts, replies, command text, command output or file contents are stored. The index holds file metadata, symbols and import specifiers only. If you collect a project's history, commit messages and changed-file names are stored (secret-looking names are never stored, and credentials in messages are blanked). Questions you ask AI reasoning and its answers are stored until you delete them; the evidence sent with a question is not. An architecture diagram is stored with counts of what was sent, never the text. |
 | **Models** | AI reasoning is off by default. It sends nothing to a cloud endpoint unless you allow it per project, and then only the kinds of text you choose. An API key is kept in a file of its own that only your user account can read: never in the database, in backups or in the browser. Model requests are logged as counts and timings only. |
 | **Your repository** | Git access is read-only. Buddy never writes into a project folder except, with your confirmation, the agent settings file the connect wizard previews. |
 | **Fail-open** | Hooks time out quickly and always succeed; MCP tools answer with a plain message when Buddy is unavailable. |

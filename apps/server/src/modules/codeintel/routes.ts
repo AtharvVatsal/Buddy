@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
-import { FilePathQuerySchema, ProjectIdParamsSchema, SymbolSearchQuerySchema, type ChangeAnalysis, type CodeSummary, type FileDetail, type ModuleMap, type SymbolSearchResult } from "@buddy/shared";
+import { FilePathQuerySchema, ProjectIdParamsSchema, SymbolSearchQuerySchema, type ChangeAnalysis, type CodeSummary, type FileDetail, type FolderListing, type ModuleMap, type SymbolSearchResult } from "@buddy/shared";
 import type { ProjectService } from "../projects/service";
 import type { ChangeService } from "./changes";
 import type { CodeQueries } from "./graph";
@@ -32,6 +32,12 @@ export const codeIntelRoutes =
     app.get("/projects/:id/codebase/file", async (req): Promise<FileDetail> => {
       const id = projectOf(req.params);
       return queries.fileDetail(id, FilePathQuerySchema.parse(req.query).path);
+    });
+
+    /** The indexed files under one folder. */
+    app.get("/projects/:id/codebase/folder", async (req): Promise<FolderListing> => {
+      const id = projectOf(req.params);
+      return queries.folder(id, FilePathQuerySchema.parse(req.query).path);
     });
 
     app.get("/projects/:id/codebase/symbols", async (req): Promise<SymbolSearchResult> => {

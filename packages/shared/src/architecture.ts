@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MEMORY_CATEGORIES } from "./memory";
 import { DATA_CATEGORIES } from "./model-provider";
 
 /**
@@ -137,6 +138,45 @@ export const GenerateArchitectureSchema = z
   .object({ path: ScopePathSchema.optional(), instructions: z.string().trim().max(ARCHITECTURE_LIMITS.instructions).optional() })
   .strict();
 export type GenerateArchitecture = z.infer<typeof GenerateArchitectureSchema>;
+
+// ---- Component profile ------------------------------------------------------------------------------------------
+
+/** How long each list in a profile may be; `more` says how many each one left out. */
+export const PROFILE_LIMITS = { keyFiles: 5, entryPoints: 5, exports: 12, packages: 8, tests: 8, notes: 8 } as const;
+
+const count = z.number().int().nonnegative();
+
+/**
+ * What Buddy knows about one folder or file of the project, computed from the file index, the code analysis, History
+ * and Memory (never by a model). Entry points and tests linked by name are inferred, and say so where shown.
+ */
+export const ComponentProfileSchema = z.object({
+  path: z.string(),
+  kind: z.enum(["file", "folder"]),
+  /** Code files that are part of how the system works: not tests, examples or build output. */
+  codeFiles: count,
+  lines: count,
+  /** Most code first. */
+  languages: z.array(z.string()),
+  /** The files other parts of the project import most, with how many files outside the component import each. */
+  keyFiles: z.array(z.object({ path: z.string(), importedBy: count })),
+  /** Likely entry points: code files no other project code imports (inferred from the imports). */
+  entryPoints: z.array(z.object({ path: z.string(), reason: z.string() })),
+  /** Names the key files export. */
+  exports: z.array(z.string()),
+  /** Outside packages its code imports, with how many of its files import each. */
+  packages: z.array(z.object({ name: z.string(), files: count })),
+  /** Test files inside it, and test files elsewhere named after one of its files (inferred). */
+  tests: z.object({ inside: count, linked: count, paths: z.array(z.string()) }),
+  /** Commits touching it in the last 30 days, and the latest at all; only once History has been collected. */
+  recent: z.object({ collected: z.boolean(), commits30d: count, lastAt: z.string().datetime().nullable() }),
+  /** Memory notes about its files that aren't archived, with whether the developer has reviewed them. */
+  notes: z.array(z.object({ id: z.string(), title: z.string(), category: z.enum(MEMORY_CATEGORIES), status: z.enum(["active", "outdated"]), reviewed: z.boolean() })),
+  more: z.object({ keyFiles: count, entryPoints: count, exports: count, packages: count, tests: count, notes: count }),
+});
+export type ComponentProfile = z.infer<typeof ComponentProfileSchema>;
+
+export const ComponentProfileQuerySchema = z.object({ path: ScopePathSchema }).strict();
 
 // ---- Mermaid ---------------------------------------------------------------------------------------------------
 

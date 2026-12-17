@@ -126,6 +126,17 @@ export const ModuleMapSchema = z.object({
 export type ModuleMap = z.infer<typeof ModuleMapSchema>;
 
 export const FilePathQuerySchema = z.object({ path: z.string().min(1).max(1000) });
+
+/** The indexed files under one folder, in path order. */
+export const FOLDER_LISTING_LIMIT = 500;
+export const FolderListingSchema = z.object({
+  path: z.string(),
+  files: z.array(z.object({ path: z.string(), language: z.string().nullable(), lines: z.number().int().nonnegative().nullable(), size: z.number().int().nonnegative(), isTest: z.boolean() })),
+  /** Every indexed file under the folder, listed or not. */
+  total: z.number().int().nonnegative(),
+  truncated: z.boolean(),
+});
+export type FolderListing = z.infer<typeof FolderListingSchema>;
 export const SymbolSearchQuerySchema = z.object({ q: z.string().min(1).max(100), limit: z.coerce.number().int().min(1).max(100).optional() });
 export const SymbolSearchResultSchema = z.object({ symbols: z.array(SymbolHitSchema), truncated: z.boolean() });
 export type SymbolSearchResult = z.infer<typeof SymbolSearchResultSchema>;

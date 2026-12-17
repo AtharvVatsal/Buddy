@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { architectureViews, fileImports, files, fileSymbols, type ArchitectureViewRow, type BuddyDb } from "@buddy/database";
-import { FILE_VIEW_MAX, type AnalysisStatus, type ArchitectureDiagram, type ArchitectureEdge, type ArchitectureGroup, type ArchitectureNode, type ArchitectureState, type DataControls } from "@buddy/shared";
+import { FILE_VIEW_MAX, type AnalysisStatus, type ArchitectureDiagram, type ComponentProfile, type ArchitectureEdge, type ArchitectureGroup, type ArchitectureNode, type ArchitectureState, type DataControls } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 import { isSecretPath } from "../indexing/exclusions";
 import { estimateTokens } from "../intelligence/context-evidence";
@@ -13,6 +13,7 @@ import { redact } from "../intelligence/redaction";
 import { readmeDraft } from "../projects/readme";
 import { checkProposal, staleness, type Basis, type CodeFacts } from "./check";
 import { codeUnder, fileView, insideOf, neighbours } from "./levels";
+import { componentProfile } from "./profile";
 import { buildOutline, isArchitectureFile } from "./outline";
 import { isStandardLibrary } from "./stdlib";
 import { buildPrompt, fittedPrompt, PROMPT_VERSION } from "./prompt";
@@ -256,6 +257,11 @@ export class ArchitectureService {
       .where(and(eq(architectureViews.projectId, projectId), eq(architectureViews.scope, scope)))
       .orderBy(desc(architectureViews.createdAt), desc(sql`rowid`))
       .get();
+  }
+
+  /** What Buddy knows about one folder or file, from what is stored: nothing is sent to a model. */
+  profile(projectId: string, path: string): ComponentProfile {
+    return componentProfile(this.deps.db, projectId, path, this.now());
   }
 
   /** Resolves when the project's current generation, if any, has finished. */

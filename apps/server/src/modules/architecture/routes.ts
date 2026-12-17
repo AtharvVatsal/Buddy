@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
-import { ArchitectureQuerySchema, GenerateArchitectureSchema, ProjectIdParamsSchema, type ArchitectureState } from "@buddy/shared";
+import { ArchitectureQuerySchema, ComponentProfileQuerySchema, GenerateArchitectureSchema, ProjectIdParamsSchema, type ArchitectureState, type ComponentProfile } from "@buddy/shared";
 import type { ProjectService } from "../projects/service";
 import type { ArchitectureService } from "./service";
 
@@ -25,6 +25,12 @@ export const architectureRoutes =
       const id = projectOf(req.params);
       const { path } = ArchitectureQuerySchema.parse(req.query ?? {});
       return architecture.state(id, path ?? null);
+    });
+
+    /** What Buddy knows about one component's folder or file, computed from the index, the analysis, History and Memory. */
+    app.get("/projects/:id/architecture/profile", async (req): Promise<ComponentProfile> => {
+      const id = projectOf(req.params);
+      return architecture.profile(id, ComponentProfileQuerySchema.parse(req.query ?? {}).path);
     });
 
     /**

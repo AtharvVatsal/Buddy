@@ -1,5 +1,6 @@
 import { and, eq, like, sql } from "drizzle-orm";
 import { fileAnalysis, fileImports, fileLinks, files, fileSymbols, type BuddyDb } from "@buddy/database";
+import { FOLDER_LISTING_LIMIT, type FolderListing } from "@buddy/shared";
 import type { CodeModule, FileDetail, ModuleMap, RelatedFile, SymbolHit, SymbolSearchResult } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 import { grammarFor } from "./parser";
@@ -123,6 +124,23 @@ export class CodeQueries {
   private readonly cache = new Map<string, { key: string; graph: CodeGraph }>();
 
   constructor(private readonly db: BuddyDb) {}
+
+  /** The indexed files under one folder, in path order (an agent's trailing slash or backslashes are fine). */
+  folder(projectId: string, raw: string): FolderListing {
+    const path = raw.replace(/\\/g, "/").replace(/^(\.\/)+/, "").replace(/\/+$/, "");
+    const prefix = `${path}/`;
+    const under = and(eq(files.projectId, projectId), sql`substr(${files.path}, 1, ${prefix.length}) = ${prefix}`);
+    const total = path ? (this.db.select({ n: sql<number>`count(*)` }).from(files).where(under).get()?.n ?? 0) : 0;
+    if (total === 0) throw AppError.notFound(`"${raw}" isn't a folder in this project's index.`);
+    const rows = this.db
+      .select({ path: files.path, language: files.language, lines: files.lines, size: files.size, isTest: files.isTest })
+      .from(files)
+      .where(under)
+      .orderBy(files.path)
+      .limit(FOLDER_LISTING_LIMIT)
+      .all();
+    return { path, files: rows, total, truncated: total > rows.length };
+  }
 
   graph(projectId: string): CodeGraph {
     const key = this.db.get<{ k: string }>(sql`

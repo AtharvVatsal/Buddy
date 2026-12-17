@@ -8,12 +8,16 @@ import { checkCapabilities, OpenAiCompatibleProvider, type ModelProvider } from 
 
 const KEY = "model_provider";
 const DEFAULT_TIMEOUT_SECONDS = 120; // a small local model on a CPU can take a while
+// local servers such as Ollama run models with a window of a few thousand tokens unless configured otherwise, and may
+// drop what doesn't fit without saying so: assume a small window until the developer says more
+const DEFAULT_CONTEXT_TOKENS = 4_096;
 
 const StoredSchema = z.object({
   enabled: z.boolean().default(false),
   endpoint: z.string().nullable().default(null),
   model: z.string().nullable().default(null),
   timeoutSeconds: z.number().int().default(DEFAULT_TIMEOUT_SECONDS),
+  contextTokens: z.number().int().default(DEFAULT_CONTEXT_TOKENS),
   outputMode: z.enum(["json_schema", "json_object"]).nullable().default(null),
   checkedAt: z.number().int().nullable().default(null),
 });

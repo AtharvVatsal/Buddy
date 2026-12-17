@@ -10,6 +10,8 @@ export const ModelSettingsSchema = z.object({
   endpoint: z.string().nullable(),
   model: z.string().nullable(),
   timeoutSeconds: z.number().int(),
+  /** How many tokens the model reads at once (its context window, as the endpoint runs it). */
+  contextTokens: z.number().int(),
   keySet: z.boolean(),
   /** How replies are made machine-readable, as the last capability check found; null until a check succeeds. */
   outputMode: z.enum(["json_schema", "json_object"]).nullable(),
@@ -36,6 +38,7 @@ export const UpdateModelSettingsSchema = z
     endpoint: EndpointSchema.nullable().optional(),
     model: z.string().trim().min(1).max(200).nullable().optional(),
     timeoutSeconds: z.number().int().min(5).max(600).optional(),
+    contextTokens: z.number().int().min(2_048).max(2_000_000).optional(),
     /** A new key, or null to remove the stored one. Never sent back. */
     apiKey: z
       .string()

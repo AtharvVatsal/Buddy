@@ -20,7 +20,7 @@ const put = (payload: unknown) => t.call({ method: "PUT", url: "/api/model-provi
 describe("the model provider settings", () => {
   it("start switched off, with nothing chosen", async () => {
     t = await createTestApp();
-    expect(await get()).toEqual({ enabled: false, endpoint: null, model: null, timeoutSeconds: 120, keySet: false, outputMode: null, checkedAt: null });
+    expect(await get()).toEqual({ enabled: false, endpoint: null, model: null, timeoutSeconds: 120, contextTokens: 4096, keySet: false, outputMode: null, checkedAt: null });
   });
 
   it("keep the endpoint and model, and only switch on once both are chosen", async () => {
@@ -31,7 +31,7 @@ describe("the model provider settings", () => {
 
     expect((await put({ endpoint: "http://127.0.0.1:11434/v1", model: "qwen2.5:1.5b" })).statusCode).toBe(200);
     const on = await put({ enabled: true, timeoutSeconds: 30 });
-    expect(on.json()).toEqual({ enabled: true, endpoint: "http://127.0.0.1:11434/v1", model: "qwen2.5:1.5b", timeoutSeconds: 30, keySet: false, outputMode: null, checkedAt: null });
+    expect(on.json()).toEqual({ enabled: true, endpoint: "http://127.0.0.1:11434/v1", model: "qwen2.5:1.5b", timeoutSeconds: 30, contextTokens: 4096, keySet: false, outputMode: null, checkedAt: null });
     // clearing the endpoint while on switches it off rather than leaving it on with nowhere to send
     expect((await put({ endpoint: null })).json()).toMatchObject({ enabled: false, endpoint: null });
   });

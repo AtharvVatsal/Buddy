@@ -1,0 +1,1 @@
+ALTER TABLE `kb_project_state` ADD `data_controls` text;

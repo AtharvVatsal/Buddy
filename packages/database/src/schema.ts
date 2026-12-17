@@ -375,6 +375,8 @@ export const kbProjectState = sqliteTable("kb_project_state", {
   collectionPaused: integer("collection_paused", { mode: "boolean" }).notNull().default(false),
   /** The first time it was enabled for the project; kept when it is turned off and on again. */
   enabledAt: integer("enabled_at"),
+  /** What AI reasoning may send for this project (JSON); null until changed, meaning the defaults. */
+  dataControls: text("data_controls"),
   updatedAt: integer("updated_at").notNull(),
 });
 

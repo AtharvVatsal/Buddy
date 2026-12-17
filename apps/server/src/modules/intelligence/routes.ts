@@ -4,10 +4,12 @@ import {
   HistoryModuleQuerySchema,
   HistoryPathQuerySchema,
   MemoryCommitsParamsSchema,
+  UpdateDataControlsSchema,
   ProjectIdParamsSchema,
   UpdateIntelligenceStateSchema,
   type BranchLine,
   type CommitDetail,
+  type DataControls,
   type FileHistory,
   type IntelligenceState,
   type KnowledgeDoc,
@@ -18,6 +20,7 @@ import {
 } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 import type { ProjectService } from "../projects/service";
+import type { DataControlsService } from "./data-controls";
 import type { KnowledgeQueries } from "./queries";
 import type { IntelligenceService } from "./service";
 
@@ -25,6 +28,7 @@ export interface IntelligenceRoutesDeps {
   projects: Pick<ProjectService, "getRootPath">;
   intelligence: IntelligenceService;
   queries: KnowledgeQueries;
+  dataControls: DataControlsService;
   /** Starts (or queues) a collection run. */
   collect: (projectId: string) => void;
   /** Called after a project's switches change: start or stop collecting, and follow its refs or not. */
@@ -32,7 +36,7 @@ export interface IntelligenceRoutesDeps {
 }
 
 export const intelligenceRoutes =
-  ({ projects, intelligence, queries, collect, onChanged }: IntelligenceRoutesDeps): FastifyPluginAsync =>
+  ({ projects, intelligence, queries, dataControls, collect, onChanged }: IntelligenceRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     const projectOf = (params: unknown): string => {
       const { id } = ProjectIdParamsSchema.parse(params);
@@ -67,6 +71,12 @@ export const intelligenceRoutes =
     app.get("/projects/:id/intelligence/commits/:sha", async (req): Promise<CommitDetail> => {
       const id = collectedProject(req.params);
       return queries.commit(id, CommitParamsSchema.parse(req.params).sha);
+    });
+
+    app.get("/projects/:id/intelligence/data-controls", async (req): Promise<DataControls> => dataControls.get(projectOf(req.params)));
+    app.put("/projects/:id/intelligence/data-controls", async (req): Promise<DataControls> => {
+      const id = projectOf(req.params);
+      return dataControls.update(id, UpdateDataControlsSchema.parse(req.body ?? {}));
     });
 
     app.get("/projects/:id/intelligence", async (req): Promise<IntelligenceState> => intelligence.state(projectOf(req.params)));

@@ -27,6 +27,7 @@ import { RefWatcher } from "./modules/intelligence/ref-watcher";
 import { KnowledgeQueries } from "./modules/intelligence/queries";
 import { modelProviderRoutes } from "./modules/intelligence/model-routes";
 import { ModelSettingsService } from "./modules/intelligence/model-settings";
+import { DataControlsService } from "./modules/intelligence/data-controls";
 import { CodeQueries } from "./modules/codeintel/graph";
 import { codeIntelRoutes } from "./modules/codeintel/routes";
 import { CodeIntelService } from "./modules/codeintel/service";
@@ -235,7 +236,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
       await api.register(codeIntelRoutes({ projects, codeIntel, queries: codeQueries, changes }));
       await api.register(attentionRoutes({ projects, attention }));
       await api.register(modelProviderRoutes({ models: new ModelSettingsService(database.db, config.dataDir) }));
-      await api.register(intelligenceRoutes({ projects, intelligence, queries: new KnowledgeQueries(database.db), collect: (id) => history.start(id), onChanged: followCollection }));
+      await api.register(intelligenceRoutes({ projects, intelligence, queries: new KnowledgeQueries(database.db), dataControls: new DataControlsService(database.db), collect: (id) => history.start(id), onChanged: followCollection }));
       await api.register(indexRoutes({ projects, index, autoReindex: (id) => watcher.status(id) }));
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(docSuggestionRoutes({ projects, suggestions: docSuggestions }));

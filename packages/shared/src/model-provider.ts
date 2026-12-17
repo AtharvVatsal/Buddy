@@ -62,3 +62,48 @@ export const ModelCheckSchema = z.object({
   problems: z.array(z.string()),
 });
 export type ModelCheck = z.infer<typeof ModelCheckSchema>;
+
+/** Kinds of project text that may be sent to a model, each switched on or off per project and per kind of endpoint. */
+export const DATA_CATEGORIES = ["commitMessages", "filePaths", "docText", "noteText", "codeExcerpts"] as const;
+export type DataCategory = (typeof DATA_CATEGORIES)[number];
+
+const CategorySwitchesSchema = z.object({
+  commitMessages: z.boolean(),
+  filePaths: z.boolean(),
+  docText: z.boolean(),
+  noteText: z.boolean(),
+  codeExcerpts: z.boolean(),
+});
+
+/**
+ * What a project lets AI reasoning send. Local endpoints (on this machine) start with everything on; cloud endpoints
+ * need the project's explicit permission and start with everything off. Secret-looking files are never sent.
+ */
+export const DataControlsSchema = z.object({
+  cloudAllowed: z.boolean(),
+  local: CategorySwitchesSchema,
+  cloud: CategorySwitchesSchema,
+  /** Project-relative folders (ending in /), names or globs never sent anywhere. */
+  excludedPaths: z.array(z.string()),
+});
+export type DataControls = z.infer<typeof DataControlsSchema>;
+
+const ExclusionSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .refine((p) => !p.startsWith("/") && !p.includes("\\") && !/^[A-Za-z]:/.test(p) && !p.split("/").includes(".."), {
+    message: "Give a path pattern relative to the project, with forward slashes and no '..'",
+  });
+
+export const UpdateDataControlsSchema = z
+  .object({
+    cloudAllowed: z.boolean().optional(),
+    local: CategorySwitchesSchema.partial().strict().optional(),
+    cloud: CategorySwitchesSchema.partial().strict().optional(),
+    excludedPaths: z.array(ExclusionSchema).max(200).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: "Nothing to change" });
+export type UpdateDataControls = z.infer<typeof UpdateDataControlsSchema>;

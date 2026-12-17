@@ -1,4 +1,4 @@
-import type { AgentMemory, AgentMemoryList, AgentOverview, ChangeAnalysis, ContextItem, ContextPack, FileDetail, MemoryCategory, RememberResult, SymbolSearchResult } from "@buddy/shared";
+import type { AgentMemory, AgentMemoryList, AgentOverview, ArchitectureKind, ArchitectureState, ChangeAnalysis, ContextItem, ContextPack, FileDetail, MemoryCategory, RememberResult, SymbolSearchResult } from "@buddy/shared";
 
 /**
  * Plain-text renderings for the model. Memories are written by people (and, after review, by agents), so the
@@ -231,4 +231,58 @@ export function formatImpact(c: ChangeAnalysis): string {
     lines.push(`   ${c.risk.note}`);
   }
   return lines.join("\n");
+}
+
+const KIND_WORDS: Record<ArchitectureKind, string> = {
+  component: "component",
+  interface: "entry point",
+  store: "store",
+  queue: "queue",
+  external: "outside system",
+  actor: "user or caller",
+};
+
+/** The project's architecture diagram as text: components, then each arrow with whether the code shows it. */
+export function formatArchitecture(s: ArchitectureState): string {
+  const d = s.diagram;
+  if (!d) {
+    const now = s.generating ? " One is being made now; ask again in a minute." : "";
+    return `No architecture diagram has been made for this project yet. The developer can make one on Buddy's Codebase page; use buddy_get_project_overview and buddy_get_related_files meanwhile.${now}`;
+  }
+  const label = new Map(d.nodes.map((n) => [n.id, n.label]));
+  const group = new Map(d.groups.map((g) => [g.id, g.label]));
+  const out = [
+    "# Architecture diagram",
+    `Made by Buddy on ${d.createdAt.slice(0, 10)} with ${d.model}. Components and descriptions are the model's reading of the code; each arrow says whether the code's imports show it.`,
+  ];
+  if (d.stale) out.push(`Out of date: ${d.stale} The developer can make a new one on Buddy's Codebase page.`);
+  if (d.explanation) out.push("", `Overview (the model's words): ${d.explanation}`);
+  out.push("", "## Components");
+  for (const n of d.nodes) {
+    const tags = [KIND_WORDS[n.kind], ...(n.group && group.has(n.group) ? [group.get(n.group)!] : [])].join(", ");
+    const where = n.path
+      ? n.pathKind === "folder"
+        ? `${n.path}/ (${n.files} code ${n.files === 1 ? "file" : "files"})`
+        : n.path
+      : n.packages.length > 0
+        ? `used through ${n.packages.join(", ")}`
+        : "no path in the project";
+    out.push(`- ${n.label} (${tags}): ${where}${n.description ? `. ${n.description}` : ""}`);
+  }
+  if (d.edges.length > 0) {
+    out.push("", "## Dependencies");
+    for (const e of d.edges) {
+      const head = `- ${label.get(e.from)} → ${label.get(e.to)}${e.label ? `, ${e.label}` : ""}`;
+      if (e.origin === "inferred") {
+        out.push(`${head}: inferred, not shown in the code`);
+        continue;
+      }
+      const viaPackage = e.evidence.length > 0 && e.evidence.every((x) => x.package);
+      const count = viaPackage ? `${e.imports} ${e.imports === 1 ? "file" : "files"}` : `${e.imports} ${e.imports === 1 ? "import" : "imports"}`;
+      const shown = e.evidence.slice(0, 3).map((x) => `${x.from} imports ${x.to}`).join("; ");
+      out.push(`${head}: detected, ${count} (${shown})${e.addedByBuddy ? "; added by Buddy" : ""}`);
+    }
+  }
+  out.push("", `${d.coverage.inComponents} of ${d.coverage.codeFiles} code files are in a component.`);
+  return out.join("\n");
 }

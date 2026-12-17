@@ -21,7 +21,8 @@ export interface FakeModel {
   base: string;
   requests: { url: string; body: Chat | null }[];
   behaviour: "answer" | "junk" | "slow" | "made-up" | "all-made-up";
-  answer: ((items: Map<string, Record<string, unknown>>, body: Chat) => Answer) | null;
+  /** Replaces the reply: an answer, or any other JSON (an architecture proposal…), or a string sent as-is. */
+  answer: ((items: Map<string, Record<string, unknown>>, body: Chat) => Answer | unknown) | null;
   /** The real questions it was asked (not the capability probe). */
   chats(): { url: string; body: Chat | null }[];
   close(): Promise<void>;

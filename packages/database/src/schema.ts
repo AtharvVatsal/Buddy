@@ -760,3 +760,32 @@ export const kbMessages = sqliteTable(
   },
   (t) => [index("kb_messages_conversation_idx").on(t.conversationId, t.createdAt)],
 );
+
+/**
+ * The latest architecture diagram of each project. Made on request with the configured model and checked against
+ * the code; a new one replaces it only once it has been made, so a failed attempt never loses the last good one.
+ */
+export const architectureDiagrams = sqliteTable("architecture_diagrams", {
+  projectId: text("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  id: text("id").notNull(),
+  createdAt: integer("created_at").notNull(),
+  model: text("model").notNull(),
+  promptVersion: text("prompt_version").notNull(),
+  /** What the developer asked for when generating it, if anything. */
+  instructions: text("instructions"),
+  explanation: text("explanation").notNull(),
+  /** JSON: the checked groups, nodes and edges. */
+  graph: text("graph").notNull(),
+  /** JSON list: what Buddy changed in the model's proposal, in words. */
+  adjustments: text("adjustments").notNull(),
+  /** JSON: code files and how many are in a component. */
+  coverage: text("coverage").notNull(),
+  /** JSON: what was sent (counts and switches, never the text) and how long it took. */
+  context: text("context").notNull(),
+  /** JSON: what the code showed that wasn't drawn, to tell later changes from what was left out on purpose. */
+  basis: text("basis").notNull(),
+});
+
+export type ArchitectureDiagramRow = typeof architectureDiagrams.$inferSelect;

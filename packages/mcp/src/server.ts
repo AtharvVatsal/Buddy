@@ -3,7 +3,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { MEMORY_CATEGORIES, MEMORY_CONTENT_MAX, MEMORY_TITLE_MAX } from "@buddy/shared";
 import type { BuddyClient, Failure, Result } from "./client";
-import { formatContextPack, formatImpact, formatMemoryList, formatOverview, formatRelatedFiles, formatRemember, formatSymbols, formatUnavailable } from "./format";
+import { formatArchitecture, formatContextPack, formatImpact, formatMemoryList, formatOverview, formatRelatedFiles, formatRemember, formatSymbols, formatUnavailable } from "./format";
 
 export interface BuddyMcpOptions {
   client: BuddyClient;
@@ -124,6 +124,19 @@ export function createBuddyMcpServer({ client, projectPath, version }: BuddyMcpO
       annotations: readOnly,
     },
     () => run((id) => client.overview(id), formatOverview),
+  );
+
+  server.registerTool(
+    "buddy_get_architecture",
+    {
+      title: "Architecture diagram",
+      description:
+        "The project's architecture as the developer last generated it in Buddy: its components (each with its folder or file) and the dependencies between them, each marked 'detected' (the code's imports show it) or 'inferred' (the model's reading, not shown in the code), plus whether it is out of date. " +
+        "Useful for finding your way around an unfamiliar project. It never makes a new diagram; if there is none, it says so.",
+      inputSchema: {},
+      annotations: readOnly,
+    },
+    () => run((id) => client.architecture(id), formatArchitecture),
   );
 
   server.registerTool(

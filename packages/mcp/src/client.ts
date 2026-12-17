@@ -8,6 +8,7 @@ import {
   AGENT_SESSION_HEADER,
   AgentMemoryListSchema,
   AgentOverviewSchema,
+  ArchitectureStateSchema,
   ApiErrorSchema,
   ChangeAnalysisSchema,
   ContextPackSchema,
@@ -17,6 +18,7 @@ import {
   SymbolSearchResultSchema,
   type AgentMemoryList,
   type AgentOverview,
+  type ArchitectureState,
   type ChangeAnalysis,
   type ContextPack,
   type ContextRequest,
@@ -98,6 +100,10 @@ export class BuddyClient {
 
   overview(projectId: string): Promise<Result<AgentOverview>> {
     return this.request(`/projects/${enc(projectId)}/overview`, AgentOverviewSchema);
+  }
+
+  architecture(projectId: string): Promise<Result<ArchitectureState>> {
+    return this.request(`/projects/${enc(projectId)}/architecture`, ArchitectureStateSchema);
   }
 
   search(projectId: string, query: { q: string; category?: string | undefined; limit?: number | undefined }): Promise<Result<AgentMemoryList>> {

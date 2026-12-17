@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import type { DataCategory } from "@buddy/shared";
+import { buildPrompt } from "../src/modules/architecture/prompt";
+import type { Outline } from "../src/modules/architecture/outline";
+
+const outline: Outline = {
+  units: [
+    { path: "apps/api", codeFiles: 40, languages: ["TypeScript"], names: ["createServer", "Router"], importsTo: [{ path: "packages/store", imports: 12 }], packages: [{ name: "fastify", files: 6 }] },
+    { path: "packages/store", codeFiles: 12, languages: ["TypeScript"], names: ["openDb"], importsTo: [], packages: [{ name: "better-sqlite3", files: 2 }] },
+    { path: "apps/web", codeFiles: 30, languages: ["TypeScript"], names: [], importsTo: [], packages: [{ name: "react", files: 25 }] },
+  ],
+  rootFiles: ["server.ts"],
+  packages: [
+    { name: "react", files: 25 },
+    { name: "fastify", files: 6 },
+  ],
+  totalCodeFiles: 83,
+};
+
+const allow = (off: DataCategory[] = []) => ({ allows: (c: DataCategory) => !off.includes(c) });
+const base = { outline, readme: "Sells rare tea.", instructions: null, policy: allow(), budgetTokens: 2_000, answerTokens: 2_000 };
+
+describe("what the model is told about the code", () => {
+  it("lists every folder with its size, names, imports and packages, then the root files, packages and README", () => {
+    const p = buildPrompt(base);
+    expect(p.user).toContain("Code files: 83.");
+    expect(p.user).toContain("- apps/api: 40 code files (TypeScript). Uses packages/store (12 imports). Packages: fastify. Names: createServer, Router.");
+    expect(p.user).toContain("- apps/web: 30 code files (TypeScript). Packages: react.");
+    expect(p.user).toContain("Files at the project root: server.ts");
+    expect(p.user).toContain("Outside packages, most used first: react (25 files), fastify (6 files)");
+    expect(p.user).toContain('The README begins: "Sells rare tea."');
+    expect(p).toMatchObject({ folders: 3, foldersLeftOut: 0, readme: true, codeNames: true, withheld: [] });
+  });
+
+  it("sends no names or packages when code excerpts are switched off, and no README without doc text", () => {
+    const p = buildPrompt({ ...base, policy: allow(["codeExcerpts", "docText"]) });
+    expect(p.user).not.toMatch(/createServer|fastify|react|Sells rare tea/);
+    expect(p).toMatchObject({ readme: false, codeNames: false, withheld: ["docText", "codeExcerpts"] });
+  });
+
+  it("says what it was asked, with anything secret-looking blanked", () => {
+    const p = buildPrompt({ ...base, instructions: "Focus on the API. token=sk-live-" + "a".repeat(30) });
+    expect(p.user).toContain("The developer asks: Focus on the API.");
+    expect(p.user).not.toContain("sk-live-");
+  });
+
+  it("fits the context window: folders that don't fit are counted, not sent", () => {
+    const p = buildPrompt({ ...base, budgetTokens: 120 });
+    expect(p.folders).toBeLessThan(3);
+    expect(p.foldersLeftOut).toBe(3 - p.folders);
+    expect(p.user).toContain(`(${p.foldersLeftOut} smaller`);
+    expect(Math.ceil(p.user.length / 3.5)).toBeLessThanOrEqual(120);
+  });
+
+  it("drops the README before folders when space is short, and gives up when not one folder fits", () => {
+    const tight = buildPrompt({ ...base, readme: "x".repeat(300), budgetTokens: 130 });
+    expect(tight.readme).toBe(false);
+    expect(tight.folders).toBeGreaterThan(0);
+    expect(() => buildPrompt({ ...base, budgetTokens: 10 })).toThrow(/context window is too small/);
+  });
+
+  it("asks for fewer components when the answer has less room", () => {
+    expect(buildPrompt(base).system).toContain("at most 20 components");
+    expect(buildPrompt({ ...base, answerTokens: 900 }).system).toContain("at most 9 components");
+  });
+});

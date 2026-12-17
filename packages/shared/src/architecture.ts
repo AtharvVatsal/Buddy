@@ -1,0 +1,172 @@
+import { z } from "zod";
+import { DATA_CATEGORIES } from "./model-provider";
+
+/**
+ * An architecture diagram of one project: components (folders or files of the project, or outside systems) in
+ * groups, and the dependencies between them. A model proposes the components and names them; Buddy checks every
+ * path against the file index and decides every arrow from the import graph, so an arrow is solid only when the code
+ * shows it.
+ */
+
+/** What a component is, which decides how it is drawn. */
+export const ARCHITECTURE_KINDS = ["component", "interface", "store", "queue", "external", "actor"] as const;
+export type ArchitectureKind = (typeof ARCHITECTURE_KINDS)[number];
+
+export const ARCHITECTURE_LIMITS = { groups: 8, nodes: 24, edges: 40, label: 60, description: 240, explanation: 1_500, instructions: 500 } as const;
+
+/** Ids are short lowercase words so they can be used as-is in Mermaid and in DOM ids. */
+export const ARCHITECTURE_ID = /^[a-z][a-z0-9_]{0,39}$/;
+
+export const ArchitectureGroupSchema = z.object({
+  id: z.string().regex(ARCHITECTURE_ID),
+  label: z.string().min(1).max(ARCHITECTURE_LIMITS.label),
+  description: z.string().max(ARCHITECTURE_LIMITS.description).nullable(),
+});
+export type ArchitectureGroup = z.infer<typeof ArchitectureGroupSchema>;
+
+export const ArchitectureNodeSchema = z.object({
+  id: z.string().regex(ARCHITECTURE_ID),
+  label: z.string().min(1).max(ARCHITECTURE_LIMITS.label),
+  kind: z.enum(ARCHITECTURE_KINDS),
+  description: z.string().max(ARCHITECTURE_LIMITS.description).nullable(),
+  group: z.string().regex(ARCHITECTURE_ID).nullable(),
+  /** The project folder or file this component is; null for outside systems and people. Checked against the index. */
+  path: z.string().nullable(),
+  pathKind: z.enum(["file", "folder"]).nullable(),
+  /** Code files that belong to this component (files under its path that no more specific component claims). */
+  files: z.number().int().nonnegative(),
+  /** For an outside system: the packages the code imports it through. Checked against the import graph. */
+  packages: z.array(z.string()),
+});
+export type ArchitectureNode = z.infer<typeof ArchitectureNodeSchema>;
+
+/** One import behind an arrow: a project file and the project file or package it imports. */
+export const ArchitectureEvidenceSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  /** True when `to` is a package rather than a project file. */
+  package: z.boolean(),
+});
+export type ArchitectureEvidence = z.infer<typeof ArchitectureEvidenceSchema>;
+
+export const ArchitectureEdgeSchema = z.object({
+  from: z.string().regex(ARCHITECTURE_ID),
+  to: z.string().regex(ARCHITECTURE_ID),
+  label: z.string().max(ARCHITECTURE_LIMITS.label).nullable(),
+  /** detected: the import graph shows it; inferred: only the model says so. Decided by Buddy, never by the model. */
+  origin: z.enum(["detected", "inferred"]),
+  /** True for a detected dependency the model left out, which Buddy added. */
+  addedByBuddy: z.boolean(),
+  /** How many imports show it (0 when inferred). */
+  imports: z.number().int().nonnegative(),
+  /** A few of those imports, to open and check. */
+  evidence: z.array(ArchitectureEvidenceSchema),
+});
+export type ArchitectureEdge = z.infer<typeof ArchitectureEdgeSchema>;
+
+export const ArchitectureDiagramSchema = z.object({
+  id: z.string(),
+  createdAt: z.string().datetime(),
+  model: z.string(),
+  /** What the developer asked for when generating, if anything. */
+  instructions: z.string().nullable(),
+  /** The model's short overview of the system. */
+  explanation: z.string(),
+  groups: z.array(ArchitectureGroupSchema),
+  nodes: z.array(ArchitectureNodeSchema),
+  edges: z.array(ArchitectureEdgeSchema),
+  /** What Buddy changed in the model's proposal, in words (paths removed, arrows downgraded or added…). */
+  adjustments: z.array(z.string()),
+  /** How much of the code the components cover: code files (tests, examples and build output aside) and how many are in one. */
+  coverage: z.object({ codeFiles: z.number().int().nonnegative(), inComponents: z.number().int().nonnegative() }),
+  /** What was sent to make it; never the text itself. */
+  context: z.object({
+    local: z.boolean(),
+    /** Folders described to the model, and how many smaller ones didn't fit. */
+    folders: z.number().int().nonnegative(),
+    foldersLeftOut: z.number().int().nonnegative(),
+    readme: z.boolean(),
+    /** Whether exported names and package names were sent (they count as code excerpts). */
+    codeNames: z.boolean(),
+    withheld: z.array(z.enum(DATA_CATEGORIES)),
+    /** Code files left out as secret-looking or excluded by the data controls. */
+    excludedPaths: z.number().int().nonnegative(),
+    attempts: z.number().int().positive(),
+    ms: z.number().int().nonnegative(),
+  }),
+  /** Why it may no longer match the code, or null while it does. */
+  stale: z.string().nullable(),
+});
+export type ArchitectureDiagram = z.infer<typeof ArchitectureDiagramSchema>;
+
+export const ArchitectureStateSchema = z.object({
+  diagram: ArchitectureDiagramSchema.nullable(),
+  /** Set while a diagram is being made for the project. */
+  generating: z.object({ startedAt: z.string().datetime() }).nullable(),
+  /** Why the last attempt to make one failed, until the next attempt starts. */
+  failure: z.object({ message: z.string(), at: z.string().datetime() }).nullable(),
+  /** Why a diagram can't be made right now (AI reasoning off, code not analysed yet…), or null when it can. */
+  blocked: z.string().nullable(),
+});
+export type ArchitectureState = z.infer<typeof ArchitectureStateSchema>;
+
+export const GenerateArchitectureSchema = z
+  .object({ instructions: z.string().trim().max(ARCHITECTURE_LIMITS.instructions).optional() })
+  .strict();
+export type GenerateArchitecture = z.infer<typeof GenerateArchitectureSchema>;
+
+// ---- Mermaid ---------------------------------------------------------------------------------------------------
+
+/**
+ * Text that is safe inside a quoted Mermaid label: every character Mermaid gives a meaning to becomes an entity, so
+ * a label can never close its quotes, start a directive or add a link.
+ */
+export function escapeMermaidText(text: string): string {
+  const flat = text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+  const out = flat.replace(/[&#<>"`\\|[\]{}()]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+  return out || "Unnamed";
+}
+
+const SHAPES: Record<ArchitectureKind, [string, string]> = {
+  component: ['["', '"]'],
+  interface: ['(["', '"])'],
+  store: ['[("', '")]'],
+  queue: ['[["', '"]]'],
+  external: ['{{"', '"}}'],
+  actor: ['(("', '"))'],
+};
+
+/**
+ * The diagram as Mermaid flowchart source, written by code (never by the model): groups become subgraphs, detected
+ * arrows are solid, inferred ones dashed. No click links: a project path means nothing outside this computer.
+ */
+export function toMermaid(d: Pick<ArchitectureDiagram, "groups" | "nodes" | "edges" | "createdAt" | "model">, projectName: string): string {
+  const lines = [
+    `%% Architecture of ${projectName.replace(/[\r\n]+/g, " ")}, made by Buddy on ${d.createdAt.slice(0, 10)} with ${d.model.replace(/[\r\n]+/g, " ")}.`,
+    "%% Solid arrows are imports found in the code; dashed ones are inferred and not shown in the code.",
+    "flowchart TD",
+  ];
+  const node = (n: ArchitectureNode, indent: string) => {
+    const [open, close] = SHAPES[n.kind];
+    return `${indent}n_${n.id}${open}${escapeMermaidText(n.label)}${close}`;
+  };
+  const groupIds = new Set(d.groups.map((g) => g.id));
+  for (const g of d.groups) {
+    const members = d.nodes.filter((n) => n.group === g.id);
+    if (members.length === 0) continue;
+    lines.push(`  subgraph g_${g.id}["${escapeMermaidText(g.label)}"]`);
+    for (const n of members) lines.push(node(n, "    "));
+    lines.push("  end");
+  }
+  for (const n of d.nodes) if (n.group === null || !groupIds.has(n.group)) lines.push(node(n, "  "));
+  for (const e of d.edges) {
+    const arrow = e.origin === "detected" ? "-->" : "-.->";
+    lines.push(`  n_${e.from} ${arrow}${e.label ? `|"${escapeMermaidText(e.label)}"|` : ""} n_${e.to}`);
+  }
+  const external = d.nodes.filter((n) => n.kind === "external").map((n) => `n_${n.id}`);
+  if (external.length > 0) {
+    lines.push("  classDef outside stroke-dasharray: 4 3");
+    lines.push(`  class ${external.join(",")} outside`);
+  }
+  return `${lines.join("\n")}\n`;
+}

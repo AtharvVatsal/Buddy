@@ -82,6 +82,7 @@ describe("tools exposed to agents", () => {
     expect(tools.map((x) => x.name).sort()).toEqual([
       "buddy_check_change_impact",
       "buddy_find_symbol",
+      "buddy_get_architecture",
       "buddy_get_context",
       "buddy_get_decisions",
       "buddy_get_project_overview",
@@ -94,7 +95,7 @@ describe("tools exposed to agents", () => {
       expect(tool.inputSchema.type).toBe("object");
     }
     const byName = Object.fromEntries(tools.map((x) => [x.name, x]));
-    for (const name of ["buddy_get_context", "buddy_search_memory", "buddy_get_decisions", "buddy_get_project_overview", "buddy_get_related_files", "buddy_check_change_impact", "buddy_find_symbol"]) {
+    for (const name of ["buddy_get_context", "buddy_search_memory", "buddy_get_decisions", "buddy_get_project_overview", "buddy_get_related_files", "buddy_check_change_impact", "buddy_find_symbol", "buddy_get_architecture"]) {
       expect(byName[name]!.annotations?.readOnlyHint, name).toBe(true);
     }
     expect(byName["buddy_remember"]!.annotations?.readOnlyHint).toBe(false);
@@ -295,7 +296,8 @@ describe("the stdio server, as an agent would launch it", () => {
     const client = await spawnServer({ BUDDY_DATA_DIR: dataDirWithToken(), BUDDY_PORT: String(port) }, projectDir);
 
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(8);
+    expect(tools).toHaveLength(9);
+    expect(textOf(await client.callTool({ name: "buddy_get_architecture", arguments: {} }))).toMatch(/^No architecture diagram has been made for this project yet\./);
 
     const ctx = textOf(await client.callTool({ name: "buddy_get_context", arguments: { task: "change the authentication", files: ["src/auth/jwt.ts"] } }));
     expect(ctx).toContain('# Buddy context for "shop"');

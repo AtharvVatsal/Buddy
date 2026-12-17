@@ -21,6 +21,7 @@ import {
   type AgentMemory,
   type AgentMemoryList,
   type AgentOverview,
+  type ArchitectureState,
   type ChangeAnalysis,
   type FileDetail,
   type SymbolSearchResult,
@@ -32,6 +33,7 @@ import {
 import { AppError } from "../../lib/errors";
 import type { ChangeService } from "../codeintel/changes";
 import type { CodeQueries } from "../codeintel/graph";
+import type { ArchitectureService } from "../architecture/service";
 import type { BriefingService } from "../context/briefing";
 import type { DeliveryService } from "../context/deliveries";
 import { AGENT_VISIBLE, type ContextService } from "../context/builder";
@@ -52,6 +54,7 @@ export interface AgentRoutesDeps {
   changes: ChangeService;
   briefing: Pick<BriefingService, "forFolder">;
   deliveries: Pick<DeliveryService, "record">;
+  architecture: Pick<ArchitectureService, "state">;
 }
 
 const AGENT_CONTENT_CAP = 1500;
@@ -80,7 +83,7 @@ function toAgentMemory(m: Memory): AgentMemory {
  * pin, verify or see anything unreviewed. Authorisation is enforced by the app-wide hook in `app.ts`.
  */
 export const agentRoutes =
-  ({ projects, memory, context, index, git, sessions, queries, changes, briefing, deliveries }: AgentRoutesDeps): FastifyPluginAsync =>
+  ({ projects, memory, context, index, git, sessions, queries, changes, briefing, deliveries, architecture }: AgentRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     const projectOf = (params: unknown): string => {
       const { id } = ProjectIdParamsSchema.parse(params);
@@ -127,6 +130,9 @@ export const agentRoutes =
       if (!project) throw AppError.notFound("No registered Buddy project contains this folder");
       return { project };
     });
+
+    /** The stored architecture diagram, checked against the code as it is now. Never makes one: that is the developer's call. */
+    app.get("/projects/:id/architecture", async (req): Promise<ArchitectureState> => architecture.state(projectOf(req.params)));
 
     app.get("/projects/:id/overview", async (req): Promise<AgentOverview> => {
       const id = projectOf(req.params);

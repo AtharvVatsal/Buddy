@@ -32,6 +32,8 @@ import { AskService } from "./modules/intelligence/ask";
 import { ConversationService } from "./modules/intelligence/conversations";
 import { recordStaleness } from "./modules/intelligence/staleness";
 import { EvidenceCollector } from "./modules/intelligence/context-evidence";
+import { architectureRoutes } from "./modules/architecture/routes";
+import { ArchitectureService } from "./modules/architecture/service";
 import { CodeQueries } from "./modules/codeintel/graph";
 import { codeIntelRoutes } from "./modules/codeintel/routes";
 import { CodeIntelService } from "./modules/codeintel/service";
@@ -194,6 +196,16 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     ...(modelLocality ? { locality: modelLocality } : {}),
     log: (entry) => app.log.info(entry, "model request"),
   });
+  const architecture = new ArchitectureService({
+    db: database.db,
+    models,
+    dataControls,
+    rootOf: (id) => projects.getRootPath(id),
+    analysis: (id) => codeIntel.status(id),
+    ...(modelLocality ? { locality: modelLocality } : {}),
+    log: (entry) => app.log.info(entry, "model request"),
+    onError: (projectId, err) => app.log.error({ err, projectId }, "making an architecture diagram failed"),
+  });
   const history = new HistoryIngestService(database.db, (id) => projects.getRootPath(id), {
     onError: (projectId, err) => app.log.error({ err, projectId }, "collecting the Git history failed"),
     // answers citing what just changed are marked, so lists and later readers see it without recomputing
@@ -236,6 +248,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     watcher.close();
     refWatcher.close();
     await history.shutdown();
+    await architecture.shutdown();
     await index.shutdown();
     await codeIntel.shutdown();
   });
@@ -258,6 +271,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
         }),
       );
       await api.register(codeIntelRoutes({ projects, codeIntel, queries: codeQueries, changes }));
+      await api.register(architectureRoutes({ projects, architecture }));
       await api.register(attentionRoutes({ projects, attention }));
       await api.register(modelProviderRoutes({ models }));
       await api.register(intelligenceRoutes({ projects, intelligence, queries: knowledge, dataControls, ask, conversations, db: database.db, collect: (id) => history.start(id), onChanged: followCollection }));
@@ -268,7 +282,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
       await api.register(sessionRoutes({ projects, sessions, deliveries }));
       await api.register(settingsRoutes({ settings, storage, sessions, deliveries, onSettingsChanged: () => watcher.sync() }));
       await api.register(integrationRoutes({ projects, agents: { claude, codex } }));
-      await api.register(agentRoutes({ projects, memory, context, index, git, sessions, queries: codeQueries, changes, briefing, deliveries }), { prefix: "/agent" });
+      await api.register(agentRoutes({ projects, memory, context, index, git, sessions, queries: codeQueries, changes, briefing, deliveries, architecture }), { prefix: "/agent" });
       api.setNotFoundHandler((_req, reply) => reply.code(404).send(errorBody("not_found", "Unknown API route")));
     },
     { prefix: "/api" },

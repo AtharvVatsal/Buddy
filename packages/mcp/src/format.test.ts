@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ChangeAnalysis, ContextPack, FileDetail } from "@buddy/shared";
-import { formatContextPack, formatImpact, formatMemoryList, formatOverview, formatRelatedFiles, formatRemember, formatSymbols, formatUnavailable } from "./format";
+import type { ArchitectureDiagram, ChangeAnalysis, ContextPack, FileDetail } from "@buddy/shared";
+import { formatArchitecture, formatContextPack, formatImpact, formatMemoryList, formatOverview, formatRelatedFiles, formatRemember, formatSymbols, formatUnavailable } from "./format";
 
 const item = (over: Partial<ContextPack["items"][number]> = {}): ContextPack["items"][number] => ({
   memoryId: "m1",
@@ -275,5 +275,65 @@ describe("formatImpact", () => {
     // listed once: the restriction is not repeated under the other notes
     expect(out.match(/Tokens expire after 15 minutes/g)).toHaveLength(1);
     expect(out).toContain("[debugging_lesson] Trim before compare");
+  });
+});
+
+describe("formatArchitecture", () => {
+  const diagram: ArchitectureDiagram = {
+    id: "d1",
+    createdAt: "2026-12-17T10:00:00.000Z",
+    model: "mistral:latest",
+    instructions: null,
+    explanation: "An online tea shop.",
+    groups: [{ id: "backend", label: "Backend", description: null }],
+    nodes: [
+      { id: "api", label: "HTTP API", kind: "interface", description: "Takes orders.", group: "backend", path: "api", pathKind: "folder", files: 3, packages: [] },
+      { id: "store", label: "Order store", kind: "store", description: null, group: "backend", path: "store/db.ts", pathKind: "file", files: 1, packages: [] },
+      { id: "stripe", label: "Stripe", kind: "external", description: null, group: null, path: null, pathKind: null, files: 0, packages: ["stripe"] },
+      { id: "web", label: "Web page", kind: "interface", description: null, group: null, path: null, pathKind: null, files: 0, packages: [] },
+    ],
+    edges: [
+      { from: "api", to: "store", label: "saves orders", origin: "detected", addedByBuddy: false, imports: 2, evidence: [{ from: "api/routes.ts", to: "store/db.ts", package: false }] },
+      { from: "api", to: "stripe", label: null, origin: "detected", addedByBuddy: true, imports: 1, evidence: [{ from: "api/pay.ts", to: "stripe", package: true }] },
+      { from: "web", to: "api", label: "calls over HTTP", origin: "inferred", addedByBuddy: false, imports: 0, evidence: [] },
+    ],
+    adjustments: [],
+    coverage: { codeFiles: 7, inComponents: 4 },
+    context: { local: true, folders: 4, foldersLeftOut: 0, readme: true, codeNames: true, withheld: [], excludedPaths: 0, attempts: 1, ms: 900 },
+    stale: null,
+  };
+
+  it("lists components with their paths and every arrow with whether the code shows it", () => {
+    expect(formatArchitecture({ diagram, generating: null, failure: null, blocked: null })).toBe(
+      [
+        "# Architecture diagram",
+        "Made by Buddy on 2026-12-17 with mistral:latest. Components and descriptions are the model's reading of the code; each arrow says whether the code's imports show it.",
+        "",
+        "Overview (the model's words): An online tea shop.",
+        "",
+        "## Components",
+        "- HTTP API (entry point, Backend): api/ (3 code files). Takes orders.",
+        "- Order store (store, Backend): store/db.ts",
+        "- Stripe (outside system): used through stripe",
+        "- Web page (entry point): no path in the project",
+        "",
+        "## Dependencies",
+        "- HTTP API → Order store, saves orders: detected, 2 imports (api/routes.ts imports store/db.ts)",
+        "- HTTP API → Stripe: detected, 1 file (api/pay.ts imports stripe); added by Buddy",
+        "- Web page → HTTP API, calls over HTTP: inferred, not shown in the code",
+        "",
+        "4 of 7 code files are in a component.",
+      ].join("\n"),
+    );
+  });
+
+  it("says when it may be out of date, and when there is none yet", () => {
+    expect(formatArchitecture({ diagram: { ...diagram, stale: "HTTP API no longer imports Order store." }, generating: null, failure: null, blocked: null })).toContain(
+      "Out of date: HTTP API no longer imports Order store. The developer can make a new one on Buddy's Codebase page.",
+    );
+    expect(formatArchitecture({ diagram: null, generating: null, failure: null, blocked: null })).toBe(
+      "No architecture diagram has been made for this project yet. The developer can make one on Buddy's Codebase page; use buddy_get_project_overview and buddy_get_related_files meanwhile.",
+    );
+    expect(formatArchitecture({ diagram: null, generating: { startedAt: "2026-12-17T10:00:00.000Z" }, failure: null, blocked: null })).toContain("One is being made now; ask again in a minute.");
   });
 });

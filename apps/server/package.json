@@ -8,7 +8,9 @@
     "dev": "tsx watch --env-file=dev.env src/main.ts",
     "start": "tsx src/main.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval": "tsx eval/evaluate.ts",
+    "eval:score": "tsx eval/score.ts"
   },
   "dependencies": {
     "@buddy/database": "workspace:*",

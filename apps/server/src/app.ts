@@ -71,8 +71,8 @@ export interface AppDeps {
   runtime?: RuntimePaths | null;
   /** How project folders are watched for changes; tests pass a fake so nothing re-indexes behind their back. */
   watchFiles?: WatchFn;
-  /** Fastify logger option; tests pass `false`. */
-  logger?: boolean;
+  /** Fastify logger option; tests pass `false`, the evaluation script a stream it reads. */
+  logger?: boolean | { level: string; stream: NodeJS.WritableStream };
   /** Whether a model endpoint is on this machine; tests replace the address check to try the cloud rules. */
   modelLocality?: (endpoint: string) => Promise<{ local: boolean }>;
 }

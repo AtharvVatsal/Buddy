@@ -81,6 +81,26 @@ describe("collecting a repository's history", () => {
     expect(events(id)).toEqual([expect.objectContaining({ refName: "refs/heads/main", kind: "created", oldSha: null, newSha: c, snapshotId: snap.id })]);
   });
 
+  it("reports how long each stage took, and only the stages that ran", async () => {
+    const dir = repo("shop");
+    commit(dir, "Start", { "a.ts": "a\n", "README.md": "# Shop\n" });
+    commit(dir, "More", { "a.ts": "b\n" });
+    const stages: { stage: string; ms: number; count?: number }[] = [];
+    await service.shutdown();
+    service = new HistoryIngestService(t.database.db, (id) => roots.get(id)!, { batchSize: 2, onStage: (_id, s) => stages.push(s) });
+    const id = await project(dir);
+    await collect(id);
+    expect(stages.map((s) => s.stage)).toEqual(["refs", "commits", "conflicts", "people", "ref events", "co-change", "relations", "milestones", "branch lines", "docs"]);
+    expect(stages.every((s) => Number.isFinite(s.ms) && s.ms >= 0)).toBe(true);
+    expect(stages.find((s) => s.stage === "commits")!.count).toBe(2);
+    expect(stages.find((s) => s.stage === "refs")!.count).toBe(1);
+
+    stages.length = 0;
+    await collect(id); // nothing new: derived data isn't rebuilt
+    expect(stages.map((s) => s.stage)).toEqual(["refs", "commits", "conflicts", "people", "ref events", "docs"]);
+    expect(stages.find((s) => s.stage === "commits")!.count).toBe(0);
+  });
+
   it("adds only what is new on the next run, and tells a fast-forward from a rewrite", async () => {
     const dir = repo("shop");
     const a = commit(dir, "Start", { "a.ts": "a\n" });

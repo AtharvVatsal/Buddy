@@ -32,10 +32,18 @@ export interface HistoryIngestOptions {
   onError?: (projectId: string, err: unknown) => void;
   /** After a run completes; its failure is reported through onError and doesn't touch the run. */
   onCompleted?: (projectId: string) => void;
+  /** After each stage of a run, with how long it took (and how many items, where that means something). */
+  onStage?: (projectId: string, stage: HistoryStage) => void;
   /** Stand-ins for the Git readers, so tests can play an old or failing Git. */
   gitVersion?: typeof gitVersion;
   readMergeConflicts?: typeof readMergeConflicts;
   readBlobs?: typeof readBlobs;
+}
+
+export interface HistoryStage {
+  stage: "refs" | "commits" | "conflicts" | "people" | "ref events" | "co-change" | "relations" | "milestones" | "branch lines" | "docs";
+  ms: number;
+  count?: number;
 }
 
 interface ActiveRun {
@@ -142,6 +150,16 @@ export class HistoryIngestService {
   }
 
   private async execute(projectId: string, snapshotId: string, signal: AbortSignal): Promise<void> {
+    let mark = performance.now();
+    const stage = (name: HistoryStage["stage"], count?: number) => {
+      const now = performance.now();
+      try {
+        this.opts.onStage?.(projectId, { stage: name, ms: Math.round(now - mark), ...(count === undefined ? {} : { count }) });
+      } catch {
+        // reporting is diagnostic only; it must never fail a run
+      }
+      mark = now;
+    };
     try {
       const root = this.resolveRoot(projectId);
       const refs = must(await listRefs(root));
@@ -150,6 +168,7 @@ export class HistoryIngestService {
       const mainBranch = must(await defaultBranch(root, refs));
       const reachable = must(await listReachable(root));
       if (signal.aborted) return this.interrupted(snapshotId);
+      stage("refs", refs.length);
 
       const known = new Set(this.db.select({ sha: kbCommits.sha }).from(kbCommits).where(eq(kbCommits.projectId, projectId)).all().map((r) => r.sha));
       const missing = reachable.filter((sha) => !known.has(sha));
@@ -164,28 +183,37 @@ export class HistoryIngestService {
         await new Promise((r) => setImmediate(r)); // let other requests in between batches
       }
       if (signal.aborted) return this.interrupted(snapshotId);
+      stage("commits", added);
 
       const reachableSet = new Set(reachable);
       await this.readConflicts(projectId, root, reachableSet, signal);
       if (signal.aborted) return this.interrupted(snapshotId);
+      stage("conflicts");
       const reachabilityChanged = this.updateReachability(projectId, reachableSet);
       await resolvePeople(this.db, projectId, root, this.newId, this.clock);
       if (signal.aborted) return this.interrupted(snapshotId);
+      stage("people");
       await this.reconcileRefs(projectId, snapshotId, root, refs, signal);
       if (signal.aborted) return this.interrupted(snapshotId);
+      stage("ref events");
       // derived data depends only on which commits are reachable (and on the rules): rebuild when either changed
       // refs matter too: a new tag adds no commits but can end a milestone
       const previous = this.previousCompleted(projectId);
       if (added > 0 || reachabilityChanged > 0 || previous.refsDigest !== digest(refs) || previous.derivedVersion < DERIVED_VERSION) {
         rebuildCoChange(this.db, projectId);
+        stage("co-change");
         rebuildRelations(this.db, projectId, this.clock);
+        stage("relations");
         const tip = mainBranch ? (refs.find((r) => r.name === mainBranch)?.tip ?? null) : null;
         must(await rebuildMilestones(this.db, projectId, root, tip, { clock: this.clock }));
+        stage("milestones");
         rebuildBranchLines(this.db, projectId, tip, this.clock);
+        stage("branch lines");
         if (signal.aborted) return this.interrupted(snapshotId);
       }
       const docs = head ? must(await registerDocs(this.db, projectId, root, head, snapshotId, { clock: this.clock, ...(this.opts.readBlobs ? { readBlobs: this.opts.readBlobs } : {}) })) : null;
       if (signal.aborted) return this.interrupted(snapshotId);
+      stage("docs");
 
       this.db
         .update(kbSnapshots)

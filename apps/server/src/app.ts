@@ -198,6 +198,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     onError: (projectId, err) => app.log.error({ err, projectId }, "collecting the Git history failed"),
     // answers citing what just changed are marked, so lists and later readers see it without recomputing
     onCompleted: (projectId) => recordStaleness(database.db, projectId),
+    onStage: (projectId, s) => app.log.info({ event: "history_stage", projectId, ...s }, "history collection stage"),
   });
   history.recoverInterrupted();
   const collecting = new Set(intelligence.collectingProjects());

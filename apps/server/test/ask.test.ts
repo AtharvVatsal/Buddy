@@ -4,8 +4,15 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { kbClaimEvidence, kbClaims, kbInsights } from "@buddy/database";
+import { kbClaimEvidence, kbClaims, kbInsights, projects as projectsTable } from "@buddy/database";
 import { AskResultSchema, type IntelligenceState } from "@buddy/shared";
+import { AskService } from "../src/modules/intelligence/ask";
+import { EvidenceCollector } from "../src/modules/intelligence/context-evidence";
+import { DataControlsService } from "../src/modules/intelligence/data-controls";
+import { IntelligenceService } from "../src/modules/intelligence/service";
+import { ModelSettingsService } from "../src/modules/intelligence/model-settings";
+import { KnowledgeQueries } from "../src/modules/intelligence/queries";
+import { MemoryService } from "../src/modules/memory/service";
 import { createTestApp, git, writeFiles, type TestApp } from "./helpers";
 
 interface Chat {
@@ -193,4 +200,52 @@ describe("asking about a project", () => {
     await t.call({ method: "PUT", url: "/api/model-provider", payload: { enabled: true } });
     for (const question of ["", "   ", "x".repeat(2_001)]) expect((await ask(id, question)).statusCode).toBe(400);
   });
+
+  it("keeps collecting history while a model request is slow", async () => {
+    const id = await project();
+    await t.call({ method: "PUT", url: "/api/model-provider", payload: { enabled: true } });
+    await ask(id, "warm up"); // runs the capability check, so the slow request below is the only one
+    behaviour = "slow";
+    const pending = ask(id);
+    const dir = t.database.db.select().from(projectsTable).all()[0]!.rootPath;
+    writeFiles(dir, { "src/new.ts": "n\n" });
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "feat: something new");
+    await t.call({ method: "POST", url: `/api/projects/${id}/intelligence/collect` });
+    await vi.waitFor(
+      async () => {
+        const s: IntelligenceState = (await t.call(`/api/projects/${id}/intelligence`)).json();
+        expect(s.collection.lastRun).toMatchObject({ status: "completed", commitsAdded: 1 });
+      },
+      { timeout: 4_000, interval: 50 },
+    );
+    expect((await pending).statusCode).toBe(504);
+  }, 30_000);
+
+  it("logs sizes, timings, model and outcome, never the question or the evidence", async () => {
+    const id = await project();
+    const models = new ModelSettingsService(t.database.db, join(t.workDir, "data"));
+    await models.update({ enabled: true });
+    const entries: Record<string, unknown>[] = [];
+    const intelligence = new IntelligenceService(t.database.db);
+    const service = new AskService({
+      db: t.database.db,
+      models,
+      dataControls: new DataControlsService(t.database.db),
+      collector: new EvidenceCollector(t.database.db, new MemoryService(t.database.db), new KnowledgeQueries(t.database.db)),
+      rootOf: () => t.database.db.select().from(projectsTable).all()[0]!.rootPath,
+      hasCollected: (p) => intelligence.hasCollected(p),
+      log: (e) => entries.push(e),
+    });
+    await service.ask(id, "Why did we choose Stripe for payments?");
+    behaviour = "junk";
+    await expect(service.ask(id, "Why did we choose Stripe for payments?")).rejects.toThrow();
+    expect(entries.map((e) => e.outcome)).toEqual(["ok", "malformed"]);
+    for (const e of entries) {
+      expect(Object.keys(e).sort()).toEqual(expect.arrayContaining(["event", "items", "local", "model", "ms", "outcome", "promptChars"]));
+      expect(Object.keys(e).every((k) => ["event", "items", "local", "model", "ms", "outcome", "promptChars", "promptTokens", "completionTokens"].includes(k))).toBe(true);
+      expect(JSON.stringify(e)).not.toMatch(/Stripe|oolong|payments/i);
+    }
+  });
 });
+

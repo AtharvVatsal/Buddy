@@ -201,6 +201,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     models,
     dataControls,
     rootOf: (id) => projects.getRootPath(id),
+    nameOf: async (id) => (await projects.get(id)).name,
     analysis: (id) => codeIntel.status(id),
     ...(modelLocality ? { locality: modelLocality } : {}),
     log: (entry) => app.log.info(entry, "model request"),

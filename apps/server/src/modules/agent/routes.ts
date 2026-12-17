@@ -8,6 +8,7 @@ import {
   AgentDecisionsQuerySchema,
   AgentIdSchema,
   AgentSearchQuerySchema,
+  ArchitectureQuerySchema,
   ContextRequestSchema,
   FilePathQuerySchema,
   ImpactQuerySchema,
@@ -131,8 +132,14 @@ export const agentRoutes =
       return { project };
     });
 
-    /** The stored architecture diagram, checked against the code as it is now. Never makes one: that is the developer's call. */
-    app.get("/projects/:id/architecture", async (req): Promise<ArchitectureState> => architecture.state(projectOf(req.params)));
+    /**
+     * The stored architecture overview, or with `path` the inside of a folder, checked against the code as it is now.
+     * Never makes one: that is the developer's call.
+     */
+    app.get("/projects/:id/architecture", async (req): Promise<ArchitectureState> => {
+      const id = projectOf(req.params);
+      return architecture.state(id, ArchitectureQuerySchema.parse(req.query ?? {}).path ?? null);
+    });
 
     app.get("/projects/:id/overview", async (req): Promise<AgentOverview> => {
       const id = projectOf(req.params);

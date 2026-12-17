@@ -33,6 +33,28 @@ export interface Checked {
 const MAX_EVIDENCE = 5;
 const key = (from: string, to: string) => `${from}>${to}`;
 
+/**
+ * How many imports stand behind one arrow, and a few to show: an import of an outside system counts once per file,
+ * and one import from each file comes first, so the evidence shows how widely the dependency reaches.
+ */
+export function arrowEvidence(all: ArchitectureEvidence[]): { imports: number; evidence: ArchitectureEvidence[] } {
+  const unique = new Map(all.map((e) => [`${e.from}\0${e.to}`, e]));
+  const sorted = [...unique.values()].sort((x, y) => x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
+  const packageOnly = sorted.every((e) => e.package);
+  const imports = packageOnly ? new Set(sorted.map((e) => e.from)).size : sorted.length;
+  const firsts: ArchitectureEvidence[] = [];
+  const rest: ArchitectureEvidence[] = [];
+  const files = new Set<string>();
+  for (const e of sorted) {
+    if (files.has(e.from)) rest.push(e);
+    else {
+      files.add(e.from);
+      firsts.push(e);
+    }
+  }
+  return { imports, evidence: [...firsts, ...rest].slice(0, MAX_EVIDENCE) };
+}
+
 /** How the code connects the components: imports counted per ordered pair of component ids. */
 class Connections {
   private readonly pairs = new Map<string, ArchitectureEvidence[]>();
@@ -66,23 +88,7 @@ class Connections {
 
   /** Imports behind an arrow from `a` to `b`: a component importing an outside system counts once per file. */
   between(a: string, b: string): { imports: number; evidence: ArchitectureEvidence[] } {
-    const all = this.pairs.get(key(a, b)) ?? [];
-    const unique = new Map(all.map((e) => [`${e.from}\0${e.to}`, e]));
-    const sorted = [...unique.values()].sort((x, y) => x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
-    const packageOnly = sorted.every((e) => e.package);
-    const imports = packageOnly ? new Set(sorted.map((e) => e.from)).size : sorted.length;
-    // one import from each file first, so the evidence shows how widely the dependency reaches
-    const firsts: ArchitectureEvidence[] = [];
-    const rest: ArchitectureEvidence[] = [];
-    const files = new Set<string>();
-    for (const e of sorted) {
-      if (files.has(e.from)) rest.push(e);
-      else {
-        files.add(e.from);
-        firsts.push(e);
-      }
-    }
-    return { imports, evidence: [...firsts, ...rest].slice(0, MAX_EVIDENCE) };
+    return arrowEvidence(this.pairs.get(key(a, b)) ?? []);
   }
 
   /** Every ordered pair the code connects. */
@@ -249,12 +255,18 @@ export function checkProposal(p: Proposal, facts: CodeFacts): Checked {
 
 /**
  * Why a diagram no longer matches the code, or null while it does: a component's path is gone, an arrow the code
- * showed no longer is, or the code now connects two components the diagram doesn't.
+ * showed no longer is, or the code now connects two components the diagram doesn't. A view that draws every code file
+ * of a folder (`everyFileUnder`) is also out of date when a code file is added there.
  */
-export function staleness(d: { nodes: ArchitectureNode[]; edges: ArchitectureEdge[]; basis: Basis }, facts: CodeFacts): string | null {
+export function staleness(d: { nodes: ArchitectureNode[]; edges: ArchitectureEdge[]; basis: Basis }, facts: CodeFacts, opts: { everyFileUnder?: string } = {}): string | null {
   const reasons: string[] = [];
   const label = new Map(d.nodes.map((n) => [n.id, n.label]));
   for (const n of d.nodes) if (n.path !== null && !locate(n.path, facts)) reasons.push(`"${n.path}" is no longer in the project`);
+  if (opts.everyFileUnder !== undefined) {
+    const drawn = new Set(d.nodes.map((n) => n.path));
+    const added = facts.files.filter((f) => f.startsWith(`${opts.everyFileUnder}/`) && !drawn.has(f)).sort();
+    for (const f of added) reasons.push(`"${f}" was added`);
+  }
   const conn = new Connections(d.nodes, facts);
   for (const e of d.edges) {
     if (e.origin === "detected" && conn.between(e.from, e.to).imports === 0) reasons.push(`${label.get(e.from)} no longer imports ${label.get(e.to)}`);

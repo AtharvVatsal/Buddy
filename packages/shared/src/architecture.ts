@@ -114,7 +114,7 @@ export type ArchitectureDiagram = z.infer<typeof ArchitectureDiagramSchema>;
 export const ArchitectureStateSchema = z.object({
   /** Null for the overview, otherwise the folder whose inside is asked for. */
   scope: z.string().nullable(),
-  /** The levels above this one, from the overview down: each a link back (path null for the overview). Empty for the overview. */
+  /** The way here from the overview: the project (path null), then each component opened, ending with this one. Empty for the overview. */
   trail: z.array(z.object({ label: z.string(), path: z.string().nullable() })),
   diagram: ArchitectureDiagramSchema.nullable(),
   /** Set while a diagram is being made for the project. */

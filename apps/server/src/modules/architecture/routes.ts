@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
-import { GenerateArchitectureSchema, ProjectIdParamsSchema, type ArchitectureState } from "@buddy/shared";
+import { ArchitectureQuerySchema, GenerateArchitectureSchema, ProjectIdParamsSchema, type ArchitectureState } from "@buddy/shared";
 import type { ProjectService } from "../projects/service";
 import type { ArchitectureService } from "./service";
 
@@ -8,7 +8,10 @@ export interface ArchitectureRoutesDeps {
   architecture: ArchitectureService;
 }
 
-/** The project's architecture diagram: read it (checked against the code as it is now), or make a new one. */
+/**
+ * The project's architecture: the overview, or with `path` the inside of a folder. Read a view (checked against the
+ * code as it is now), or make a new one.
+ */
 export const architectureRoutes =
   ({ projects, architecture }: ArchitectureRoutesDeps): FastifyPluginAsync =>
   async (app) => {
@@ -18,12 +21,20 @@ export const architectureRoutes =
       return id;
     };
 
-    app.get("/projects/:id/architecture", async (req): Promise<ArchitectureState> => architecture.state(projectOf(req.params)));
+    app.get("/projects/:id/architecture", async (req): Promise<ArchitectureState> => {
+      const id = projectOf(req.params);
+      const { path } = ArchitectureQuerySchema.parse(req.query ?? {});
+      return architecture.state(id, path ?? null);
+    });
 
-    /** Starts making a diagram with the configured model; poll GET above to follow it. */
+    /**
+     * Makes a view: a small folder is drawn by Buddy at once (200); anything else starts the configured model (202),
+     * and GET above follows it.
+     */
     app.post("/projects/:id/architecture", async (req, reply) => {
       const id = projectOf(req.params);
-      const { instructions } = GenerateArchitectureSchema.parse(req.body ?? {});
-      return reply.code(202).send(await architecture.start(id, instructions || null));
+      const { path, instructions } = GenerateArchitectureSchema.parse(req.body ?? {});
+      const { state, background } = await architecture.start(id, { scope: path ?? null, instructions: instructions || null });
+      return reply.code(background ? 202 : 200).send(state);
     });
   };

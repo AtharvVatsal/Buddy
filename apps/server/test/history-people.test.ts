@@ -1,9 +1,11 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { kbCommits, kbIdentities, kbIdentityLinks, kbPeople } from "@buddy/database";
 import { HistoryIngestService } from "../src/modules/intelligence/ingest";
+import { resolvePeople } from "../src/modules/intelligence/people";
 import { createTestApp, git, writeFiles, type TestApp } from "./helpers";
 
 let t: TestApp;
@@ -129,5 +131,36 @@ describe("who is who", () => {
     const before = people();
     await collect();
     expect(people()).toEqual(before);
+  });
+  it("resolves thousands of identities without holding up other requests", async () => {
+    // 2,500 commits by 2,500 different people, built in one go
+    const lines: string[] = [];
+    for (let k = 1; k <= 2500; k++) {
+      const msg = `commit ${k}`;
+      lines.push("commit refs/heads/main", `mark :${k}`, `author Person ${k} <p${k}@example.com> ${1_700_000_000 + k} +0000`, `committer Person ${k} <p${k}@example.com> ${1_700_000_000 + k} +0000`, `data ${msg.length}`, msg);
+      if (k > 1) lines.push(`from :${k - 1}`);
+      lines.push("");
+    }
+    execFileSync("git", ["fast-import", "--quiet"], { cwd: dir, input: lines.join("\n") });
+    commitAs("Ada Lovelace", "ada@example.com", "one more");
+    commitAs("Ada Lovelace", "ada@work.example", "from work");
+    await collect();
+
+    // the longest gap between ticks of a 5 ms interval, including any block right at the end
+    let last = performance.now();
+    let longest = 0;
+    const ticker = setInterval(() => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+    }, 5);
+    await resolvePeople(db(), id, dir, () => crypto.randomUUID(), Date.now);
+    await new Promise((r) => setTimeout(r, 30));
+    clearInterval(ticker);
+    expect(longest).toBeLessThan(1000);
+    // still one person per identity, and the same-name pair is still suggested
+    expect(db().select().from(kbPeople).where(eq(kbPeople.projectId, id)).all()).toHaveLength(2502);
+    const suggested = db().select().from(kbIdentityLinks).where(eq(kbIdentityLinks.source, "suggested")).all();
+    expect(suggested).toHaveLength(1);
   });
 });

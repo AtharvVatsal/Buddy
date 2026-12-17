@@ -200,9 +200,9 @@ export class HistoryIngestService {
       // refs matter too: a new tag adds no commits but can end a milestone
       const previous = this.previousCompleted(projectId);
       if (added > 0 || reachabilityChanged > 0 || previous.refsDigest !== digest(refs) || previous.derivedVersion < DERIVED_VERSION) {
-        rebuildCoChange(this.db, projectId);
+        await rebuildCoChange(this.db, projectId);
         stage("co-change");
-        rebuildRelations(this.db, projectId, this.clock);
+        await rebuildRelations(this.db, projectId, this.clock);
         stage("relations");
         const tip = mainBranch ? (refs.find((r) => r.name === mainBranch)?.tip ?? null) : null;
         must(await rebuildMilestones(this.db, projectId, root, tip, { clock: this.clock }));

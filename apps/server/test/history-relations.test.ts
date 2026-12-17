@@ -112,7 +112,7 @@ describe("fix and revert relationships in a repository", () => {
     await collect();
     await collect();
     expect(fixNodes()).toHaveLength(1);
-    expect(rebuildRelations(t.database.db, id)).toEqual({ fixes: 1, links: 0 });
+    expect(await rebuildRelations(t.database.db, id)).toEqual({ fixes: 1, links: 0 });
 
     git(dir, "reset", "-q", "--hard", "HEAD~1");
     await collect();
@@ -133,11 +133,28 @@ describe("fix and revert relationships in a repository", () => {
     expect(fixNodes()).toEqual([]);
   });
 
+  it("lets other work run while it rebuilds, and updates a fix whose target appeared later", async () => {
+    const fix = commit("fix: rounding\n\nFixes: deadbeef00");
+    commit("fix: tax");
+    await collect();
+    let settled = false;
+    let ranDuring = false;
+    // queued before the rebuild starts, so it runs at the rebuild's first yield (or after it, if it never yields)
+    setImmediate(() => (ranDuring = !settled));
+    const rebuilt = rebuildRelations(t.database.db, id, Date.now, { commitsPerStep: 1 }).then((r) => {
+      settled = true;
+      return r;
+    });
+    expect(await rebuilt).toEqual({ fixes: 2, links: 0 });
+    expect(ranDuring).toBe(true);
+    expect(JSON.parse(fixNodes().find((x) => x.key === fix)!.attrs)).toMatchObject({ unresolved: ["deadbeef00"] });
+  });
+
   it("gives each fix node the same id every time, so later references survive a rebuild", async () => {
     commit("fix: rounding");
     await collect();
     const before = fixNodes()[0]!.id;
-    rebuildRelations(t.database.db, id);
+    await rebuildRelations(t.database.db, id);
     expect(fixNodes()[0]!.id).toBe(before);
   });
 });

@@ -95,9 +95,8 @@ export async function resolvePeople(db: BuddyDb, projectId: string, root: string
     // people nothing belongs to any more (their identity was mapped onto someone else)
     const people = db.select().from(kbPeople).where(eq(kbPeople.projectId, projectId)).all();
     const all = links();
-    for (const p of people) {
-      if (!all.some((l) => l.kb_identity_links.personId === p.id && l.kb_identity_links.source !== "suggested")) db.delete(kbPeople).where(eq(kbPeople.id, p.id)).run();
-    }
+    const linked = new Set(all.filter((l) => l.kb_identity_links.source !== "suggested").map((l) => l.kb_identity_links.personId));
+    for (const p of people) if (!linked.has(p.id)) db.delete(kbPeople).where(eq(kbPeople.id, p.id)).run();
 
     // bots, and suggestions between the people that remain
     const identsById = new Map(db.select().from(kbIdentities).where(eq(kbIdentities.projectId, projectId)).all().map((i) => [i.id, i]));
@@ -126,14 +125,24 @@ export async function resolvePeople(db: BuddyDb, projectId: string, root: string
       .filter((o) => o.ident && members.has(o.person) && !members.get(o.person)!.some((i) => looksLikeBot(i.name, i.email)))
       // older people first, so a suggestion points from the newer identity to the person seen first
       .sort((a, b) => (firstSeen.get(a.identityId) ?? Infinity) - (firstSeen.get(b.identityId) ?? Infinity) || a.ident.email.localeCompare(b.ident.email));
-    for (let i = 0; i < own.length; i++) {
-      for (let j = i + 1; j < own.length; j++) {
-        const a = own[i]!;
-        const b = own[j]!;
-        if (a.person === b.person) continue;
-        const sameName = normalName(a.ident.name) === normalName(b.ident.name);
-        const sameEmailName = emailName(a.ident.email) !== null && emailName(a.ident.email) === emailName(b.ident.email);
-        if (sameName || sameEmailName) db.insert(kbIdentityLinks).values({ identityId: b.identityId, personId: a.person, source: "suggested", createdAt: now }).onConflictDoNothing().run();
+    // identities that share a name or an email name, grouped: comparing every pair took ~10 s on Django's 3,400 people
+    const alike = new Map<string, typeof own>();
+    for (const o of own) {
+      const mail = emailName(o.ident.email);
+      for (const k of [`name:${normalName(o.ident.name)}`, ...(mail === null ? [] : [`mail:${mail}`])]) {
+        const group = alike.get(k);
+        if (group) group.push(o);
+        else alike.set(k, [o]);
+      }
+    }
+    for (const group of alike.values()) {
+      // groups keep the order of `own`, so a suggestion still points from the newer identity to the person seen first
+      for (let i = 0; i < group.length; i++) {
+        for (let j = i + 1; j < group.length; j++) {
+          const a = group[i]!;
+          const b = group[j]!;
+          if (a.person !== b.person) db.insert(kbIdentityLinks).values({ identityId: b.identityId, personId: a.person, source: "suggested", createdAt: now }).onConflictDoNothing().run();
+        }
       }
     }
   });

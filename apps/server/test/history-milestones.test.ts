@@ -204,6 +204,29 @@ describe("milestone candidates", () => {
     expect(second[1]!.id).not.toBe(first[1]!.id); // the ongoing one grew
   });
 
+  it("moves each commit's link to the candidate that holds it when a rebuild splits a candidate", async () => {
+    const a = commit("a");
+    const b = commit("b");
+    const c = commit("c");
+    await collect();
+    git(dir, "tag", "v1", b);
+    await collect();
+    const [closed, ongoing] = milestones();
+    const partOf = t.database.db
+      .select({ from: kbEdges.fromId, to: kbEdges.toId })
+      .from(kbEdges)
+      .where(and(eq(kbEdges.projectId, id), eq(kbEdges.kind, "part_of")))
+      .all()
+      .filter((e) => [closed!.id, ongoing!.id].includes(e.to) || [a, b, c].includes(e.from));
+    expect(partOf.sort((x, y) => (x.from < y.from ? -1 : 1))).toEqual(
+      [
+        { from: a, to: closed!.id },
+        { from: b, to: closed!.id },
+        { from: c, to: ongoing!.id },
+      ].sort((x, y) => (x.from < y.from ? -1 : 1)),
+    );
+  });
+
   it("makes no candidates when there is no default branch", async () => {
     commit("a");
     git(dir, "checkout", "-q", "--detach");

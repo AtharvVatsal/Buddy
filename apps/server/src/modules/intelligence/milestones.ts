@@ -66,6 +66,9 @@ export interface RebuildMilestonesOptions {
  * commits a merge brought in count at that merge. Each candidate is a `milestone` node (stable id from its commit
  * range) with `part_of` edges from all its commits. `tip` null (no default branch) leaves no candidates.
  */
+/** Writes per transaction, with a yield after each. */
+const WRITES_PER_STEP = 5000;
+
 export async function rebuildMilestones(db: BuddyDb, projectId: string, root: string, tip: string | null, opts: RebuildMilestonesOptions = {}): Promise<GitRead<{ milestones: number }>> {
   const line = tip ? loadGraph(db, projectId).defaultLine(tip) : [];
   const signals = line.length > 0 ? await (opts.versionSignals ?? readVersionSignals)(db, projectId, root) : { ok: true as const, value: [] };
@@ -81,9 +84,12 @@ export async function rebuildMilestones(db: BuddyDb, projectId: string, root: st
   );
   const files = new Map<string, string[]>();
   for (const f of db.select({ sha: kbCommitFiles.sha, path: kbCommitFiles.path }).from(kbCommitFiles).where(eq(kbCommitFiles.projectId, projectId)).all()) {
-    files.set(f.sha, [...(files.get(f.sha) ?? []), f.path]);
+    const list = files.get(f.sha);
+    if (list) list.push(f.path);
+    else files.set(f.sha, [f.path]);
   }
   const people = personByIdentity(db, projectId);
+  await new Promise((r) => setImmediate(r)); // reading every commit's files is the heavy part on a large history
 
   // which line commit each commit counts at: itself, or the merge that brought it in
   const at = new Map<string, number>();
@@ -178,8 +184,15 @@ export async function rebuildMilestones(db: BuddyDb, projectId: string, root: st
     });
   });
 
-  db.transaction(() => {
-    db.delete(kbEdges)
+  await new Promise((r) => setImmediate(r));
+
+  // write only what differs from what is stored, in steps: deleting and re-inserting a part_of edge for every commit
+  // (35,000 on Django's main line) held the event loop for seconds
+  const storedNodes = new Map(db.select({ id: kbNodes.id, attrs: kbNodes.attrs }).from(kbNodes).where(and(eq(kbNodes.projectId, projectId), eq(kbNodes.kind, "milestone"), eq(kbNodes.origin, "observed"))).all().map((x) => [x.id, x.attrs]));
+  const storedEdges = new Map(
+    db
+      .select({ id: kbEdges.id, from: kbEdges.fromId, to: kbEdges.toId })
+      .from(kbEdges)
       .where(
         and(
           eq(kbEdges.projectId, projectId),
@@ -188,14 +201,38 @@ export async function rebuildMilestones(db: BuddyDb, projectId: string, root: st
           sql`${kbEdges.toId} IN (SELECT id FROM kb_nodes WHERE project_id = ${projectId} AND kind = 'milestone')`,
         ),
       )
-      .run();
-    db.delete(kbNodes).where(and(eq(kbNodes.projectId, projectId), eq(kbNodes.kind, "milestone"), eq(kbNodes.origin, "observed"))).run();
-    for (const n of nodes) {
-      db.insert(kbNodes).values({ id: n.id, projectId, kind: "milestone", key: n.key, attrs: JSON.stringify(n.attrs), origin: "observed", createdAt: now, updatedAt: now }).run();
-      for (const sha of n.members) {
-        db.insert(kbEdges).values({ projectId, kind: "part_of", fromType: "commit", fromId: sha, toType: "node", toId: n.id, origin: "observed" }).onConflictDoNothing().run();
-      }
-    }
-  });
+      .all()
+      .map((e) => [`${e.from}\0${e.to}`, e.id]),
+  );
+  const insertNode = db
+    .insert(kbNodes)
+    .values({ id: sql.placeholder("id"), projectId, kind: "milestone", key: sql.placeholder("key"), attrs: sql.placeholder("attrs"), origin: "observed", createdAt: now, updatedAt: now })
+    .prepare();
+  const updateNode = db.update(kbNodes).set({ attrs: sql`${sql.placeholder("attrs")}`, updatedAt: now }).where(eq(kbNodes.id, sql.placeholder("id"))).prepare();
+  const deleteNode = db.delete(kbNodes).where(eq(kbNodes.id, sql.placeholder("id"))).prepare();
+  const insertEdge = db
+    .insert(kbEdges)
+    .values({ projectId, kind: "part_of", fromType: "commit", fromId: sql.placeholder("from"), toType: "node", toId: sql.placeholder("to"), origin: "observed" })
+    .onConflictDoNothing()
+    .prepare();
+  const deleteEdge = db.delete(kbEdges).where(eq(kbEdges.id, sql.placeholder("id"))).prepare();
+
+  const writes: (() => void)[] = [];
+  for (const n of nodes) {
+    const attrs = JSON.stringify(n.attrs);
+    const was = storedNodes.get(n.id);
+    if (was === undefined) writes.push(() => insertNode.run({ id: n.id, key: n.key, attrs }));
+    else if (was !== attrs) writes.push(() => updateNode.run({ id: n.id, attrs }));
+    storedNodes.delete(n.id);
+    for (const sha of n.members) if (!storedEdges.delete(`${sha}\0${n.id}`)) writes.push(() => insertEdge.run({ from: sha, to: n.id }));
+  }
+  for (const id of storedEdges.values()) writes.push(() => deleteEdge.run({ id }));
+  for (const id of storedNodes.keys()) writes.push(() => deleteNode.run({ id }));
+  for (let done = 0; done < writes.length; done += WRITES_PER_STEP) {
+    db.transaction(() => {
+      for (const w of writes.slice(done, done + WRITES_PER_STEP)) w();
+    });
+    await new Promise((r) => setImmediate(r));
+  }
   return { ok: true, value: { milestones: nodes.length } };
 }

@@ -96,7 +96,7 @@ describe("files that change together", () => {
     await collect();
     await collect();
     expect(pairs()).toEqual({ "a.ts + b.ts": 2 });
-    expect(rebuildCoChange(t.database.db, id)).toMatchObject({ pairs: 1 });
+    expect(await rebuildCoChange(t.database.db, id)).toMatchObject({ pairs: 1 });
     expect(pairs()).toEqual({ "a.ts + b.ts": 2 });
 
     touch("three", "a.ts", "b.ts");
@@ -104,11 +104,39 @@ describe("files that change together", () => {
     expect(pairs()).toEqual({ "a.ts + b.ts": 3 });
   });
 
+  it("lets other work run while it rebuilds, a few commits at a time", async () => {
+    touch("one", "a.ts", "b.ts");
+    touch("two", "a.ts", "b.ts");
+    touch("three", "c.ts", "d.ts");
+    await collect();
+    let settled = false;
+    let ranDuring = false;
+    // queued before the rebuild starts, so it runs at the rebuild's first yield (or after it, if it never yields)
+    setImmediate(() => (ranDuring = !settled));
+    const rebuilt = rebuildCoChange(t.database.db, id, { commitsPerStep: 1 }).then((r) => {
+      settled = true;
+      return r;
+    });
+    expect(await rebuilt).toEqual({ pairs: 1, skippedCommits: 0 });
+    expect(ranDuring).toBe(true);
+    expect(pairs()).toEqual({ "a.ts + b.ts": 2 });
+  });
+
+  it("ignores huge commits without pairing their files first", async () => {
+    touch("small", "a.ts", "b.ts");
+    touch("again", "a.ts", "b.ts");
+    touch("bulk", ...Array.from({ length: 400 }, (_, i) => `f${i}.ts`));
+    await collect();
+    const started = performance.now();
+    expect(await rebuildCoChange(t.database.db, id)).toEqual({ pairs: 1, skippedCommits: 1 });
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it("reports how many commits were too large to count", async () => {
     touch("small", "a.ts", "b.ts");
     touch("bulk", ...Array.from({ length: MAX_COCHANGE_FILES + 1 }, (_, i) => `f${i}.ts`));
     await collect();
-    expect(rebuildCoChange(t.database.db, id)).toEqual({ pairs: 0, skippedCommits: 1 });
+    expect(await rebuildCoChange(t.database.db, id)).toEqual({ pairs: 0, skippedCommits: 1 });
   });
 
   it("stays quick on hundreds of commits", async () => {
@@ -124,7 +152,7 @@ describe("files that change together", () => {
     execFileSync("git", ["fast-import", "--quiet"], { cwd: dir, input: lines.join("\n") });
     await collect();
     const started = performance.now();
-    const result = rebuildCoChange(t.database.db, id);
+    const result = await rebuildCoChange(t.database.db, id);
     expect(performance.now() - started).toBeLessThan(1000);
     expect(result.pairs).toBeGreaterThan(0);
   });

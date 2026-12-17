@@ -1,0 +1,1 @@
+ALTER TABLE `kb_claim_evidence` ADD `node_id` text;

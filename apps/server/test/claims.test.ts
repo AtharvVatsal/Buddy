@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { AnswerSchema, validateClaims, type ModelClaim } from "../src/modules/intelligence/claims";
+import type { EvidenceItem } from "../src/modules/intelligence/outbound";
+
+const SHA = "a".repeat(40);
+const SUPPLIED: EvidenceItem[] = [
+  { id: "E1", ref: { type: "commit", sha: SHA }, heading: "commit", fields: [{ category: "commitMessages", label: "message", text: "feat: add Stripe" }] },
+  { id: "E2", ref: { type: "doc", path: "docs/adr/1.md", blobSha: "b".repeat(40) }, heading: "doc", fields: [{ category: "docText", label: "text", text: "We chose Stripe." }] },
+  { id: "E3", ref: { type: "milestone", nodeId: "m1" }, heading: "milestone", fields: [{ category: "filePaths", label: "busiest modules", paths: ["src"] }] },
+  // a commit whose message wasn't allowed out: it can show that something happened, not what anyone said
+  { id: "E4", ref: { type: "commit", sha: "c".repeat(40) }, heading: "commit", fields: [{ category: "filePaths", label: "files", paths: ["src/a.ts"] }] },
+  { id: "E5", ref: { type: "note", memoryId: "note-1" }, heading: "note", fields: [{ category: "noteText", label: "note", text: "Payments live in one module." }] },
+];
+const everythingExists = { exists: () => true };
+const claim = (over: Partial<ModelClaim>): ModelClaim => ({ text: "Stripe handles payments.", label: "documented", confidence: "high", confidenceReason: "The ADR says so.", evidence: ["E2"], alternativeTo: null, ...over });
+
+describe("checking a model's claims", () => {
+  it("keeps claims whose label their evidence supports", () => {
+    const out = validateClaims(
+      [
+        claim({}),
+        claim({ text: "Payments were added in one commit.", label: "observed", evidence: ["E1"] }),
+        claim({ text: "Payments came early in the project.", label: "inferred", evidence: ["E1", "E3"], confidence: "medium" }),
+        claim({ text: "PayPal could have been used.", label: "hypothetical", evidence: ["E2"], alternativeTo: "Using Stripe for payments", confidence: "low" }),
+        claim({ text: "Payments live in one module.", label: "documented", evidence: ["E5"] }),
+      ],
+      SUPPLIED,
+      everythingExists,
+    );
+    expect(out.dropped).toEqual([]);
+    expect(out.claims.map((c) => [c.label, c.validation, c.evidence.map((e) => e.id)])).toEqual([
+      ["documented", "valid", ["E2"]],
+      ["observed", "valid", ["E1"]],
+      ["inferred", "valid", ["E1", "E3"]],
+      ["hypothetical", "valid", ["E2"]],
+      ["documented", "valid", ["E5"]],
+    ]);
+    expect(out.claims[0]!.evidence[0]!.ref).toEqual({ type: "doc", path: "docs/adr/1.md", blobSha: "b".repeat(40) });
+  });
+
+  it("drops claims citing only ids Buddy never supplied, and strips made-up ids from the rest", () => {
+    const out = validateClaims([claim({ evidence: ["E99", "E7"] }), claim({ text: "Second.", evidence: ["E2", "E42", "E2"] }), claim({ text: "No evidence.", evidence: [] })], SUPPLIED, everythingExists);
+    expect(out.claims.map((c) => [c.text, c.evidence.map((e) => e.id)])).toEqual([["Second.", ["E2"]]]);
+    expect(out.dropped).toEqual([
+      { text: "Stripe handles payments.", reason: "It cited no evidence Buddy supplied (E99, E7)." },
+      { text: "No evidence.", reason: "It cited no evidence." },
+    ]);
+    expect(out.unknownIds).toEqual(["E99", "E7", "E42"]);
+  });
+
+  it("drops evidence that no longer exists in the knowledge base", () => {
+    const out = validateClaims([claim({ label: "observed", evidence: ["E1"] })], SUPPLIED, { exists: (ref) => ref.type !== "commit" });
+    expect(out.claims).toEqual([]);
+    expect(out.dropped[0]!.reason).toBe("Its evidence is no longer in the knowledge base (E1).");
+  });
+
+  it("downgrades a label the evidence doesn't support to hypothetical, with low confidence and the reason", () => {
+    const out = validateClaims(
+      [
+        claim({ text: "The team said X.", label: "documented", evidence: ["E3"] }), // a milestone states nothing
+        claim({ text: "The team said Y.", label: "documented", evidence: ["E4"] }), // the message wasn't sent
+        claim({ text: "Z follows.", label: "inferred", evidence: ["E1"] }), // inferred needs two pieces
+        claim({ text: "W happened.", label: "observed", evidence: ["E5"] }), // a note is said, not seen
+      ],
+      SUPPLIED,
+      everythingExists,
+    );
+    expect(out.claims.map((c) => [c.text, c.label, c.validation, c.confidence])).toEqual([
+      ["The team said X.", "hypothetical", "downgraded", "low"],
+      ["The team said Y.", "hypothetical", "downgraded", "low"],
+      ["Z follows.", "hypothetical", "downgraded", "low"],
+      ["W happened.", "hypothetical", "downgraded", "low"],
+    ]);
+    expect(out.claims[0]!.confidenceReason).toBe("Marked documented, but none of its evidence states anything (a commit message, doc or note). The ADR says so.");
+    expect(out.claims[2]!.confidenceReason).toMatch(/^Marked inferred, but it cites only one piece of evidence\./);
+  });
+
+  it("drops a hypothetical that doesn't say what it is an alternative to", () => {
+    const out = validateClaims([claim({ label: "hypothetical", alternativeTo: null }), claim({ label: "hypothetical", alternativeTo: "  " })], SUPPLIED, everythingExists);
+    expect(out.claims).toEqual([]);
+    expect(out.dropped.map((d) => d.reason)).toEqual(["It's marked hypothetical but doesn't say what it is an alternative to.", "It's marked hypothetical but doesn't say what it is an alternative to."]);
+  });
+
+  it("reads the model's answer strictly", () => {
+    const good = { claims: [claim({})], cannotTell: ["Who approved it."] };
+    expect(AnswerSchema.parse(good)).toEqual(good);
+    for (const bad of [{ claims: [] }, { claims: [{ ...claim({}), label: "certain" }], cannotTell: [] }, { claims: [{ ...claim({}), confidence: "90%" }], cannotTell: [] }, { claims: "none", cannotTell: [] }]) {
+      expect(AnswerSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+});

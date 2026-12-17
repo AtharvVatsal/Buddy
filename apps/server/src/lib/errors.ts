@@ -29,6 +29,10 @@ export class AppError extends Error {
   static internal(message: string) {
     return new AppError("internal_error", message, 500);
   }
+  /** The model endpoint failed; 504 when it was too slow, 502 otherwise. */
+  static model(message: string, timedOut = false) {
+    return new AppError("model_error", message, timedOut ? 504 : 502);
+  }
   static unauthorized(message: string) {
     return new AppError("unauthorized", message, 401);
   }

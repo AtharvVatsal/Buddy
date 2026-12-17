@@ -28,6 +28,8 @@ import { KnowledgeQueries } from "./modules/intelligence/queries";
 import { modelProviderRoutes } from "./modules/intelligence/model-routes";
 import { ModelSettingsService } from "./modules/intelligence/model-settings";
 import { DataControlsService } from "./modules/intelligence/data-controls";
+import { AskService } from "./modules/intelligence/ask";
+import { EvidenceCollector } from "./modules/intelligence/context-evidence";
 import { CodeQueries } from "./modules/codeintel/graph";
 import { codeIntelRoutes } from "./modules/codeintel/routes";
 import { CodeIntelService } from "./modules/codeintel/service";
@@ -69,13 +71,15 @@ export interface AppDeps {
   watchFiles?: WatchFn;
   /** Fastify logger option; tests pass `false`. */
   logger?: boolean;
+  /** Whether a model endpoint is on this machine; tests replace the address check to try the cloud rules. */
+  modelLocality?: (endpoint: string) => Promise<{ local: boolean }>;
 }
 
 function errorBody(code: ApiError["error"]["code"], message: string): ApiError {
   return { error: { code, message } };
 }
 
-export async function createApp({ config, database, agentToken, claudeCli, codexCli, codexConfigDir, runtime, watchFiles, logger = true }: AppDeps): Promise<FastifyInstance> {
+export async function createApp({ config, database, agentToken, claudeCli, codexCli, codexConfigDir, runtime, watchFiles, logger = true, modelLocality }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger, bodyLimit: 256 * 1024 });
   const trustedPorts = [config.port, ...config.trustedPorts];
 
@@ -173,6 +177,19 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
 
   // The project knowledge base: collect each opted-in project's Git history now, and again whenever its refs move.
   const intelligence = new IntelligenceService(database.db);
+  const knowledge = new KnowledgeQueries(database.db);
+  const models = new ModelSettingsService(database.db, config.dataDir);
+  const dataControls = new DataControlsService(database.db);
+  const ask = new AskService({
+    db: database.db,
+    models,
+    dataControls,
+    collector: new EvidenceCollector(database.db, memory, knowledge),
+    rootOf: (id) => projects.getRootPath(id),
+    hasCollected: (id) => intelligence.hasCollected(id),
+    ...(modelLocality ? { locality: modelLocality } : {}),
+    log: (entry) => app.log.info(entry, "model request"),
+  });
   const history = new HistoryIngestService(database.db, (id) => projects.getRootPath(id), {
     onError: (projectId, err) => app.log.error({ err, projectId }, "collecting the Git history failed"),
   });
@@ -235,8 +252,8 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
       );
       await api.register(codeIntelRoutes({ projects, codeIntel, queries: codeQueries, changes }));
       await api.register(attentionRoutes({ projects, attention }));
-      await api.register(modelProviderRoutes({ models: new ModelSettingsService(database.db, config.dataDir) }));
-      await api.register(intelligenceRoutes({ projects, intelligence, queries: new KnowledgeQueries(database.db), dataControls: new DataControlsService(database.db), collect: (id) => history.start(id), onChanged: followCollection }));
+      await api.register(modelProviderRoutes({ models }));
+      await api.register(intelligenceRoutes({ projects, intelligence, queries: knowledge, dataControls, ask, collect: (id) => history.start(id), onChanged: followCollection }));
       await api.register(indexRoutes({ projects, index, autoReindex: (id) => watcher.status(id) }));
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(docSuggestionRoutes({ projects, suggestions: docSuggestions }));

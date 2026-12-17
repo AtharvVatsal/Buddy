@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from "fastify";
 import { openDatabase, type DatabaseHandle } from "@buddy/database";
-import { createApp } from "../src/app";
+import { createApp, type AppDeps } from "../src/app";
 import type { Config } from "../src/config";
 import type { WatchFn } from "../src/modules/indexing/watcher";
 import { FakeClaudeCli } from "./fake-claude";
@@ -30,7 +30,7 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-export async function createTestApp(overrides: Partial<Config> = {}, extra: { watchFiles?: WatchFn } = {}): Promise<TestApp> {
+export async function createTestApp(overrides: Partial<Config> = {}, extra: { watchFiles?: WatchFn; modelLocality?: AppDeps["modelLocality"] } = {}): Promise<TestApp> {
   const workDir = realpathSync.native(mkdtempSync(join(tmpdir(), "buddy-test-")));
   const config: Config = {
     host: "127.0.0.1",
@@ -47,7 +47,7 @@ export async function createTestApp(overrides: Partial<Config> = {}, extra: { wa
   const codexDir = join(workDir, "codex-home");
   // Folders are "watched" by a no-op unless a test supplies its own: a real watcher would re-index behind a test's back.
   const watchFiles = extra.watchFiles ?? (() => ({ close: () => undefined }));
-  const app = await createApp({ config, database, agentToken: TEST_TOKEN, claudeCli: claude, codexCli: codex, codexConfigDir: codexDir, watchFiles, logger: false });
+  const app = await createApp({ config, database, agentToken: TEST_TOKEN, claudeCli: claude, codexCli: codex, codexConfigDir: codexDir, watchFiles, logger: false, ...(extra.modelLocality ? { modelLocality: extra.modelLocality } : {}) });
 
   return {
     app,

@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import {
+  AskQuestionSchema,
   CommitParamsSchema,
   HistoryModuleQuerySchema,
   HistoryPathQuerySchema,
@@ -7,6 +8,7 @@ import {
   UpdateDataControlsSchema,
   ProjectIdParamsSchema,
   UpdateIntelligenceStateSchema,
+  type AskResult,
   type BranchLine,
   type CommitDetail,
   type DataControls,
@@ -20,6 +22,7 @@ import {
 } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 import type { ProjectService } from "../projects/service";
+import type { AskService } from "./ask";
 import type { DataControlsService } from "./data-controls";
 import type { KnowledgeQueries } from "./queries";
 import type { IntelligenceService } from "./service";
@@ -29,6 +32,7 @@ export interface IntelligenceRoutesDeps {
   intelligence: IntelligenceService;
   queries: KnowledgeQueries;
   dataControls: DataControlsService;
+  ask: AskService;
   /** Starts (or queues) a collection run. */
   collect: (projectId: string) => void;
   /** Called after a project's switches change: start or stop collecting, and follow its refs or not. */
@@ -36,7 +40,7 @@ export interface IntelligenceRoutesDeps {
 }
 
 export const intelligenceRoutes =
-  ({ projects, intelligence, queries, dataControls, collect, onChanged }: IntelligenceRoutesDeps): FastifyPluginAsync =>
+  ({ projects, intelligence, queries, dataControls, ask, collect, onChanged }: IntelligenceRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     const projectOf = (params: unknown): string => {
       const { id } = ProjectIdParamsSchema.parse(params);
@@ -71,6 +75,12 @@ export const intelligenceRoutes =
     app.get("/projects/:id/intelligence/commits/:sha", async (req): Promise<CommitDetail> => {
       const id = collectedProject(req.params);
       return queries.commit(id, CommitParamsSchema.parse(req.params).sha);
+    });
+
+    // sends evidence to the configured model: only when the developer asks, and only what the data controls allow
+    app.post("/projects/:id/intelligence/ask", async (req): Promise<AskResult> => {
+      const id = projectOf(req.params);
+      return ask.ask(id, AskQuestionSchema.parse(req.body ?? {}).question);
     });
 
     app.get("/projects/:id/intelligence/data-controls", async (req): Promise<DataControls> => dataControls.get(projectOf(req.params)));

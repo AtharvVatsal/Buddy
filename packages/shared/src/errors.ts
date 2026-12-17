@@ -8,6 +8,8 @@ export const ErrorCodeSchema = z.enum([
   "forbidden",
   "unauthorized",
   "internal_error",
+  /** The model endpoint failed: unreachable, timed out, an error status or an unreadable answer. */
+  "model_error",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 

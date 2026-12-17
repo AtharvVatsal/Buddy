@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -364,6 +364,22 @@ describe("buddy doctor", () => {
     c = ctx();
     expect(await doctor(c, settings(join(temp("y"), "nope")), deps(s, { nodeVersion: "18.0.0" }))).toBe(1);
     expect(c.lines.at(-1)).toBe("\n1 problem(s) found.");
+  });
+
+  it("never shows the model provider's API key, and a backup never contains it", async () => {
+    const data = temp("data");
+    const secret = "sk-cli-test-SECRET-0123456789";
+    openDatabase(join(data, "buddy.db")).close();
+    mkdirSync(join(data, "secrets"));
+    writeFileSync(join(data, "secrets", "model-api-key"), secret);
+    const c = ctx();
+    await doctor(c, settings(data), deps(sources(temp("s"))));
+    expect([...c.lines, ...c.errors].join("\n")).not.toContain(secret);
+
+    const b = ctx();
+    expect(await backup(b, settings(data))).toBe(0);
+    for (const entry of listBackups(data)) expect(readFileSync(entry.path).includes(Buffer.from(secret)), entry.name).toBe(false);
+    expect(readdirSync(join(data, "backups"), { recursive: true }).some((f) => String(f).includes("model-api-key"))).toBe(false);
   });
 
   it("does not leave anything behind in the data folder", async () => {

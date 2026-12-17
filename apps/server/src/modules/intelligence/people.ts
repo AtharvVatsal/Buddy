@@ -15,6 +15,8 @@ const GENERIC_LOCAL_PARTS = new Set(["noreply", "no-reply", "info", "admin", "ro
 
 export function looksLikeBot(name: string, email: string): boolean {
   const n = name.trim().toLowerCase();
+  // GitHub's own identity for changes merged or edited in its web page ("web-flow"): a tool, not a contributor
+  if (email.trim().toLowerCase() === "noreply@github.com") return true;
   return /\[bot\]/i.test(name) || /\[bot\]@/i.test(email) || KNOWN_BOTS.has(n) || KNOWN_BOTS.has(n.replace(/\s+/g, "-"));
 }
 

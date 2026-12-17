@@ -116,10 +116,13 @@ describe("who is who", () => {
     commitAs("dependabot[bot]", "49699333+dependabot[bot]@users.noreply.github.com", "Bump a dependency", { "a.txt": "a" });
     commitAs("renovate", "bot@renovateapp.com", "Update deps", { "b.txt": "b" });
     commitAs("Ada Lovelace", "ada@example.com", "Real work", { "c.txt": "c" });
+    // the identity GitHub commits as when a change is merged or edited in its web page
+    commitAs("GitHub", "noreply@github.com", "Merge pull request #1 from ada/x", { "d.txt": "d" });
     await collect();
     const p = people();
     expect(p["dependabot[bot]"]!.bot).toBe(true);
     expect(p["renovate"]!.bot).toBe(true);
+    expect(p["GitHub"]!.bot).toBe(true);
     expect(p["Ada Lovelace"]!.bot).toBe(false);
   });
 

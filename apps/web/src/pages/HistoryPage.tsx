@@ -140,12 +140,16 @@ function Collected({ projectId, s }: { projectId: string; s: IntelligenceState }
           <span className="text-faint">{` · collected ${timeAgo(c.asOf)}`}</span>
           {s.collection.lastRun?.status === "running" ? <span className="ml-2 text-[13px] text-muted">reading new commits…</span> : null}
         </p>
+        {c.shallow ? <p className="mt-1.5 text-[13px] text-warn">This is a shallow clone: older history isn't on this computer, so the story starts where the clone does.</p> : null}
         {s.collection.limits.length > 0 ? (
-          <ul className="mt-1.5 space-y-0.5 text-[13px] text-warn">
-            {s.collection.limits.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-          </ul>
+          <details className="mt-1.5 text-[13px] text-muted">
+            <summary className="cursor-pointer hover:text-fg">{`What this history can't show (${s.collection.limits.length})`}</summary>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              {s.collection.limits.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </details>
         ) : null}
       </div>
       <Explanation projectId={projectId} milestones={list} />
@@ -241,8 +245,12 @@ function Developed({ milestones }: { milestones: ReturnType<typeof useMilestones
               {m.ends.length > 0 ? <p className="mt-0.5 text-[12px] text-faint">{`Ends at: ${m.ends.map(endText).join(", ")}`}</p> : null}
               <p className="mt-1 text-[13px] text-muted">
                 <span>{m.from.subject}</span>
-                <span className="text-faint"> … </span>
-                <span>{m.to.subject}</span>
+                {m.to.sha !== m.from.sha ? (
+                  <>
+                    <span className="text-faint"> … </span>
+                    <span>{m.to.subject}</span>
+                  </>
+                ) : null}
               </p>
             </li>
           ))}

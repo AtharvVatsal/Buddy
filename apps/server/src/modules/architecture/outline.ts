@@ -42,6 +42,8 @@ export interface OutlineOptions {
   maxUnits?: number;
   /** Only folders with at least this many code files are split. */
   splitMin?: number;
+  /** Describe only the inside of this folder: it is the one unit to start from, and files outside it are left out. */
+  root?: string;
 }
 
 const MAX_UNITS = 40;
@@ -105,15 +107,16 @@ function proposeSplit(path: string, files: string[]): Map<string, string[]> | nu
 export function buildOutline(input: OutlineInput, opts: OutlineOptions = {}): Outline {
   const maxUnits = opts.maxUnits ?? MAX_UNITS;
   const splitMin = opts.splitMin ?? SPLIT_MIN;
-  const eligible = input.files.filter(isArchitectureFile);
+  const root = opts.root;
+  const eligible = input.files.filter((f) => isArchitectureFile(f) && (root === undefined || f.path.startsWith(`${root}/`)));
   const language = new Map(eligible.map((f) => [f.path, f.language!]));
-  const rootFiles = eligible.filter((f) => !f.path.includes("/")).map((f) => f.path).sort();
+  const rootFiles = root === undefined ? eligible.filter((f) => !f.path.includes("/")).map((f) => f.path).sort() : [];
 
-  // units, each with the files it owns
+  // units, each with the files it owns: the code-analysis modules, or the one folder being described
   const units = new Map<string, string[]>();
   for (const f of eligible) {
-    if (!f.path.includes("/")) continue;
-    const m = moduleOf(f.path);
+    if (root === undefined && !f.path.includes("/")) continue;
+    const m = root ?? moduleOf(f.path);
     (units.get(m) ?? units.set(m, []).get(m)!).push(f.path);
   }
   for (let changed = true; changed; ) {
@@ -131,7 +134,7 @@ export function buildOutline(input: OutlineInput, opts: OutlineOptions = {}): Ou
 
   const unitPaths = [...units.keys()];
   const owner = new Map<string, string | null>();
-  for (const f of eligible) owner.set(f.path, f.path.includes("/") ? ownerOf(f.path, unitPaths) : null);
+  for (const f of eligible) owner.set(f.path, root !== undefined || f.path.includes("/") ? ownerOf(f.path, unitPaths) : null);
 
   const importedBy = new Map<string, number>();
   const between = new Map<string, Map<string, number>>();

@@ -59,6 +59,13 @@ describe("what the model is told about the code", () => {
     expect(() => buildPrompt({ ...base, budgetTokens: 10 })).toThrow(/context window is too small/);
   });
 
+  it("asks for the parts of one component, without the README", () => {
+    const p = buildPrompt({ ...base, scope: { path: "apps/api", label: "HTTP API" } });
+    expect(p.user.split("\n")[0]).toBe('This is the inside of apps/api ("HTTP API" in the overview). Draw its parts; every component\'s path must be apps/api or inside it.');
+    expect(p.user).not.toContain("Sells rare tea");
+    expect(p).toMatchObject({ readme: false, withheld: [] });
+  });
+
   it("asks for fewer components when the answer has less room", () => {
     expect(buildPrompt(base).system).toContain("at most 20 components");
     expect(buildPrompt({ ...base, answerTokens: 900 }).system).toContain("at most 9 components");

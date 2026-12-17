@@ -19,6 +19,8 @@ export interface PromptInput {
   answerTokens: number;
   /** Shorter folder lines: fewer of the folders each one uses, of its packages and of its names. */
   brief?: boolean;
+  /** Ask for the parts of one component, named as the level above names it; the README isn't about it, so it stays. */
+  scope?: { path: string; label: string };
 }
 
 export interface Prompt {
@@ -80,9 +82,10 @@ function folderLine(u: OutlineUnit, codeNames: boolean, brief: boolean): string 
 export function buildPrompt(input: PromptInput): Prompt {
   const { outline, policy } = input;
   const codeNames = policy.allows("codeExcerpts");
-  const readmeAllowed = policy.allows("docText") && !!input.readme;
+  const scope = input.scope;
+  const readmeAllowed = !scope && policy.allows("docText") && !!input.readme;
   const withheld: DataCategory[] = [];
-  if (input.readme && !policy.allows("docText")) withheld.push("docText");
+  if (!scope && input.readme && !policy.allows("docText")) withheld.push("docText");
   if (!codeNames && (outline.packages.length > 0 || outline.units.some((u) => u.names.length > 0 || u.packages.length > 0))) withheld.push("codeExcerpts");
 
   const instructions = input.instructions ? redact(input.instructions).text : null;
@@ -90,7 +93,12 @@ export function buildPrompt(input: PromptInput): Prompt {
   const leftOutCode = (from: number) => outline.units.slice(from).reduce((n, u) => n + u.codeFiles, 0);
 
   const compose = (folders: number, withReadme: boolean, withPackages: boolean) => {
-    const out = [`Code files: ${outline.totalCodeFiles}.`, "Folders, most code first:", ...lines.slice(0, folders)];
+    const out = [
+      ...(scope ? [`This is the inside of ${scope.path} ("${redact(scope.label).text}" in the overview). Draw its parts; every component's path must be ${scope.path} or inside it.`] : []),
+      `Code files: ${outline.totalCodeFiles}.`,
+      "Folders, most code first:",
+      ...lines.slice(0, folders),
+    ];
     const left = outline.units.length - folders;
     if (left > 0) out.push(`(${left} smaller ${left === 1 ? "folder" : "folders"} with ${leftOutCode(folders)} code files aren't listed.)`);
     if (outline.rootFiles.length > 0) out.push(`Files at the project root: ${outline.rootFiles.join(", ")}`);
@@ -131,7 +139,7 @@ export function fittedPrompt(input: OutlineInput, opts: Omit<PromptInput, "outli
   let best: { outline: Outline; prompt: Prompt; rank: number[] } | null = null;
   let error: unknown = null;
   for (const maxUnits of GRAINS) {
-    const outline = buildOutline(input, { maxUnits });
+    const outline = buildOutline(input, { maxUnits, ...(opts.scope ? { root: opts.scope.path } : {}) });
     for (const brief of [false, true]) {
       let prompt: Prompt;
       try {

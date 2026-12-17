@@ -142,6 +142,17 @@ describe("checking a proposal against the code", () => {
     expect(c.adjustments).toContain('GHOST: "services/ghost" isn\'t in the project, so it was removed.');
   });
 
+  it("removes a path outside the component being opened", () => {
+    const c = checkProposal(proposal({ nodes: [node("server", "api/server.ts"), node("rest", "api"), node("db", "store"), node("up", ".")] }), facts({ scope: "api" }));
+    expect(c.nodes.map((n) => [n.id, n.path])).toEqual([
+      ["server", "api/server.ts"],
+      ["rest", "api"],
+      ["db", null],
+      ["up", null],
+    ]);
+    expect(c.adjustments).toContain('DB: "store" isn\'t inside api, so it was removed.');
+  });
+
   it("never keeps a path the data controls or the secret rules leave out", () => {
     const c = checkProposal(proposal({ nodes: [node("cfg", ".env"), node("api", "api")] }), facts({ indexed: [...facts().indexed, ".env"], pathAllowed: (p) => p !== ".env" }));
     expect(c.nodes[0]).toMatchObject({ id: "cfg", path: null });

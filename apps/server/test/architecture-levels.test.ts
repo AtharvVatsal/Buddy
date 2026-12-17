@@ -227,6 +227,67 @@ describe("the inside of a component", () => {
     expect(again.json().error.message).toBe('"store" is no longer in the project, so there is nothing to draw.');
   });
 
+  it("asks the model for the parts of a large folder and checks them the same way", async () => {
+    await setUp();
+    await aiOn();
+    await makeOverview();
+    fake.answer = () => ({
+      explanation: "The big module: one core file the rest build on.",
+      groups: [{ id: "core", label: "Core", description: null }],
+      nodes: [
+        { id: "first", label: "First part", kind: "component", description: "Where it starts.", group: "core", path: "big/part1.ts", packages: [] },
+        { id: "rest", label: "The rest", kind: "component", description: null, group: "core", path: "big", packages: [] },
+        { id: "orders", label: "Orders", kind: "store", description: null, group: null, path: "store", packages: [] },
+      ],
+      edges: [{ from: "first", to: "rest", label: "feeds" }],
+    });
+    const before = fake.chats().length;
+    const res = await open("big");
+    expect(res.statusCode).toBe(202);
+    expect(ArchitectureStateSchema.parse(res.json())).toMatchObject({ scope: "big", generating: { startedAt: expect.any(String) } });
+    await vi.waitFor(async () => expect((await state("big")).generating).toBeNull(), { timeout: 10_000, interval: 25 });
+    const s = await state("big");
+    expect(s.failure).toBeNull();
+    expect(s.diagram).toMatchObject({ scope: "big", madeBy: "model", model: "tiny", explanation: "The big module: one core file the rest build on.", coverage: { codeFiles: 13, inComponents: 13 } });
+    expect(s.diagram!.context).toMatchObject({ readme: false, attempts: 1 });
+    expect(s.diagram!.adjustments).toContain('Orders: "store" isn\'t inside big, so it was removed.');
+    // the code shows the rest importing the first part, so the arrow is turned around and solid
+    expect(s.diagram!.edges.find((e) => e.from === "rest" && e.to === "first")).toMatchObject({ origin: "detected", imports: 12 });
+    expect(s.trail).toEqual([
+      { label: "shop", path: null },
+      { label: "Big module", path: "big" },
+    ]);
+    const sent = fake.chats().slice(before);
+    expect(sent).toHaveLength(1);
+    const user = sent[0]!.body!.messages.find((m) => m.role === "user")!.content;
+    expect(user).toContain('This is the inside of big ("Big module" in the overview).');
+    expect(user).not.toContain("oolong");
+    expect(user).not.toMatch(/\bstore\b|\bapi\b/);
+    // the overview is untouched
+    expect((await state()).diagram!.explanation).toBe("An online tea shop.");
+  });
+
+  it("refuses a level while another request runs for the project", async () => {
+    await setUp();
+    await aiOn();
+    fake.behaviour = "slow";
+    expect((await t.call({ method: "POST", url: url(), payload: {} })).statusCode).toBe(202);
+    const again = await open("big");
+    expect(again.statusCode).toBe(409);
+    expect(again.json().error.message).toBe("A diagram is already being made for this project.");
+    expect((await state()).generating).not.toBeNull();
+    expect((await state("big")).generating).toBeNull();
+    // a small folder needs no model, so it can still be drawn
+    expect((await open("store")).statusCode).toBe(200);
+  });
+
+  it("says a large folder can't be drawn with AI reasoning off, and a small one can", async () => {
+    await setUp();
+    expect((await state("big")).blocked).toBe("AI reasoning is switched off. Switch it on in Settings to make an architecture diagram.");
+    expect((await open("big")).statusCode).toBe(409);
+    expect((await state("store")).blocked).toBeNull();
+  });
+
   it("lets an agent read a level with its token, never make one", async () => {
     await setUp();
     const agentUrl = `/api/agent/projects/${id}/architecture?path=store`;

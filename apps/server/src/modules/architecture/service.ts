@@ -43,7 +43,25 @@ export interface ArchitectureDeps {
 
 type Graph = { groups: ArchitectureGroup[]; nodes: ArchitectureNode[]; edges: ArchitectureEdge[] };
 
-type Facts = CodeFacts & { excluded: number; all: { path: string; language: string | null; isTest: boolean }[] };
+type Facts = CodeFacts & {
+  /** Code files the data controls or the secret rules leave out. */
+  excluded: string[];
+  all: { path: string; language: string | null; isTest: boolean }[];
+};
+
+/** The code inside one folder: what its view is made from and checked against. */
+function factsInside(facts: Facts, scope: string): Facts {
+  const inside = (path: string) => path.startsWith(`${scope}/`);
+  return {
+    ...facts,
+    files: facts.files.filter(inside),
+    imports: facts.imports.filter((i) => inside(i.from) && inside(i.to)),
+    packages: facts.packages.filter((p) => inside(p.from)),
+    all: facts.all.filter((f) => inside(f.path)),
+    excluded: facts.excluded.filter(inside),
+    scope,
+  };
+}
 
 /** Failures are kept per view: the overview's and each folder's. */
 const failureKey = (projectId: string, scope: string | null) => `${projectId}\0${scope ?? ""}`;
@@ -256,11 +274,11 @@ export class ArchitectureService {
     const rows = db.select({ path: files.path, kind: files.kind, language: files.language, isTest: files.isTest }).from(files).where(eq(files.projectId, projectId)).all();
     const all: { path: string; language: string | null; isTest: boolean }[] = [];
     const indexed: string[] = [];
-    let excluded = 0;
+    const excluded: string[] = [];
     for (const r of rows) {
       const f = { path: r.path, language: r.kind === "code" ? r.language : null, isTest: r.isTest };
       if (!allowed(r.path)) {
-        if (isArchitectureFile(f)) excluded++;
+        if (isArchitectureFile(f)) excluded.push(r.path);
         continue;
       }
       indexed.push(r.path);
@@ -294,17 +312,23 @@ export class ArchitectureService {
       mode = check.outputMode;
     }
 
-    const facts = this.facts(projectId, pathFilter(controls));
-    if (facts.files.length === 0) throw AppError.conflict("The project has no analysed code outside tests, examples and build output, so there is nothing to draw.");
+    const all = this.facts(projectId, pathFilter(controls));
+    const facts = scope === null ? all : factsInside(all, scope);
+    if (facts.files.length === 0) {
+      throw AppError.conflict(`${scope === null ? "The project has" : `"${scope}" has`} no analysed code outside tests, examples and build output, so there is nothing to draw.`);
+    }
     const exported = this.exportedNames(projectId, new Set(facts.files));
     const input = { files: facts.all, imports: facts.imports, packages: facts.packages, exported };
-    // read here either way, so a README the data controls keep back is reported as withheld; buildPrompt decides what goes
-    const readme = (await readmeDraft(this.deps.rootOf(projectId))).text;
+    // read here either way, so a README the data controls keep back is reported as withheld; buildPrompt decides what
+    // goes. A folder's inside is described without it: the README is about the project.
+    const readme = scope === null ? (await readmeDraft(this.deps.rootOf(projectId))).text : null;
+    // the folder as the level above names it, so the model knows what it is opening
+    const inside = scope === null ? {} : { scope: { path: scope, label: (await this.trail(projectId, scope)).trail.at(-1)!.label } };
 
     const answerTokens = Math.min(ANSWER_TOKENS, Math.floor(settings.contextTokens / 2));
-    const probe = buildPrompt({ outline: buildOutline(input), readme, instructions, policy, budgetTokens: Number.MAX_SAFE_INTEGER, answerTokens });
+    const probe = buildPrompt({ outline: buildOutline(input, scope === null ? {} : { root: scope }), readme, instructions, policy, budgetTokens: Number.MAX_SAFE_INTEGER, answerTokens, ...inside });
     const budget = settings.contextTokens - answerTokens - estimateTokens(probe.system) - RETRY_NOTE_TOKENS - 50;
-    const { prompt } = fittedPrompt(input, { readme, instructions, policy, budgetTokens: budget, answerTokens });
+    const { prompt } = fittedPrompt(input, { readme, instructions, policy, budgetTokens: budget, answerTokens, ...inside });
 
     const provider = await models.provider();
     const started = this.now();
@@ -318,7 +342,7 @@ export class ArchitectureService {
         { role: "system", content: prompt.system },
         { role: "user", content: note ? `${prompt.user}\n\n${note}` : prompt.user },
       ];
-      const logBase = { event: "model_request", purpose: "architecture", model: settings.model, local, folders: prompt.folders, attempt: attempts, promptChars: messages.reduce((n, m) => n + m.content.length, 0) };
+      const logBase = { event: "model_request", purpose: "architecture", level: scope === null ? "overview" : "folder", model: settings.model, local, folders: prompt.folders, attempt: attempts, promptChars: messages.reduce((n, m) => n + m.content.length, 0) };
       const t0 = this.now();
       let value: unknown;
       try {
@@ -365,7 +389,7 @@ export class ArchitectureService {
           readme: prompt.readme,
           codeNames: prompt.codeNames,
           withheld: prompt.withheld,
-          excludedPaths: facts.excluded,
+          excludedPaths: facts.excluded.length,
           attempts,
           ms: this.now() - started,
         } satisfies NonNullable<ArchitectureDiagram["context"]>),

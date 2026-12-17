@@ -35,6 +35,25 @@ describe("the folder outline a model chooses components from", () => {
     ]);
   });
 
+  it("describes the inside of a folder, split into its own subfolders", () => {
+    const files = [
+      ...Array.from({ length: 5 }, (_, i) => `apps/server/src/modules/auth/f${i}.ts`),
+      ...Array.from({ length: 5 }, (_, i) => `apps/server/src/modules/orders/f${i}.ts`),
+      "apps/server/src/app.ts",
+      "apps/web/src/main.tsx",
+      "server.ts",
+    ];
+    const o = buildOutline(input(files, { imports: [{ from: "apps/server/src/app.ts", to: "apps/server/src/modules/auth/f0.ts" }, { from: "apps/web/src/main.tsx", to: "apps/server/src/app.ts" }] }), { root: "apps/server" });
+    expect(o.units.map((u) => [u.path, u.codeFiles])).toEqual([
+      ["apps/server/src/modules/auth", 5],
+      ["apps/server/src/modules/orders", 5],
+      ["apps/server/src", 1],
+    ]);
+    expect(o.totalCodeFiles).toBe(11);
+    expect(o.rootFiles).toEqual([]);
+    expect(o.units.find((u) => u.path === "apps/server/src")!.importsTo).toEqual([{ path: "apps/server/src/modules/auth", imports: 1 }]);
+  });
+
   it("never splits past the unit limit", () => {
     const files = Array.from({ length: 30 }, (_, i) => `big/part${i}/x.ts`);
     const o = buildOutline(input([...files, "small/a.ts"]), { maxUnits: 5, splitMin: 4 });

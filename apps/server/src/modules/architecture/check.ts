@@ -14,6 +14,8 @@ export interface CodeFacts {
   packages: { from: string; name: string }[];
   /** Whether a path may be shown at all (secret-looking or excluded paths may not). Defaults to every path. */
   pathAllowed?: (path: string) => boolean;
+  /** The folder being opened, when the proposal is for its inside: every path must be it or inside it. */
+  scope?: string;
 }
 
 /** Kept with a diagram to tell later what changed: dependencies the code showed that weren't drawn (over the limit). */
@@ -134,14 +136,16 @@ export function checkProposal(p: Proposal, facts: CodeFacts): Checked {
 
   const imported = new Map<string, string>();
   for (const x of facts.packages) imported.set(x.name.toLowerCase(), x.name);
+  const inScope = (path: string) => facts.scope === undefined || path === facts.scope || path.startsWith(`${facts.scope}/`);
 
   const nodes: ArchitectureNode[] = proposed.map((n) => {
     let path: string | null = null;
     let pathKind: "file" | "folder" | null = null;
     if (n.path !== null) {
       const at = locate(n.path, facts);
-      if (at && allowed(at.path)) ({ path, kind: pathKind } = at);
-      else if (at) adjustments.push(`${n.label}: its path can't be shown under the project's data controls, so it was removed.`);
+      if (at && !allowed(at.path)) adjustments.push(`${n.label}: its path can't be shown under the project's data controls, so it was removed.`);
+      else if (at && !inScope(at.path)) adjustments.push(`${n.label}: "${at.path}" isn't inside ${facts.scope}, so it was removed.`);
+      else if (at) ({ path, kind: pathKind } = at);
       else adjustments.push(`${n.label}: "${n.path}" isn't in the project, so it was removed.`);
     }
     const packages: string[] = [];

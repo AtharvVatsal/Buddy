@@ -61,6 +61,8 @@ describe("architecture on the Codebase page", () => {
     expect(within(panel).getByText("Made by Buddy from the files in store and the imports between them; no model was used.")).toBeInTheDocument();
     expect(within(panel).getByText("Nothing was sent to a model: Buddy drew it from the file index and the imports it found.")).toBeInTheDocument();
     expect(within(panel).queryByRole("heading", { name: "In the model's words" })).not.toBeInTheDocument();
+    expect(panel).not.toHaveTextContent(/model's reading/);
+    expect(within(panel).getByText(/Each component is a file, named after it; select one to see the evidence behind its arrows\./)).toBeInTheDocument();
   });
 
   it("shows a selected component's arrows with their evidence, and opens the files behind them", async () => {

@@ -58,7 +58,10 @@ function About({ diagram: d }: { diagram: ArchitectureDiagram }) {
       <section>
         <h3 className="text-[13px] font-semibold text-fg">Checked against the code</h3>
         <p className="mt-1 text-muted">
-          {detected} of {plural(d.edges.length, "arrow")} {detected === 1 ? "is" : "are"} shown by imports in the code. The components, their names and descriptions are the model's reading; select one to see the evidence behind its arrows.
+          {detected} of {plural(d.edges.length, "arrow")} {detected === 1 ? "is" : "are"} shown by imports in the code.{" "}
+          {d.model === null
+            ? "Each component is a file, named after it; select one to see the evidence behind its arrows."
+            : "The components, their names and descriptions are the model's reading; select one to see the evidence behind its arrows."}
         </p>
         <p className="mt-1 text-muted">
           {d.coverage.inComponents} of {plural(d.coverage.codeFiles, "code file")} are in a component.

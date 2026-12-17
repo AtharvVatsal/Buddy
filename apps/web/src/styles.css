@@ -38,6 +38,27 @@
   --color-chart-5: #e58bd0;
   --color-chart-other: #4a5578;
 
+  /*
+   * Architecture layers: one hue per group of a diagram, in the group's order. Strokes and titles use the hue (each
+   * at least 4.5:1 against surface); fills use the soft form under text in fg.
+   */
+  --color-layer-1: #5fa8ff;
+  --color-layer-1-soft: #5fa8ff14;
+  --color-layer-2: #e58bd0;
+  --color-layer-2-soft: #e58bd014;
+  --color-layer-3: #7bd88f;
+  --color-layer-3-soft: #7bd88f14;
+  --color-layer-4: #f59e5b;
+  --color-layer-4-soft: #f59e5b14;
+  --color-layer-5: #e8d44d;
+  --color-layer-5-soft: #e8d44d14;
+  --color-layer-6: #ff8f70;
+  --color-layer-6-soft: #ff8f7014;
+  --color-layer-7: #c7a27c;
+  --color-layer-7-soft: #c7a27c14;
+  --color-layer-8: #9aa8ff;
+  --color-layer-8-soft: #9aa8ff14;
+
   --radius-control: 8px;
   --radius-panel: 12px;
 

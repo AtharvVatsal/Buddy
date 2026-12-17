@@ -572,7 +572,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
         ],
       });
     }
-    const architecture = architectureRoute(url, method, agents.architecture);
+    const architecture = architectureRoute(url, method, body, agents.architecture);
     if (architecture) return architecture;
     const history = historyRoute(url, method, body, agents.history);
     if (history) return history;

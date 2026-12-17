@@ -32,6 +32,8 @@ const NODE_MIN_W = 136;
 const NODE_MAX_W = 260;
 /** Room beside a component's text: the icon on the left and padding on the right. */
 export const NODE_TEXT_INSET = 48;
+/** Extra room on the right of a component that can be opened, for its ▸. */
+export const OPEN_MARK_W = 14;
 /** Space kept above a group's first component for the group's name. */
 const GROUP_TITLE = 30;
 const GROUP_PAD = 14;
@@ -48,8 +50,8 @@ export function whereText(n: ArchitectureNode): string {
 }
 
 /** Wide enough for the name and the second line, within limits; a longer path is cut at its start when drawn. */
-export const nodeWidth = (n: Pick<ArchitectureNode, "label" | "path" | "pathKind" | "packages" | "kind">) =>
-  Math.min(NODE_MAX_W, Math.max(NODE_MIN_W, Math.max(textWidth(n.label), textWidth(whereText(n as ArchitectureNode), 11)) + NODE_TEXT_INSET));
+export const nodeWidth = (n: Pick<ArchitectureNode, "label" | "path" | "pathKind" | "packages" | "kind"> & { inside?: ArchitectureNode["inside"] }) =>
+  Math.min(NODE_MAX_W, Math.max(NODE_MIN_W, Math.max(textWidth(n.label) + (n.inside ? OPEN_MARK_W : 0), textWidth(whereText(n as ArchitectureNode), 11)) + NODE_TEXT_INSET));
 const edgeLabelWidth = (label: string) => Math.min(170, textWidth(label, 11.5) + 14);
 
 type Graph = Pick<ArchitectureDiagram, "groups" | "nodes" | "edges">;

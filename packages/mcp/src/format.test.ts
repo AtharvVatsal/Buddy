@@ -306,7 +306,7 @@ describe("formatArchitecture", () => {
   };
 
   it("lists components with their paths and every arrow with whether the code shows it", () => {
-    expect(formatArchitecture({ scope: null, trail: [], diagram, generating: null, failure: null, blocked: null })).toBe(
+    expect(formatArchitecture({ scope: null, trail: [], diagram, generating: null, failure: null, blocked: null, drawnBy: "model" })).toBe(
       [
         "# Architecture diagram",
         "Made by Buddy on 2026-12-17 with mistral:latest. Components and descriptions are the model's reading of the code; each arrow says whether the code's imports show it.",
@@ -330,7 +330,7 @@ describe("formatArchitecture", () => {
   });
 
   it("says which components can be opened, and how", () => {
-    const out = formatArchitecture({ scope: null, trail: [], diagram: { ...diagram, nodes: diagram.nodes.map((n) => (n.id === "api" ? { ...n, inside: "buddy" as const } : n)) }, generating: null, failure: null, blocked: null });
+    const out = formatArchitecture({ scope: null, trail: [], diagram: { ...diagram, nodes: diagram.nodes.map((n) => (n.id === "api" ? { ...n, inside: "buddy" as const } : n)) }, generating: null, failure: null, blocked: null, drawnBy: "model" });
     expect(out).toContain('- HTTP API (entry point, Backend): api/ (3 code files). Takes orders. To see inside, call buddy_get_architecture with path "api".');
   });
 
@@ -359,7 +359,7 @@ describe("formatArchitecture", () => {
       { label: "shop", path: null },
       { label: "Order store", path: "store" },
     ];
-    expect(formatArchitecture({ scope: "store", trail, diagram: level, generating: null, failure: null, blocked: null })).toBe(
+    expect(formatArchitecture({ scope: "store", trail, diagram: level, generating: null, failure: null, blocked: null, drawnBy: "model" })).toBe(
       [
         "# Inside store/ (Order store)",
         "Drawn by Buddy on 2026-12-17 from the files in store/ and the imports between them; no model was used, so every part and arrow comes from the code.",
@@ -383,18 +383,18 @@ describe("formatArchitecture", () => {
   });
 
   it("says when a folder's inside hasn't been drawn yet", () => {
-    expect(formatArchitecture({ scope: "store", trail: [], diagram: null, generating: null, failure: null, blocked: null })).toBe(
+    expect(formatArchitecture({ scope: "store", trail: [], diagram: null, generating: null, failure: null, blocked: null, drawnBy: "model" })).toBe(
       "The inside of store/ hasn't been drawn yet. The developer can open it from the architecture diagram on Buddy's Codebase page; use buddy_get_related_files on its files meanwhile.",
     );
   });
 
   it("says when it may be out of date, and when there is none yet", () => {
-    expect(formatArchitecture({ scope: null, trail: [], diagram: { ...diagram, stale: "HTTP API no longer imports Order store." }, generating: null, failure: null, blocked: null })).toContain(
+    expect(formatArchitecture({ scope: null, trail: [], diagram: { ...diagram, stale: "HTTP API no longer imports Order store." }, generating: null, failure: null, blocked: null, drawnBy: "model" })).toContain(
       "Out of date: HTTP API no longer imports Order store. The developer can make a new one on Buddy's Codebase page.",
     );
-    expect(formatArchitecture({ scope: null, trail: [], diagram: null, generating: null, failure: null, blocked: null })).toBe(
+    expect(formatArchitecture({ scope: null, trail: [], diagram: null, generating: null, failure: null, blocked: null, drawnBy: "model" })).toBe(
       "No architecture diagram has been made for this project yet. The developer can make one on Buddy's Codebase page; use buddy_get_project_overview and buddy_get_related_files meanwhile.",
     );
-    expect(formatArchitecture({ scope: null, trail: [], diagram: null, generating: { startedAt: "2026-12-17T10:00:00.000Z" }, failure: null, blocked: null })).toContain("One is being made now; ask again in a minute.");
+    expect(formatArchitecture({ scope: null, trail: [], diagram: null, generating: { startedAt: "2026-12-17T10:00:00.000Z" }, failure: null, blocked: null, drawnBy: "model" })).toContain("One is being made now; ask again in a minute.");
   });
 });

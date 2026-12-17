@@ -47,20 +47,76 @@ export function makeArchitectureDiagram(over: Partial<ArchitectureDiagram> = {})
   };
 }
 
-export const architectureState = (over: Partial<ArchitectureState> = {}): ArchitectureState => ({ scope: null, trail: [], diagram: makeArchitectureDiagram(), generating: null, failure: null, blocked: null, ...over });
+export const architectureState = (over: Partial<ArchitectureState> = {}): ArchitectureState => ({ scope: null, trail: [], diagram: makeArchitectureDiagram(), generating: null, failure: null, blocked: null, drawnBy: "model", ...over });
+
+/** The inside of the Order store, as Buddy draws it from its files, with the HTTP API around it. */
+export function makeStoreLevel(over: Partial<ArchitectureState> = {}): ArchitectureState {
+  return {
+    scope: "store",
+    trail: [
+      { label: "my-app", path: null },
+      { label: "Order store", path: "store" },
+    ],
+    diagram: makeArchitectureDiagram({
+      id: "store-1",
+      scope: "store",
+      madeBy: "buddy",
+      model: null,
+      context: null,
+      explanation: "Made by Buddy from the files in store and the imports between them; no model was used.",
+      groups: [],
+      nodes: [
+        { id: "db_ts", label: "db.ts", kind: "component", description: "Exports db.", group: null, path: "store/db.ts", pathKind: "file", files: 1, packages: [], role: "part", inside: null },
+        { id: "orders_ts", label: "orders.ts", kind: "component", description: "Exports saveOrder.", group: null, path: "store/orders.ts", pathKind: "file", files: 1, packages: [], role: "part", inside: null },
+        { id: "nb_api", label: "HTTP API", kind: "interface", description: null, group: null, path: "api", pathKind: "folder", files: 3, packages: [], role: "neighbour", inside: null },
+      ],
+      edges: [
+        { from: "orders_ts", to: "db_ts", label: null, origin: "detected", addedByBuddy: false, imports: 1, evidence: [{ from: "store/orders.ts", to: "store/db.ts", package: false }] },
+        { from: "nb_api", to: "db_ts", label: null, origin: "detected", addedByBuddy: false, imports: 1, evidence: [{ from: "api/server.ts", to: "store/db.ts", package: false }] },
+      ],
+      adjustments: [],
+      coverage: { codeFiles: 2, inComponents: 2 },
+    }),
+    generating: null,
+    failure: null,
+    blocked: null,
+    drawnBy: "buddy",
+    ...over,
+  };
+}
 
 export interface FakeArchitecture {
   state: ArchitectureState;
+  /** What GET ?path= answers for each folder; a folder not listed is a 404. */
+  levels: Record<string, ArchitectureState>;
+  /** What POST { path } stores and answers (200) for a folder Buddy draws; any other folder starts the model (202). */
+  drawn: Record<string, ArchitectureState>;
   /** What a POST answers with when set (an error); otherwise the state switches to generating. */
   startError: { status: number; message: string } | null;
 }
 
-export const makeFakeArchitecture = (over: Partial<FakeArchitecture> = {}): FakeArchitecture => ({ state: architectureState(), startError: null, ...over });
+export const makeFakeArchitecture = (over: Partial<FakeArchitecture> = {}): FakeArchitecture => ({ state: architectureState(), levels: {}, drawn: {}, startError: null, ...over });
 
-export function architectureRoute(url: string, method: string, a: FakeArchitecture): Response | null {
-  if (!/^\/api\/projects\/[^/]+\/architecture$/.test(url)) return null;
-  if (method === "GET") return json(a.state);
+export function architectureRoute(url: string, method: string, body: { path?: string } | undefined, a: FakeArchitecture): Response | null {
+  const u = new URL(url, "http://buddy.test");
+  if (!/^\/api\/projects\/[^/]+\/architecture$/.test(u.pathname)) return null;
+  const notFound = (path: string) => json({ error: { code: "not_found", message: `"${path}" isn't a folder of this project that holds code.` } }, 404);
+  if (method === "GET") {
+    const path = u.searchParams.get("path");
+    if (path === null) return json(a.state);
+    return a.levels[path] ? json(a.levels[path]) : notFound(path);
+  }
   if (a.startError) return json({ error: { code: "conflict", message: a.startError.message } }, a.startError.status);
+  const path = body?.path;
+  if (path !== undefined) {
+    if (a.drawn[path]) {
+      a.levels[path] = a.drawn[path];
+      return json(a.levels[path]);
+    }
+    if (!a.levels[path]) return notFound(path);
+    a.levels[path] = { ...a.levels[path], generating: { startedAt: new Date().toISOString() }, failure: null };
+    return json(a.levels[path], 202);
+  }
   a.state = { ...a.state, generating: { startedAt: new Date().toISOString() }, failure: null };
   return json(a.state, 202);
 }

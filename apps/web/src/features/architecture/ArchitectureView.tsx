@@ -1,8 +1,8 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Check, Copy, Download, Loader2, Network, ServerCrash, Sparkles, TriangleAlert, Workflow, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { toMermaid, type ArchitectureDiagram, type ArchitectureState } from "@buddy/shared";
+import { Check, ChevronRight, Copy, Download, Loader2, Network, ServerCrash, Sparkles, TriangleAlert, Workflow, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { toMermaid, type ArchitectureDiagram, type ArchitectureNode, type ArchitectureState } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
@@ -26,20 +26,43 @@ interface Props {
 
 const errorText = (err: unknown) => (err instanceof ApiClientError && err.code !== "network" && err.code !== "bad_response" ? err.message : "The Buddy service didn't answer. Try again.");
 
-/** The project's architecture diagram: made on request by the configured model, checked against the code by Buddy. */
+/** Where a level lives in the address: the overview has no path, a folder's inside has ?path=<folder>. */
+const levelSearch = (path: string | null) => (path === null ? "" : `?${new URLSearchParams({ path })}`);
+
+/** How to move between levels: opening a component's inside, or going back to a level above. */
+interface Levels {
+  open: (node: ArchitectureNode) => void;
+  /** The level above this one, or undefined on the overview. */
+  up: (() => void) | undefined;
+}
+
+/**
+ * The project's architecture: the overview made on request by the configured model, and the inside of any of its
+ * components, each checked against the code by Buddy. The level shown is kept in the address.
+ */
 export function ArchitectureView({ projectId, projectName, missing, onShowStructure }: Props) {
-  const q = useArchitecture(projectId);
+  const [params, setParams] = useSearchParams();
+  const scope = params.get("path") || null;
+  const q = useArchitecture(projectId, scope);
+  const go = (path: string | null) => setParams(path === null ? {} : { path });
 
   if (q.isError)
     return (
       <State
         tone="danger"
         icon={ServerCrash}
-        title="Couldn't load the architecture diagram"
+        title={scope === null ? "Couldn't load the architecture diagram" : `Couldn't open ${scope}`}
         action={
-          <Button size="sm" onClick={() => void q.refetch()}>
-            Try again
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => void q.refetch()}>
+              Try again
+            </Button>
+            {scope !== null ? (
+              <Button size="sm" variant="secondary" onClick={() => go(null)}>
+                Back to the overview
+              </Button>
+            ) : null}
+          </div>
         }
       >
         {errorText(q.error)}
@@ -54,17 +77,59 @@ export function ArchitectureView({ projectId, projectName, missing, onShowStruct
     );
 
   const s = q.data;
-  if (!s.diagram) return <NoDiagram state={s} projectId={projectId} missing={missing} onShowStructure={onShowStructure} />;
-  return <WithDiagram state={s} diagram={s.diagram} projectId={projectId} projectName={projectName} missing={missing} />;
+  const parent = s.trail.length >= 2 ? s.trail[s.trail.length - 2]!.path : null;
+  const levels: Levels = { open: (n) => n.path !== null && go(n.path), up: s.scope === null ? undefined : () => go(parent) };
+  return (
+    <div className="space-y-4">
+      {s.trail.length > 0 ? <Trail trail={s.trail} /> : null}
+      {s.diagram ? (
+        <WithDiagram key={s.scope ?? ""} state={s} diagram={s.diagram} projectId={projectId} projectName={projectName} missing={missing} levels={levels} />
+      ) : (
+        <NoDiagram key={s.scope ?? ""} state={s} projectId={projectId} missing={missing} onShowStructure={onShowStructure} />
+      )}
+    </div>
+  );
 }
 
+/** The levels above this one, as links back up; the last is where you are. */
+function Trail({ trail }: { trail: ArchitectureState["trail"] }) {
+  return (
+    <nav aria-label="Architecture levels">
+      <ol className="flex flex-wrap items-center gap-1 text-[13px]">
+        {trail.map((t, i) => {
+          const last = i === trail.length - 1;
+          return (
+            <li key={t.path ?? ""} className="flex min-w-0 items-center gap-1">
+              {i > 0 ? <ChevronRight aria-hidden className="size-3.5 shrink-0 text-faint" /> : null}
+              {last ? (
+                <span aria-current="page" className="truncate font-medium text-fg">
+                  {t.label}
+                </span>
+              ) : (
+                <Link to={{ search: levelSearch(t.path) }} className="truncate text-muted underline-offset-2 hover:text-fg hover:underline">
+                  {t.label}
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+/** The name of the place a state is about, for its buttons: the folder's label, or nothing for the overview. */
+const placeName = (s: ArchitectureState) => (s.scope === null ? null : (s.trail.at(-1)?.label ?? s.scope));
+
 function NoDiagram({ state: s, projectId, missing, onShowStructure }: { state: ArchitectureState; projectId: string; missing: boolean; onShowStructure: () => void }) {
+  const place = placeName(s);
   if (s.generating) return <Generating startedAt={s.generating.startedAt} />;
+  if (s.scope !== null && s.drawnBy === "buddy" && !s.blocked) return <DrawFromFiles scope={s.scope} place={place!} projectId={projectId} />;
   if (s.blocked)
     return (
       <State
         icon={Workflow}
-        title="A diagram can't be made yet"
+        title={place === null ? "A diagram can't be made yet" : `The inside of ${place} can't be drawn yet`}
         action={
           <div className="flex flex-wrap gap-2">
             {/Settings/.test(s.blocked) ? (
@@ -85,11 +150,49 @@ function NoDiagram({ state: s, projectId, missing, onShowStructure }: { state: A
   return (
     <div className="space-y-5">
       {s.failure ? <Failure message={s.failure.message} again={false} /> : null}
-      <State icon={Network} title="No architecture diagram yet">
-        The model you set up names the project's main parts from its folders and imports. Buddy then checks every arrow against the code: arrows the imports show are drawn solid, the rest are marked inferred.
-      </State>
-      <Generate projectId={projectId} label="Make a diagram" disabled={missing} />
+      {place === null ? (
+        <State icon={Network} title="No architecture diagram yet">
+          The model you set up names the project's main parts from its folders and imports. Buddy then checks every arrow against the code: arrows the imports show are drawn solid, the rest are marked inferred.
+        </State>
+      ) : (
+        <State icon={Network} title={`The inside of ${place} hasn't been drawn yet`}>
+          {s.scope}/ holds too many files to draw one by one, so the model you set up names its parts from its folders and imports. Buddy then checks every arrow against the code, as it does for the overview.
+        </State>
+      )}
+      <Generate projectId={projectId} scope={s.scope} label={place === null ? "Make a diagram" : `Make a diagram of ${place}`} disabled={missing} />
     </div>
+  );
+}
+
+/** A small folder opened for the first time: Buddy draws its files at once, with no model. */
+function DrawFromFiles({ scope, place, projectId }: { scope: string; place: string; projectId: string }) {
+  const draw = useGenerateArchitecture(projectId);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    draw.mutate({ path: scope, instructions: null });
+  }, [draw, scope]);
+  if (draw.isError)
+    return (
+      <State
+        tone="danger"
+        icon={ServerCrash}
+        title={`Couldn't draw the inside of ${place}`}
+        action={
+          <Button size="sm" onClick={() => draw.mutate({ path: scope, instructions: null })}>
+            Try again
+          </Button>
+        }
+      >
+        {errorText(draw.error)}
+      </State>
+    );
+  return (
+    <p role="status" className="flex items-center gap-2.5 rounded-panel border border-line bg-surface px-4 py-3 text-sm text-muted">
+      <Loader2 className="size-4 shrink-0 animate-spin text-accent-strong" />
+      Drawing the files in {scope}/ and the imports between them.
+    </p>
   );
 }
 
@@ -116,24 +219,39 @@ function Failure({ message, again }: { message: string; again: boolean }) {
 }
 
 /** The button that asks for a diagram, with optional instructions for the model behind a disclosure. */
-function Generate({ projectId, label, disabled, compact = false }: { projectId: string; label: string; disabled: boolean; compact?: boolean }) {
+function Generate({
+  projectId,
+  scope,
+  label,
+  disabled,
+  instructions = true,
+  compact = false,
+}: {
+  projectId: string;
+  scope: string | null;
+  label: string;
+  disabled: boolean;
+  /** Whether the model is asked, so instructions for it can be added. */
+  instructions?: boolean;
+  compact?: boolean;
+}) {
   const generate = useGenerateArchitecture(projectId);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   return (
     <div className={compact ? "flex flex-col items-end gap-2" : "max-w-xl space-y-3"}>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant={compact ? "secondary" : "primary"} disabled={disabled || generate.isPending} onClick={() => generate.mutate(text.trim() || null)}>
+        <Button size="sm" variant={compact ? "secondary" : "primary"} disabled={disabled || generate.isPending} onClick={() => generate.mutate({ path: scope, instructions: text.trim() || null })}>
           {generate.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
           {label}
         </Button>
-        {!open ? (
+        {instructions && !open ? (
           <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
             Add instructions
           </Button>
         ) : null}
       </div>
-      {open ? (
+      {instructions && open ? (
         <label className={compact ? "block w-80 text-left" : "block"}>
           <span className="text-[13px] text-muted">Instructions for the model (optional)</span>
           <textarea
@@ -216,7 +334,21 @@ function Exports({ diagram, projectName, layout }: { diagram: ArchitectureDiagra
   );
 }
 
-function WithDiagram({ state: s, diagram, projectId, projectName, missing }: { state: ArchitectureState; diagram: ArchitectureDiagram; projectId: string; projectName: string; missing: boolean }) {
+function WithDiagram({
+  state: s,
+  diagram,
+  projectId,
+  projectName,
+  missing,
+  levels,
+}: {
+  state: ArchitectureState;
+  diagram: ArchitectureDiagram;
+  projectId: string;
+  projectName: string;
+  missing: boolean;
+  levels: Levels;
+}) {
   const layout = useMemo(() => layoutArchitecture(diagram), [diagram]);
   const [selected, setSelected] = useState<string | null>(null);
   const [inspect, setInspect] = useState<string | null>(null);
@@ -234,10 +366,11 @@ function WithDiagram({ state: s, diagram, projectId, projectName, missing }: { s
 
   const view = (className: string, fullScreen: boolean) => (
     <Viewport width={layout.width} height={layout.height} label="Architecture diagram" onBackground={() => setSelected(null)} onFullScreen={fullScreen ? undefined : () => setFull(true)} className={className} legend={<Legend />}>
-      <ArchitectureCanvas diagram={diagram} layout={layout} selected={valid} onSelect={setSelected} />
+      <ArchitectureCanvas diagram={diagram} layout={layout} selected={valid} onSelect={setSelected} onOpen={levels.open} onUp={levels.up} />
     </Viewport>
   );
-  const details = <Details diagram={diagram} selected={valid} onSelect={setSelected} onOpenFile={setInspect} />;
+  const details = <Details diagram={diagram} selected={valid} onSelect={setSelected} onOpenFile={setInspect} onOpen={levels.open} />;
+  const place = placeName(s);
 
   return (
     <div className="space-y-4">
@@ -247,7 +380,16 @@ function WithDiagram({ state: s, diagram, projectId, projectName, missing }: { s
         </p>
         <div className="flex flex-wrap items-start gap-2">
           <Exports diagram={diagram} projectName={projectName} layout={layout} />
-          {s.generating ? null : <Generate projectId={projectId} label="Make a new diagram" disabled={missing} compact />}
+          {s.generating ? null : (
+            <Generate
+              projectId={projectId}
+              scope={s.scope}
+              label={s.drawnBy === "buddy" ? "Draw again from the files" : place === null ? "Make a new diagram" : `Make a new diagram of ${place}`}
+              disabled={missing}
+              instructions={s.drawnBy === "model"}
+              compact
+            />
+          )}
         </div>
       </div>
 
@@ -256,7 +398,9 @@ function WithDiagram({ state: s, diagram, projectId, projectName, missing }: { s
       {diagram.stale ? (
         <p className="flex items-start gap-2.5 rounded-panel border border-warn/30 bg-warn-soft px-4 py-3 text-sm text-warn">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-          <span>Out of date: {diagram.stale} Make a new diagram to match the code.</span>
+          <span>
+            Out of date: {diagram.stale} {s.drawnBy === "buddy" ? "Draw it again to match the code." : "Make a new diagram to match the code."}
+          </span>
         </p>
       ) : null}
 

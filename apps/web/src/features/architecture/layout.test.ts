@@ -84,6 +84,18 @@ describe("architecture layout", () => {
     }
   });
 
+  it("lays out thirty components in eight groups without overlaps", () => {
+    const groups = Array.from({ length: 8 }, (_, i) => ({ id: `g${i}`, label: `Group ${i}`, description: null }));
+    const nodes = Array.from({ length: 30 }, (_, i) => node(`n${i}`, i < 28 ? `g${i % 8}` : null, `Component ${i}`));
+    const edges = Array.from({ length: 29 }, (_, i) => edge(`n${i}`, `n${(i * 7 + 3) % 30}`)).filter((e) => e.from !== e.to);
+    const l = layoutArchitecture({ groups, nodes, edges });
+    const boxes = [...l.nodes.entries()];
+    for (const [a, p] of boxes) for (const [b, q] of boxes) if (a !== b) expect(overlaps(p, q), `${a} and ${b}`).toBe(false);
+    for (const g of l.groups) {
+      for (const [id, b] of l.nodes) if (nodes.find((n) => n.id === id)!.group !== g.id) expect(overlaps(b, g), `${id} in ${g.id}`).toBe(false);
+    }
+  });
+
   it("makes boxes wide enough for the name and the path below it, within a limit", () => {
     const l = layoutArchitecture({
       groups: [],

@@ -149,6 +149,13 @@ describe("the inside of a component", () => {
     expect(elsewhere.reduce((n, e) => n + e.imports, 0)).toBe(1 + 9 - 6);
   });
 
+  it("says how a new view of each place would be made", async () => {
+    await setUp();
+    expect((await state()).drawnBy).toBe("model");
+    expect((await state("store")).drawnBy).toBe("buddy");
+    expect((await state("big")).drawnBy).toBe("model");
+  });
+
   it("marks which components have an inside, and how it would be made", async () => {
     await setUp();
     await aiOn();

@@ -101,6 +101,7 @@ export class ArchitectureService {
       generating: active && active.scope === at ? { startedAt: new Date(active.startedAt).toISOString() } : null,
       failure: failure ? { message: failure.message, at: new Date(failure.at).toISOString() } : null,
       blocked: await this.blocked(projectId, at === null ? null : { scope: at, facts }),
+      drawnBy: at !== null && codeUnder(at, facts).length <= FILE_VIEW_MAX ? "buddy" : "model",
     };
   }
 

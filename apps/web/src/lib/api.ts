@@ -182,9 +182,14 @@ export const api = {
   deleteAllSessions: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/sessions`, PurgeResultSchema, { method: "DELETE" }),
   codeSummary: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase`, CodeSummarySchema),
   analyzeCode: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase/analyze`, AnalysisStatusSchema, { method: "POST" }),
-  architecture: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/architecture`, ArchitectureStateSchema),
-  generateArchitecture: (projectId: string, instructions: string | null) =>
-    request(`/projects/${encodeURIComponent(projectId)}/architecture`, ArchitectureStateSchema, { method: "POST", body: JSON.stringify(instructions ? { instructions } : {}) }),
+  /** The overview, or with `path` the inside of a folder. */
+  architecture: (projectId: string, path: string | null = null) =>
+    request(`/projects/${encodeURIComponent(projectId)}/architecture${path === null ? "" : `?${new URLSearchParams({ path })}`}`, ArchitectureStateSchema),
+  generateArchitecture: (projectId: string, input: { path: string | null; instructions: string | null }) =>
+    request(`/projects/${encodeURIComponent(projectId)}/architecture`, ArchitectureStateSchema, {
+      method: "POST",
+      body: JSON.stringify({ ...(input.path !== null ? { path: input.path } : {}), ...(input.instructions ? { instructions: input.instructions } : {}) }),
+    }),
   codeModules: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase/modules`, ModuleMapSchema),
   codeFile: (projectId: string, path: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase/file?${new URLSearchParams({ path })}`, FileDetailSchema),
   codeSymbols: (projectId: string, q: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase/symbols?${new URLSearchParams({ q })}`, SymbolSearchResultSchema),

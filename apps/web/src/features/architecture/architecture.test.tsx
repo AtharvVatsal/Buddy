@@ -2,14 +2,21 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { toMermaid } from "@buddy/shared";
-import { architectureState, makeArchitectureDiagram, makeFakeArchitecture } from "@/test/fakeArchitecture";
+import { architectureState, makeArchitectureDiagram, makeFakeArchitecture, makeStoreLevel } from "@/test/fakeArchitecture";
 import { completedRun, fakeApi, project, renderApp } from "@/test/fakeApi";
 
-const open = (architecture = makeFakeArchitecture()) => {
+const open = (architecture = makeFakeArchitecture(), route = "/codebase") => {
   const api = fakeApi([project], { run: completedRun }, [], { architecture });
-  renderApp("/codebase");
+  renderApp(route);
   return api;
 };
+/** The overview with some components that can be opened. */
+const openable = (inside: Record<string, "buddy" | "model">) => {
+  const d = makeArchitectureDiagram();
+  return architectureState({ diagram: { ...d, nodes: d.nodes.map((n) => ({ ...n, inside: inside[n.id] ?? null })) } });
+};
+const shapeOf = (d: HTMLElement, id: string) => d.querySelector(`[data-node="${id}"] .arch-shape`)!;
+const levels = () => screen.getByRole("navigation", { name: "Architecture levels" });
 const diagram = async () => screen.findByRole("group", { name: "Architecture diagram" });
 const details = () => screen.getByRole("complementary", { name: "Diagram details" });
 
@@ -136,6 +143,83 @@ describe("architecture on the Codebase page", () => {
     await diagram();
     expect(screen.getByText(/Out of date: HTTP API no longer imports Order store\./)).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("The last attempt to make a new diagram failed: The model endpoint answered HTTP 500.");
+  });
+
+  it("colours each group's components with that group's colour", async () => {
+    open();
+    const d = await diagram();
+    // groups take colours in their order: Backend first, Frontend second
+    expect(shapeOf(d, "api").getAttribute("stroke")).toBe("var(--color-layer-1)");
+    expect(shapeOf(d, "store").getAttribute("stroke")).toBe("var(--color-layer-1)");
+    expect(shapeOf(d, "web").getAttribute("stroke")).toBe("var(--color-layer-2)");
+    expect(shapeOf(d, "customer").getAttribute("stroke")).toBe("var(--color-line-strong)");
+  });
+
+  it("goes inside a component and back through the breadcrumb", async () => {
+    const user = userEvent.setup();
+    open(makeFakeArchitecture({ state: openable({ store: "buddy" }), levels: { store: makeStoreLevel() } }));
+    const d = await diagram();
+    expect(within(d).getByRole("button", { name: /^Order store: store in Backend, store\/, 2 code files; can be opened$/ })).toBeInTheDocument();
+    expect(within(d).getByRole("button", { name: /^HTTP API: entry point in Backend/ }).getAttribute("aria-label")).not.toContain("can be opened");
+    await user.click(within(d).getByRole("button", { name: /^Order store/ }));
+    await user.click(within(details()).getByRole("button", { name: "Go inside Order store" }));
+
+    const crumbs = await screen.findByRole("navigation", { name: "Architecture levels" });
+    expect(within(crumbs).getByRole("link", { name: "my-app" })).toBeInTheDocument();
+    expect(within(crumbs).getByText("Order store")).toHaveAttribute("aria-current", "page");
+    const inside = await diagram();
+    expect(within(inside).getByRole("button", { name: /^db\.ts: component, store\/db\.ts$/ })).toBeInTheDocument();
+    expect(screen.getByText(/Made 2 hours ago by Buddy from the files/)).toBeInTheDocument();
+
+    await user.click(within(levels()).getByRole("link", { name: "my-app" }));
+    expect(await screen.findByRole("button", { name: /^HTTP API: entry point/ })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Architecture levels" })).not.toBeInTheDocument();
+  });
+
+  it("opens a level with a double-click, and goes back up from a box around it", async () => {
+    const user = userEvent.setup();
+    open(makeFakeArchitecture({ state: openable({ store: "buddy" }), levels: { store: makeStoreLevel() } }));
+    await user.dblClick(within(await diagram()).getByRole("button", { name: /^Order store/ }));
+    const inside = await screen.findByRole("button", { name: "HTTP API: around this folder. Opens the level above" });
+    await user.click(inside);
+    expect(await screen.findByRole("button", { name: /^HTTP API: entry point/ })).toBeInTheDocument();
+  });
+
+  it("draws a small folder from its files the first time it is opened", async () => {
+    const user = userEvent.setup();
+    const api = open(makeFakeArchitecture({ state: openable({ store: "buddy" }), levels: { store: makeStoreLevel({ diagram: null }) }, drawn: { store: makeStoreLevel() } }));
+    await user.dblClick(within(await diagram()).getByRole("button", { name: /^Order store/ }));
+    expect(await screen.findByRole("button", { name: /^db\.ts: component/ })).toBeInTheDocument();
+    expect(api.calls.filter((c) => c.method === "POST" && c.url.endsWith("/architecture"))).toEqual([{ method: "POST", url: "/api/projects/p1/architecture", body: { path: "store" } }]);
+  });
+
+  it("says a level can't be made with AI reasoning off, and makes nothing", async () => {
+    const user = userEvent.setup();
+    const blocked = "AI reasoning is switched off. Switch it on in Settings to make an architecture diagram.";
+    const big = makeStoreLevel({ scope: "api", trail: [{ label: "my-app", path: null }, { label: "HTTP API", path: "api" }], diagram: null, blocked, drawnBy: "model" });
+    const api = open(makeFakeArchitecture({ state: openable({ api: "model" }), levels: { api: big } }));
+    await user.dblClick(within(await diagram()).getByRole("button", { name: /^HTTP API/ }));
+    expect(await screen.findByText(blocked)).toBeInTheDocument();
+    expect(within(levels()).getByText("HTTP API")).toHaveAttribute("aria-current", "page");
+    expect(api.calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("asks the model for a large folder's parts when asked to", async () => {
+    const user = userEvent.setup();
+    const big = makeStoreLevel({ scope: "api", trail: [{ label: "my-app", path: null }, { label: "HTTP API", path: "api" }], diagram: null, drawnBy: "model" });
+    const api = open(makeFakeArchitecture({ state: openable({ api: "model" }), levels: { api: big } }));
+    await user.dblClick(within(await diagram()).getByRole("button", { name: /^HTTP API/ }));
+    await user.click(await screen.findByRole("button", { name: "Make a diagram of HTTP API" }));
+    expect(await screen.findByText(/Making the diagram, started/)).toBeInTheDocument();
+    expect(api.calls.filter((c) => c.method === "POST")).toEqual([{ method: "POST", url: "/api/projects/p1/architecture", body: { path: "api" } }]);
+  });
+
+  it("keeps a folder with spaces, # and non-ASCII letters in the address", async () => {
+    const odd = "my files#1/ü";
+    const api = open(makeFakeArchitecture({ levels: { [odd]: makeStoreLevel({ scope: odd, trail: [{ label: "my-app", path: null }, { label: "ü", path: odd }] }) } }), `/codebase?path=${encodeURIComponent(odd)}`);
+    expect(await screen.findByRole("navigation", { name: "Architecture levels" })).toHaveTextContent("ü");
+    const asked = api.calls.find((c) => c.url.includes("/architecture?"))!.url;
+    expect(new URL(asked, "http://x").searchParams.get("path")).toBe(odd);
   });
 
   it("says when the diagram can't be loaded", async () => {

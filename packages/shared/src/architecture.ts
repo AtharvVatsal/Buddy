@@ -124,6 +124,8 @@ export const ArchitectureStateSchema = z.object({
   failure: z.object({ message: z.string(), at: z.string().datetime() }).nullable(),
   /** Why a diagram can't be made right now (AI reasoning off, code not analysed yet…), or null when it can. */
   blocked: z.string().nullable(),
+  /** How a new view of this place would be made: by the model, or by Buddy from the files (a small folder). */
+  drawnBy: z.enum(["model", "buddy"]),
 });
 export type ArchitectureState = z.infer<typeof ArchitectureStateSchema>;
 

@@ -1,6 +1,6 @@
 import { Box as BoxIcon, Database, Globe, Layers, PlugZap, User, type LucideIcon } from "lucide-react";
 import type { ArchitectureDiagram, ArchitectureKind, ArchitectureNode } from "@buddy/shared";
-import { NODE_H, NODE_TEXT_INSET, smoothPath, textWidth, whereText, type ArchitectureLayout, type Box } from "./layout";
+import { NODE_H, NODE_TEXT_INSET, OPEN_MARK_W, smoothPath, textWidth, whereText, type ArchitectureLayout, type Box } from "./layout";
 
 export const KIND_WORDS: Record<ArchitectureKind, string> = {
   component: "component",
@@ -23,11 +23,17 @@ const KIND_ICONS: Record<ArchitectureKind, LucideIcon> = {
 export { whereText };
 
 export function nodeName(n: ArchitectureNode, groupLabel: string | null): string {
+  if (n.role === "neighbour") return `${n.label}: around this folder. Opens the level above`;
   const kind = `${KIND_WORDS[n.kind]}${groupLabel ? ` in ${groupLabel}` : ""}`;
-  if (n.path) return `${n.label}: ${kind}, ${whereText(n)}${n.pathKind === "folder" ? `, ${n.files} code ${n.files === 1 ? "file" : "files"}` : ""}`;
+  const open = n.inside !== null ? "; can be opened" : "";
+  if (n.path) return `${n.label}: ${kind}, ${whereText(n)}${n.pathKind === "folder" ? `, ${n.files} code ${n.files === 1 ? "file" : "files"}` : ""}${open}`;
   if (n.packages.length > 0) return `${n.label}: ${kind}, used through ${n.packages.join(", ")}`;
   return `${n.label}: ${kind}`;
 }
+
+/** The colour of a group: one of eight layer hues, in the order the groups are listed. */
+export const groupHue = (groupIndex: number) => `var(--color-layer-${(groupIndex % 8) + 1})`;
+const groupFill = (groupIndex: number) => `var(--color-layer-${(groupIndex % 8) + 1}-soft)`;
 
 /** Cuts text to fit a width, keeping the end of a path (its most telling part) and the start of anything else. */
 function fit(text: string, width: number, px: number, keepEnd: boolean): string {
@@ -36,10 +42,12 @@ function fit(text: string, width: number, px: number, keepEnd: boolean): string 
   return keepEnd ? `…${text.slice(text.length - max + 1)}` : `${text.slice(0, max - 1)}…`;
 }
 
-function Shape({ kind, b, selected }: { kind: ArchitectureKind; b: Box; selected: boolean }) {
-  const fill = selected ? "var(--color-accent-soft)" : "var(--color-raised)";
-  const stroke = selected ? "var(--color-accent)" : "var(--color-line-strong)";
+function Shape({ kind, b, selected, hue, neighbour }: { kind: ArchitectureKind; b: Box; selected: boolean; hue: string | null; neighbour: boolean }) {
+  const fill = selected ? "var(--color-accent-soft)" : neighbour ? "var(--color-canvas)" : "var(--color-raised)";
+  const stroke = selected ? "var(--color-accent)" : (hue ?? "var(--color-line-strong)");
   const common = { fill, stroke, strokeWidth: selected ? 1.6 : 1, className: "arch-shape" };
+  // a box around an opened folder stands for a component of the level above: drawn faint and dashed, whatever it is
+  if (neighbour) return <rect x={b.x} y={b.y} width={b.width} height={b.height} rx={8} {...common} strokeDasharray="3 3" />;
   switch (kind) {
     case "interface":
     case "actor":
@@ -73,14 +81,19 @@ interface Props {
   onSelect: (id: string | null) => void;
   /** Static drawings (exports) leave out the buttons' focus behaviour. */
   interactive?: boolean;
+  /** Opens a component that has an inside (double-click). */
+  onOpen?: (node: ArchitectureNode) => void;
+  /** Goes to the level above (a box around an opened folder). */
+  onUp?: () => void;
 }
 
 /**
  * The diagram as SVG in the app's own colours. Arrows the imports show are solid teal; arrows only the model drew are
  * dashed and grey. Selecting a component lights its arrows and dims the rest.
  */
-export function ArchitectureCanvas({ diagram, layout, selected, onSelect, interactive = true }: Props) {
+export function ArchitectureCanvas({ diagram, layout, selected, onSelect, interactive = true, onOpen, onUp }: Props) {
   const groupLabel = new Map(diagram.groups.map((g) => [g.id, g.label]));
+  const groupIndex = new Map(diagram.groups.map((g, i) => [g.id, i]));
   const touches = (from: string, to: string) => selected !== null && (from === selected || to === selected);
   const byEdge = new Map(diagram.edges.map((e) => [`${e.from}>${e.to}`, e]));
   // components in reading order, so Tab moves through them top to bottom, left to right
@@ -107,14 +120,18 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
       </defs>
 
       <g aria-hidden>
-        {layout.groups.map((g) => (
-          <g key={g.id}>
-            <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={12} fill="var(--color-surface)" fillOpacity={0.7} stroke="var(--color-line)" />
-            <text x={g.x + 14} y={g.y + 20} fontSize={12} fontWeight={500} fill="var(--color-muted)">
-              {fit(g.label, g.width - 28, 12, false)}
-            </text>
-          </g>
-        ))}
+        {layout.groups.map((g) => {
+          const i = groupIndex.get(g.id) ?? 0;
+          return (
+            <g key={g.id}>
+              <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={12} fill="var(--color-surface)" fillOpacity={0.7} stroke="var(--color-line)" />
+              <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={12} fill={groupFill(i)} stroke={groupHue(i)} strokeOpacity={0.45} />
+              <text x={g.x + 14} y={g.y + 20} fontSize={12} fontWeight={600} fill={groupHue(i)}>
+                {fit(g.label, g.width - 28, 12, false)}
+              </text>
+            </g>
+          );
+        })}
       </g>
 
       <g aria-hidden>
@@ -153,7 +170,11 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
         const isSelected = selected === n.id;
         const Icon = KIND_ICONS[n.kind];
         const dim = selected !== null && !isSelected && !diagram.edges.some((e) => touches(e.from, e.to) && (e.from === n.id || e.to === n.id));
-        const select = () => onSelect(isSelected ? null : n.id);
+        const neighbour = n.role === "neighbour";
+        const hue = !neighbour && n.group !== null && groupIndex.has(n.group) ? groupHue(groupIndex.get(n.group)!) : null;
+        const openable = !neighbour && n.inside !== null;
+        // a box around an opened folder isn't part of this view: choosing it goes back up
+        const select = () => (neighbour ? onUp?.() : onSelect(isSelected ? null : n.id));
         return (
           <g
             key={n.id}
@@ -162,11 +183,15 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
               ? {
                   role: "button",
                   tabIndex: 0,
-                  "aria-pressed": isSelected,
+                  ...(neighbour ? {} : { "aria-pressed": isSelected }),
                   "aria-label": nodeName(n, n.group ? (groupLabel.get(n.group) ?? null) : null),
                   onClick: (ev: React.MouseEvent) => {
                     ev.stopPropagation();
                     select();
+                  },
+                  onDoubleClick: (ev: React.MouseEvent) => {
+                    ev.stopPropagation();
+                    if (openable) onOpen?.(n);
                   },
                   onKeyDown: (ev: React.KeyboardEvent) => {
                     if (ev.key === "Enter" || ev.key === " ") {
@@ -177,13 +202,26 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
                   className: "arch-node cursor-pointer outline-none",
                 }
               : {})}
-            opacity={dim ? 0.45 : 1}
+            opacity={dim ? 0.45 : neighbour ? 0.75 : 1}
           >
-            <Shape kind={n.kind} b={b} selected={isSelected} />
-            <Icon x={b.x + 12} y={b.y + 11} width={14} height={14} color={n.kind === "external" || n.kind === "actor" ? "var(--color-muted)" : "var(--color-accent-strong)"} strokeWidth={1.8} aria-hidden />
-            <text x={b.x + 34} y={b.y + 23} fontSize={13} fontWeight={600} fill="var(--color-fg)">
-              {fit(n.label, b.width - NODE_TEXT_INSET, 13, false)}
+            <Shape kind={n.kind} b={b} selected={isSelected} hue={hue} neighbour={neighbour} />
+            <Icon
+              x={b.x + 12}
+              y={b.y + 11}
+              width={14}
+              height={14}
+              color={neighbour || n.kind === "external" || n.kind === "actor" ? "var(--color-muted)" : (hue ?? "var(--color-accent-strong)")}
+              strokeWidth={1.8}
+              aria-hidden
+            />
+            <text x={b.x + 34} y={b.y + 23} fontSize={13} fontWeight={600} fill={neighbour ? "var(--color-muted)" : "var(--color-fg)"}>
+              {fit(n.label, b.width - NODE_TEXT_INSET - (openable ? OPEN_MARK_W : 0), 13, false)}
             </text>
+            {openable ? (
+              <text x={b.x + b.width - 20} y={b.y + 23} fontSize={13} fill="var(--color-muted)" aria-hidden>
+                ▸
+              </text>
+            ) : null}
             <text x={b.x + 34} y={b.y + NODE_H - 14} fontSize={11} fontFamily="var(--font-mono)" fill="var(--color-faint)">
               {fit(whereText(n), b.width - NODE_TEXT_INSET, 11, !!n.path)}
             </text>

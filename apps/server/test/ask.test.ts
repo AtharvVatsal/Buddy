@@ -122,6 +122,24 @@ describe("asking about a project", () => {
     expect((await t.call("/api/health")).statusCode).toBe(200);
   }, 30_000);
 
+  it("names evidence by what it is, not by the ids the model was given", async () => {
+    const id = await project();
+    await t.call({ method: "PUT", url: "/api/model-provider", payload: { enabled: true } });
+    fake.answer = (items) => {
+      const commit = [...items].find(([, v]) => JSON.stringify(v).includes("Chose Stripe"))![0];
+      const readme = [...items].find(([, v]) => JSON.stringify(v).includes("oolong"))![0];
+      return {
+        claims: [{ text: `Stripe came in ${commit}.`, label: "inferred", confidence: "medium", confidenceReason: `${commit} says so and ${readme} describes the shop; E99 is not real.`, evidence: [commit, readme], alternativeTo: null }],
+        cannotTell: [`Whether ${readme} is current.`],
+      };
+    };
+    const out = AskResultSchema.parse((await ask(id)).json()).turn.answer;
+    const sha = out.claims[0]!.evidence[0]!.type === "commit" ? out.claims[0]!.evidence[0]!.sha.slice(0, 7) : "";
+    expect(out.claims[0]!.text).toBe(`Stripe came in commit ${sha}.`);
+    expect(out.claims[0]!.confidenceReason).toBe(`commit ${sha} says so and README.md describes the shop; E99 is not real.`);
+    expect(out.cannotTell).toEqual(["Whether README.md is current."]);
+  });
+
   it("refuses an empty or oversized question", async () => {
     const id = await project();
     await t.call({ method: "PUT", url: "/api/model-provider", payload: { enabled: true } });

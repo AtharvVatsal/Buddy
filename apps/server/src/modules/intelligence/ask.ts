@@ -2,7 +2,7 @@ import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import { kbCommits, kbDocs, kbInsights, kbNodes, memories, type BuddyDb } from "@buddy/database";
 import type { AskResult, Insight } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
-import { ANSWER_JSON_SCHEMA, AnswerSchema, MAX_CANNOT_TELL, MAX_CLAIMS, validateClaims } from "./claims";
+import { ANSWER_JSON_SCHEMA, AnswerSchema, MAX_CANNOT_TELL, MAX_CLAIMS, nameEvidence, validateClaims } from "./claims";
 import { buildContext, estimateTokens, type Candidate, type EvidenceCollector } from "./context-evidence";
 import type { ConversationService } from "./conversations";
 import type { DataControlsService } from "./data-controls";
@@ -155,12 +155,13 @@ export class AskService {
     if (!parsed.success) throw AppError.model("The model's answer didn't have the expected shape (a list of claims with labels and evidence).");
 
     const check = validateClaims(parsed.data.claims, context.items, { exists: (ref) => this.exists(projectId, ref) });
+    const named = (text: string) => nameEvidence(text, context.items);
     return {
       projectId,
       model: settings.model,
-      claims: check.claims,
-      dropped: check.dropped,
-      cannotTell: parsed.data.cannotTell,
+      claims: check.claims.map((c) => ({ ...c, text: named(c.text), confidenceReason: named(c.confidenceReason), alternativeTo: c.alternativeTo && named(c.alternativeTo) })),
+      dropped: check.dropped.map((d) => ({ ...d, text: named(d.text) })),
+      cannotTell: parsed.data.cannotTell.map(named),
       context: { local, items: context.items.length, leftOut: context.leftOut, withheld: context.gate.withheld, excludedPaths: context.gate.excludedPaths, redactions: context.gate.redactions, ms: reply.ms },
       createdAt: (this.deps.clock ?? Date.now)(),
     };

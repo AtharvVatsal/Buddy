@@ -142,3 +142,31 @@ export function validateClaims(claims: readonly ModelClaim[], supplied: readonly
   }
   return out;
 }
+
+/** How a reader knows a piece of evidence: the ids (E1, E2…) only mean something inside one request. */
+function evidenceName(item: EvidenceItem): string {
+  switch (item.ref.type) {
+    case "commit":
+      return `commit ${item.ref.sha.slice(0, 7)}`;
+    case "doc":
+    case "file":
+      return item.ref.path;
+    case "note":
+      return "a note";
+    case "milestone":
+    case "branch_line":
+      return item.heading.split(" · ")[0]!;
+  }
+}
+
+/**
+ * Models write the ids they were given into their sentences ("the first commit (E6)"). Swaps each id Buddy supplied
+ * for the evidence's name; an id Buddy never supplied is left as written, so a made-up one stays visible.
+ */
+export function nameEvidence(text: string, supplied: readonly EvidenceItem[]): string {
+  const byId = new Map(supplied.map((i) => [i.id, i]));
+  return text.replace(/\bE\d+\b/g, (id) => {
+    const item = byId.get(id);
+    return item ? evidenceName(item) : id;
+  });
+}

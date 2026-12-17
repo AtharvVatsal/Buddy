@@ -329,6 +329,65 @@ describe("formatArchitecture", () => {
     );
   });
 
+  it("says which components can be opened, and how", () => {
+    const out = formatArchitecture({ scope: null, trail: [], diagram: { ...diagram, nodes: diagram.nodes.map((n) => (n.id === "api" ? { ...n, inside: "buddy" as const } : n)) }, generating: null, failure: null, blocked: null });
+    expect(out).toContain('- HTTP API (entry point, Backend): api/ (3 code files). Takes orders. To see inside, call buddy_get_architecture with path "api".');
+  });
+
+  it("reads the inside of a folder Buddy drew from the files, with what is around it", () => {
+    const level = {
+      ...diagram,
+      scope: "store",
+      madeBy: "buddy" as const,
+      model: null,
+      context: null,
+      explanation: "Made by Buddy from the files in store and the imports between them; no model was used.",
+      groups: [],
+      nodes: [
+        { id: "db_ts", label: "db.ts", kind: "component" as const, description: "Exports db.", group: null, path: "store/db.ts", pathKind: "file" as const, files: 1, packages: [], role: "part" as const, inside: null },
+        { id: "orders_ts", label: "orders.ts", kind: "component" as const, description: null, group: null, path: "store/orders.ts", pathKind: "file" as const, files: 1, packages: [], role: "part" as const, inside: null },
+        { id: "nb_api", label: "HTTP API", kind: "interface" as const, description: null, group: null, path: "api", pathKind: "folder" as const, files: 3, packages: [], role: "neighbour" as const, inside: null },
+        { id: "nb_elsewhere", label: "Elsewhere in the project", kind: "component" as const, description: null, group: null, path: null, pathKind: null, files: 0, packages: [], role: "neighbour" as const, inside: null },
+      ],
+      edges: [
+        { from: "orders_ts", to: "db_ts", label: null, origin: "detected" as const, addedByBuddy: false, imports: 1, evidence: [{ from: "store/orders.ts", to: "store/db.ts", package: false }] },
+        { from: "nb_api", to: "db_ts", label: null, origin: "detected" as const, addedByBuddy: false, imports: 1, evidence: [{ from: "api/server.ts", to: "store/db.ts", package: false }] },
+      ],
+      coverage: { codeFiles: 2, inComponents: 2 },
+    };
+    const trail = [
+      { label: "shop", path: null },
+      { label: "Order store", path: "store" },
+    ];
+    expect(formatArchitecture({ scope: "store", trail, diagram: level, generating: null, failure: null, blocked: null })).toBe(
+      [
+        "# Inside store/ (Order store)",
+        "Drawn by Buddy on 2026-12-17 from the files in store/ and the imports between them; no model was used, so every part and arrow comes from the code.",
+        "",
+        "## Components",
+        "- db.ts (component): store/db.ts. Exports db.",
+        "- orders.ts (component): store/orders.ts",
+        "",
+        "## Around it",
+        "Components of the level above that store/ imports or is imported by:",
+        "- HTTP API: api/",
+        "- Elsewhere in the project",
+        "",
+        "## Dependencies",
+        "- orders.ts → db.ts: detected, 1 import (store/orders.ts imports store/db.ts)",
+        "- HTTP API → db.ts: detected, 1 import (api/server.ts imports store/db.ts)",
+        "",
+        "2 of 2 code files are in a component.",
+      ].join("\n"),
+    );
+  });
+
+  it("says when a folder's inside hasn't been drawn yet", () => {
+    expect(formatArchitecture({ scope: "store", trail: [], diagram: null, generating: null, failure: null, blocked: null })).toBe(
+      "The inside of store/ hasn't been drawn yet. The developer can open it from the architecture diagram on Buddy's Codebase page; use buddy_get_related_files on its files meanwhile.",
+    );
+  });
+
   it("says when it may be out of date, and when there is none yet", () => {
     expect(formatArchitecture({ scope: null, trail: [], diagram: { ...diagram, stale: "HTTP API no longer imports Order store." }, generating: null, failure: null, blocked: null })).toContain(
       "Out of date: HTTP API no longer imports Order store. The developer can make a new one on Buddy's Codebase page.",

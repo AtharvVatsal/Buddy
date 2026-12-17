@@ -242,23 +242,32 @@ const KIND_WORDS: Record<ArchitectureKind, string> = {
   actor: "user or caller",
 };
 
-/** The project's architecture diagram as text: components, then each arrow with whether the code shows it. */
+/**
+ * The project's architecture diagram as text: components, then each arrow with whether the code shows it. For the
+ * inside of a folder, also the components of the level above that it imports or is imported by.
+ */
 export function formatArchitecture(s: ArchitectureState): string {
   const d = s.diagram;
-  if (!d) {
-    const now = s.generating ? " One is being made now; ask again in a minute." : "";
-    return `No architecture diagram has been made for this project yet. The developer can make one on Buddy's Codebase page; use buddy_get_project_overview and buddy_get_related_files meanwhile.${now}`;
+  const now = s.generating ? " One is being made now; ask again in a minute." : "";
+  if (!d && s.scope !== null) {
+    return `The inside of ${s.scope}/ hasn't been drawn yet. The developer can open it from the architecture diagram on Buddy's Codebase page; use buddy_get_related_files on its files meanwhile.${now}`;
   }
+  if (!d) return `No architecture diagram has been made for this project yet. The developer can make one on Buddy's Codebase page; use buddy_get_project_overview and buddy_get_related_files meanwhile.${now}`;
   const label = new Map(d.nodes.map((n) => [n.id, n.label]));
   const group = new Map(d.groups.map((g) => [g.id, g.label]));
+  const scope = s.scope;
+  const named = s.trail.at(-1)?.label;
   const out = [
-    "# Architecture diagram",
-    `Made by Buddy on ${d.createdAt.slice(0, 10)} with ${d.model}. Components and descriptions are the model's reading of the code; each arrow says whether the code's imports show it.`,
+    scope === null ? "# Architecture diagram" : `# Inside ${scope}/${named && named !== scope.slice(scope.lastIndexOf("/") + 1) ? ` (${named})` : ""}`,
+    d.model === null
+      ? `Drawn by Buddy on ${d.createdAt.slice(0, 10)} from the files in ${scope}/ and the imports between them; no model was used, so every part and arrow comes from the code.`
+      : `Made by Buddy on ${d.createdAt.slice(0, 10)} with ${d.model}. Components and descriptions are the model's reading of the code; each arrow says whether the code's imports show it.`,
   ];
   if (d.stale) out.push(`Out of date: ${d.stale} The developer can make a new one on Buddy's Codebase page.`);
-  if (d.explanation) out.push("", `Overview (the model's words): ${d.explanation}`);
+  if (d.explanation && d.madeBy === "model") out.push("", `Overview (the model's words): ${d.explanation}`);
   out.push("", "## Components");
   for (const n of d.nodes) {
+    if (n.role === "neighbour") continue;
     const tags = [KIND_WORDS[n.kind], ...(n.group && group.has(n.group) ? [group.get(n.group)!] : [])].join(", ");
     const where = n.path
       ? n.pathKind === "folder"
@@ -267,7 +276,13 @@ export function formatArchitecture(s: ArchitectureState): string {
       : n.packages.length > 0
         ? `used through ${n.packages.join(", ")}`
         : "no path in the project";
-    out.push(`- ${n.label} (${tags}): ${where}${n.description ? `. ${n.description}` : ""}`);
+    const inside = n.inside !== null && n.path !== null ? ` To see inside, call buddy_get_architecture with path "${n.path}".` : "";
+    out.push(`- ${n.label} (${tags}): ${where}${n.description ? `. ${n.description}` : ""}${inside && !n.description ? "." : ""}${inside}`);
+  }
+  const around = d.nodes.filter((n) => n.role === "neighbour");
+  if (around.length > 0) {
+    out.push("", "## Around it", `Components of the level above that ${scope}/ imports or is imported by:`);
+    for (const n of around) out.push(`- ${n.label}${n.path ? `: ${n.path}${n.pathKind === "folder" ? "/" : ""}` : ""}`);
   }
   if (d.edges.length > 0) {
     out.push("", "## Dependencies");

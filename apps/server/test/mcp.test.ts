@@ -152,6 +152,28 @@ describe("reading project knowledge", () => {
     expect(out).toContain("Recorded notes: 3 active");
   });
 
+  it("get_architecture reads the inside of a folder by its path", async () => {
+    writeFiles(projectDir, { "my files#1/ü/a.ts": "export const a = 1;\n", "my files#1/ü/b.ts": 'import { a } from "./a";\nexport const b = a;\n' });
+    await t.call({ method: "POST", url: `/api/projects/${projectId}/index` });
+    await waitForIndexDone(t, projectId);
+    await new Promise((r) => setTimeout(r, 50));
+    await waitForAnalysisDone(t, projectId);
+    const client = await connect();
+    const call = async (path: string) => textOf(await client.callTool({ name: "buddy_get_architecture", arguments: { path } }));
+
+    expect(await call("src/auth")).toBe(
+      "The inside of src/auth/ hasn't been drawn yet. The developer can open it from the architecture diagram on Buddy's Codebase page; use buddy_get_related_files on its files meanwhile.",
+    );
+    for (const path of ["src/auth", "my files#1/ü"]) expect((await t.call({ method: "POST", url: `/api/projects/${projectId}/architecture`, payload: { path } })).statusCode).toBe(200);
+    const auth = await call("src/auth/");
+    expect(auth).toContain("# Inside src/auth/");
+    expect(auth).toContain("- jwt.ts (component): src/auth/jwt.ts. Exports sign.");
+    const odd = await call("my files#1/ü");
+    expect(odd).toContain("# Inside my files#1/ü/");
+    expect(odd).toContain("- b.ts → a.ts: detected, 1 import (my files#1/ü/b.ts imports my files#1/ü/a.ts)");
+    expect(await call("nope")).toBe('Buddy could not use that request: "nope" isn\'t a folder of this project that holds code.');
+  });
+
   it("rejects malformed arguments without crashing", async () => {
     const client = await connect();
     const result = await client.callTool({ name: "buddy_search_memory", arguments: { query: "" } });

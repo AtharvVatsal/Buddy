@@ -132,11 +132,14 @@ export function createBuddyMcpServer({ client, projectPath, version }: BuddyMcpO
       title: "Architecture diagram",
       description:
         "The project's architecture as the developer last generated it in Buddy: its components (each with its folder or file) and the dependencies between them, each marked 'detected' (the code's imports show it) or 'inferred' (the model's reading, not shown in the code), plus whether it is out of date. " +
+        "With `path`, the inside of one component's folder, as the developer opened it: its parts, the components around it, and the imports between them. " +
         "Useful for finding your way around an unfamiliar project. It never makes a new diagram; if there is none, it says so.",
-      inputSchema: {},
+      inputSchema: {
+        path: z.string().min(1).max(1024).optional().describe("A component's folder from the overview (for example \"apps/server\"), to read its inside. Leave it out for the overview."),
+      },
       annotations: readOnly,
     },
-    () => run((id) => client.architecture(id), formatArchitecture),
+    ({ path }) => run((id) => client.architecture(id, path), formatArchitecture),
   );
 
   server.registerTool(

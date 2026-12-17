@@ -102,8 +102,10 @@ export class BuddyClient {
     return this.request(`/projects/${enc(projectId)}/overview`, AgentOverviewSchema);
   }
 
-  architecture(projectId: string): Promise<Result<ArchitectureState>> {
-    return this.request(`/projects/${enc(projectId)}/architecture`, ArchitectureStateSchema);
+  /** The overview, or with `path` the inside of a folder. */
+  architecture(projectId: string, path?: string): Promise<Result<ArchitectureState>> {
+    const query = path === undefined ? "" : `?${new URLSearchParams({ path }).toString()}`;
+    return this.request(`/projects/${enc(projectId)}/architecture${query}`, ArchitectureStateSchema);
   }
 
   search(projectId: string, query: { q: string; category?: string | undefined; limit?: number | undefined }): Promise<Result<AgentMemoryList>> {

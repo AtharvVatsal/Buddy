@@ -3,6 +3,7 @@ import { useRef, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { AutoReindexStatus, IndexRun, IndexSummary } from "@buddy/shared";
 import { ArchitectureView } from "@/features/architecture/ArchitectureView";
+import { FolderView } from "@/features/codebase/FolderView";
 import { CodeStructure } from "@/features/codebase/CodeStructure";
 import { IndexGate } from "@/features/indexing/IndexGate";
 import { IndexFootnote, ReindexButton } from "@/features/indexing/IndexParts";
@@ -69,6 +70,8 @@ function CodebaseContent({ projectId, projectName, missing }: { projectId: strin
   const [params, setParams] = useSearchParams();
   const view: ViewId = params.get("view") === "structure" ? "structure" : "architecture";
   const show = (v: ViewId) => setParams(v === "architecture" ? {} : { view: v }, { replace: true });
+  // a folder opened from the architecture diagram; the Architecture tab uses the same key for its level
+  const folder = view === "structure" ? params.get("path") || null : null;
 
   return (
     <>
@@ -87,6 +90,7 @@ function CodebaseContent({ projectId, projectName, missing }: { projectId: strin
                   <ArchitectureView projectId={projectId} projectName={projectName} missing={missing} onShowStructure={() => show("structure")} />
                 ) : (
                   <div className="space-y-10">
+                    {folder !== null ? <FolderView key={folder} projectId={projectId} path={folder} onShowAll={() => setParams({ view: "structure" })} /> : null}
                     <Breakdown summary={summary} run={run} autoReindex={autoReindex} />
                     <CodeStructure projectId={projectId} missing={missing} />
                   </div>

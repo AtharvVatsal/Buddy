@@ -1,17 +1,21 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FileCode2 } from "lucide-react";
 import type { ArchitectureDiagram, ArchitectureEdge, ArchitectureNode, DataCategory } from "@buddy/shared";
 import { CATEGORY_LABELS } from "@/features/history/HistorySettings";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
 import { KIND_WORDS, whereText } from "./ArchitectureCanvas";
+import { Profile } from "./Profile";
 
 interface Props {
+  projectId: string;
   diagram: ArchitectureDiagram;
   selected: string | null;
   onSelect: (id: string | null) => void;
   onOpenFile: (path: string) => void;
   /** Opens the inside of a component that has one. */
   onOpen?: (node: ArchitectureNode) => void;
+  /** Shows a component's code: a file in the inspector, a folder in Files and structure. */
+  onOpenCode?: (node: ArchitectureNode) => void;
 }
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -25,11 +29,11 @@ export function originText(e: ArchitectureEdge): string {
 }
 
 /** The panel beside the diagram: what it is and how it was made, or the selected component and its arrows. */
-export function Details({ diagram, selected, onSelect, onOpenFile, onOpen }: Props) {
+export function Details({ projectId, diagram, selected, onSelect, onOpenFile, onOpen, onOpenCode }: Props) {
   const node = selected ? diagram.nodes.find((n) => n.id === selected) : undefined;
   return (
     <aside aria-label="Diagram details" className="min-w-0 space-y-5 text-[13px] leading-relaxed [overflow-wrap:anywhere]">
-      {node ? <Component diagram={diagram} id={node.id} onSelect={onSelect} onOpenFile={onOpenFile} onOpen={onOpen} /> : <About diagram={diagram} />}
+      {node ? <Component projectId={projectId} diagram={diagram} id={node.id} onSelect={onSelect} onOpenFile={onOpenFile} onOpen={onOpen} onOpenCode={onOpenCode} /> : <About diagram={diagram} />}
     </aside>
   );
 }
@@ -104,17 +108,21 @@ function Sent({ context: c }: { context: ArchitectureDiagram["context"] }) {
 }
 
 function Component({
+  projectId,
   diagram: d,
   id,
   onSelect,
   onOpenFile,
   onOpen,
+  onOpenCode,
 }: {
+  projectId: string;
   diagram: ArchitectureDiagram;
   id: string;
   onSelect: (id: string | null) => void;
   onOpenFile: (path: string) => void;
   onOpen?: (node: ArchitectureNode) => void;
+  onOpenCode?: (node: ArchitectureNode) => void;
 }) {
   const n = d.nodes.find((x) => x.id === id)!;
   const label = new Map(d.nodes.map((x) => [x.id, x.label]));
@@ -171,25 +179,40 @@ function Component({
           {sentence(KIND_WORDS[n.kind])}
           {group ? ` in ${group.label}` : ""}
         </p>
-        {n.description ? <p className="mt-1.5 text-fg/90">{n.description}</p> : null}
+        {/* a component in the project has a profile, which shows the description labelled with who wrote it */}
+        {n.description && n.path === null ? <p className="mt-1.5 text-fg/90">{n.description}</p> : null}
         <p className="mt-1.5 text-faint">
           {n.path && n.pathKind === "file" ? fileButton(n.path) : <span className="font-mono text-[12px]">{whereText(n)}</span>}
           {n.pathKind === "folder" ? `, ${plural(n.files, "code file")}` : ""}
         </p>
-        {n.inside !== null && n.role === "part" && onOpen ? (
-          <button
-            type="button"
-            aria-label={`Go inside ${n.label}`}
-            onClick={() => onOpen(n)}
-            className="mt-2.5 inline-flex h-7 items-center gap-1 rounded-control border border-line-strong bg-raised px-2.5 text-[12.5px] font-medium text-fg transition-colors hover:border-accent hover:text-accent-strong"
-          >
-            Go inside
-            <ChevronRight className="size-3.5" />
-          </button>
-        ) : null}
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {n.path !== null && onOpenCode ? (
+            <button
+              type="button"
+              aria-label={`Open the code of ${n.label}`}
+              onClick={() => onOpenCode(n)}
+              className="inline-flex h-7 items-center gap-1.5 rounded-control border border-line-strong bg-raised px-2.5 text-[12.5px] font-medium text-fg transition-colors hover:border-accent hover:text-accent-strong"
+            >
+              <FileCode2 className="size-3.5" />
+              Open the code
+            </button>
+          ) : null}
+          {n.inside !== null && n.role === "part" && onOpen ? (
+            <button
+              type="button"
+              aria-label={`Go inside ${n.label}`}
+              onClick={() => onOpen(n)}
+              className="inline-flex h-7 items-center gap-1 rounded-control border border-line-strong bg-raised px-2.5 text-[12.5px] font-medium text-fg transition-colors hover:border-accent hover:text-accent-strong"
+            >
+              Go inside
+              <ChevronRight className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
         {n.inside === "model" && n.role === "part" ? <p className="mt-1.5 text-[12px] text-faint">Its parts are named by the model, then checked against the code.</p> : null}
         {n.inside === "buddy" && n.role === "part" ? <p className="mt-1.5 text-[12px] text-faint">Buddy draws its files and the imports between them; no model is needed.</p> : null}
       </div>
+      {n.path !== null ? <Profile projectId={projectId} path={n.path} label={n.label} description={n.description} byModel={d.model !== null} onOpenFile={onOpenFile} /> : null}
       {arrows("Uses", out, (e) => e.to, "Nothing, as far as the diagram shows.")}
       {arrows("Used by", into, (e) => e.from, "Nothing, as far as the diagram shows.")}
     </>

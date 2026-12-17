@@ -5,6 +5,7 @@ export const codeKeys = {
   summary: (projectId: string) => ["projects", projectId, "code", "summary"] as const,
   modules: (projectId: string) => ["projects", projectId, "code", "modules"] as const,
   file: (projectId: string, path: string) => ["projects", projectId, "code", "file", path] as const,
+  folder: (projectId: string, path: string) => ["projects", projectId, "code", "folder", path] as const,
   symbols: (projectId: string, q: string) => ["projects", projectId, "code", "symbols", q] as const,
   changes: (projectId: string) => ["projects", projectId, "changes"] as const,
 };
@@ -35,6 +36,10 @@ export function useAnalyze(projectId: string) {
     mutationFn: () => api.analyzeCode(projectId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: codeKeys.summary(projectId) }),
   });
+}
+
+export function useFolder(projectId: string, path: string) {
+  return useQuery({ queryKey: codeKeys.folder(projectId, path), queryFn: () => api.codeFolder(projectId, path), retry: false });
 }
 
 export function useFileDetail(projectId: string, path: string | null) {

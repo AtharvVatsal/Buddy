@@ -1,4 +1,4 @@
-import type { ArchitectureDiagram, ArchitectureState } from "@buddy/shared";
+import type { ArchitectureDiagram, ArchitectureState, ComponentProfile } from "@buddy/shared";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -85,8 +85,30 @@ export function makeStoreLevel(over: Partial<ArchitectureState> = {}): Architect
   };
 }
 
+/** What Buddy computed about the Order store folder. */
+export function makeStoreProfile(over: Partial<ComponentProfile> = {}): ComponentProfile {
+  return {
+    path: "store",
+    kind: "folder",
+    codeFiles: 2,
+    lines: 140,
+    languages: ["TypeScript"],
+    keyFiles: [{ path: "store/db.ts", importedBy: 3 }],
+    entryPoints: [{ path: "store/migrate.ts", reason: "nothing in the project imports it" }],
+    exports: ["db", "saveOrder"],
+    packages: [{ name: "better-sqlite3", files: 1 }],
+    tests: { inside: 1, linked: 2, paths: ["store/db.test.ts", "test/orders.test.ts"] },
+    recent: { collected: true, commits30d: 4, lastAt: new Date(Date.now() - 3 * 86_400_000).toISOString() },
+    notes: [{ id: "m1", title: "Orders are never deleted", category: "decision", status: "active", reviewed: true }],
+    more: { keyFiles: 0, entryPoints: 0, exports: 3, packages: 0, tests: 0, notes: 0 },
+    ...over,
+  };
+}
+
 export interface FakeArchitecture {
   state: ArchitectureState;
+  /** What GET /architecture/profile?path= answers for each path; a path not listed is a 404. */
+  profiles: Record<string, ComponentProfile>;
   /** What GET ?path= answers for each folder; a folder not listed is a 404. */
   levels: Record<string, ArchitectureState>;
   /** What POST { path } stores and answers (200) for a folder Buddy draws; any other folder starts the model (202). */
@@ -95,10 +117,14 @@ export interface FakeArchitecture {
   startError: { status: number; message: string } | null;
 }
 
-export const makeFakeArchitecture = (over: Partial<FakeArchitecture> = {}): FakeArchitecture => ({ state: architectureState(), levels: {}, drawn: {}, startError: null, ...over });
+export const makeFakeArchitecture = (over: Partial<FakeArchitecture> = {}): FakeArchitecture => ({ state: architectureState(), profiles: { store: makeStoreProfile() }, levels: {}, drawn: {}, startError: null, ...over });
 
 export function architectureRoute(url: string, method: string, body: { path?: string } | undefined, a: FakeArchitecture): Response | null {
   const u = new URL(url, "http://buddy.test");
+  if (/^\/api\/projects\/[^/]+\/architecture\/profile$/.test(u.pathname)) {
+    const path = u.searchParams.get("path") ?? "";
+    return a.profiles[path] ? json(a.profiles[path]) : json({ error: { code: "not_found", message: `"${path}" isn't in this project's index.` } }, 404);
+  }
   if (!/^\/api\/projects\/[^/]+\/architecture$/.test(u.pathname)) return null;
   const notFound = (path: string) => json({ error: { code: "not_found", message: `"${path}" isn't a folder of this project that holds code.` } }, 404);
   if (method === "GET") {

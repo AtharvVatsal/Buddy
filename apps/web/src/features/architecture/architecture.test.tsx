@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { toMermaid } from "@buddy/shared";
-import { architectureState, makeArchitectureDiagram, makeFakeArchitecture, makeStoreLevel } from "@/test/fakeArchitecture";
+import { architectureState, makeArchitectureDiagram, makeFakeArchitecture, makeStoreLevel, makeStoreProfile } from "@/test/fakeArchitecture";
 import { completedRun, fakeApi, project, renderApp } from "@/test/fakeApi";
 
 const open = (architecture = makeFakeArchitecture(), route = "/codebase") => {
@@ -220,6 +220,64 @@ describe("architecture on the Codebase page", () => {
     expect(await screen.findByRole("navigation", { name: "Architecture levels" })).toHaveTextContent("ü");
     const asked = api.calls.find((c) => c.url.includes("/architecture?"))!.url;
     expect(new URL(asked, "http://x").searchParams.get("path")).toBe(odd);
+  });
+
+  it("shows a component's profile with the model's words labelled and computed facts", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(within(await diagram()).getByRole("button", { name: /^Order store/ }));
+    const profile = await within(details()).findByRole("region", { name: "About Order store" });
+    const p = within(profile);
+    expect(p.getByRole("heading", { name: "In the model's words" })).toBeInTheDocument();
+    expect(within(details()).getByText("Keeps orders.")).toBeInTheDocument();
+    expect(p.getByText("2 code files, 140 lines, TypeScript")).toBeInTheDocument();
+    expect(within(p.getByRole("list", { name: "Key files" })).getByRole("button", { name: "store/db.ts" })).toBeInTheDocument();
+    expect(p.getByText("imported by 3 files outside it")).toBeInTheDocument();
+    expect(p.getByRole("heading", { name: "Likely entry points inferred from imports" })).toBeInTheDocument();
+    expect(within(p.getByRole("list", { name: "Likely entry points" })).getByRole("button", { name: "store/migrate.ts" })).toBeInTheDocument();
+    expect(p.getByText("nothing in the project imports it")).toBeInTheDocument();
+    expect(p.getByText("db, saveOrder and 3 more")).toBeInTheDocument();
+    expect(p.getByText("better-sqlite3")).toBeInTheDocument();
+    expect(p.getByText("1 test file inside it; 2 elsewhere named after its files (inferred)")).toBeInTheDocument();
+    expect(p.getByText("4 commits in the last 30 days; the last 3 days ago")).toBeInTheDocument();
+    const notes = within(p.getByRole("list", { name: "Notes and decisions" }));
+    expect(notes.getByText("Orders are never deleted")).toBeInTheDocument();
+    expect(notes.getByText("Decision")).toBeInTheDocument();
+    expect(notes.getByText("Reviewed")).toBeInTheDocument();
+  });
+
+  it("says when History hasn't been collected, and what a Buddy-drawn box's words are", async () => {
+    const user = userEvent.setup();
+    open(makeFakeArchitecture({ levels: { store: makeStoreLevel() }, profiles: { "store/db.ts": makeStoreProfile({ path: "store/db.ts", kind: "file", codeFiles: 1, recent: { collected: false, commits30d: 0, lastAt: null }, notes: [] }) } }), "/codebase?path=store");
+    await user.click(within(await diagram()).getByRole("button", { name: /^db\.ts/ }));
+    const p = within(await within(details()).findByRole("region", { name: "About db.ts" }));
+    expect(p.getByRole("heading", { name: "From the code" })).toBeInTheDocument();
+    expect(await p.findByText("History hasn't been collected for this project.")).toBeInTheDocument();
+    expect(p.getByRole("link", { name: "Open History" })).toHaveAttribute("href", "/history");
+    expect(p.getByText("No notes or decisions mention its files.")).toBeInTheDocument();
+  });
+
+  it("says when a component's profile can't be loaded", async () => {
+    const user = userEvent.setup();
+    open(makeFakeArchitecture({ profiles: {} }));
+    await user.click(within(await diagram()).getByRole("button", { name: /^Order store/ }));
+    expect(await within(details()).findByText(/"store" isn't in this project's index\./)).toBeInTheDocument();
+  });
+
+  it("opens a folder component in Files and structure, and a file in the inspector", async () => {
+    const user = userEvent.setup();
+    open(makeFakeArchitecture({ state: openable({ store: "buddy" }), levels: { store: makeStoreLevel() } }));
+    await user.click(within(await diagram()).getByRole("button", { name: /^Order store/ }));
+    await user.click(within(details()).getByRole("button", { name: "Open the code of Order store" }));
+    expect(await screen.findByRole("tab", { name: "Files and structure", selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "store/" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Architecture" }));
+    await user.click(within(await diagram()).getByRole("button", { name: /^Order store/ }));
+    await user.dblClick(within(await diagram()).getByRole("button", { name: /^Order store/ }));
+    await user.click(await screen.findByRole("button", { name: /^db\.ts/ }));
+    await user.click(within(details()).getByRole("button", { name: "Open the code of db.ts" }));
+    expect(await screen.findByRole("dialog", { name: "store/db.ts" })).toBeInTheDocument();
   });
 
   it("says when the diagram can't be loaded", async () => {

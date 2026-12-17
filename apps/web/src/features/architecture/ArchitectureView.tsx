@@ -1,7 +1,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Check, ChevronRight, Copy, Download, Loader2, Network, ServerCrash, Sparkles, TriangleAlert, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toMermaid, type ArchitectureDiagram, type ArchitectureNode, type ArchitectureState } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -369,7 +369,13 @@ function WithDiagram({
       <ArchitectureCanvas diagram={diagram} layout={layout} selected={valid} onSelect={setSelected} onOpen={levels.open} onUp={levels.up} />
     </Viewport>
   );
-  const details = <Details diagram={diagram} selected={valid} onSelect={setSelected} onOpenFile={setInspect} onOpen={levels.open} />;
+  const navigate = useNavigate();
+  const openCode = (n: ArchitectureNode) => {
+    if (n.path === null) return;
+    if (n.pathKind === "file") setInspect(n.path);
+    else navigate({ pathname: "/codebase", search: `?${new URLSearchParams({ view: "structure", path: n.path })}` });
+  };
+  const details = <Details projectId={projectId} diagram={diagram} selected={valid} onSelect={setSelected} onOpenFile={setInspect} onOpen={levels.open} onOpenCode={openCode} />;
   const place = placeName(s);
 
   return (

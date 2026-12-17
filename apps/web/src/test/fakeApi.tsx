@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
-import type { AttentionList, DocSuggestionPreview, DeliverySummary, ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
+import type { AttentionList, DocSuggestionPreview, DeliverySummary, ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, FolderListing, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
 import { App } from "@/App";
 import { architectureRoute, makeFakeArchitecture, type FakeArchitecture } from "./fakeArchitecture";
 import { historyRoute, makeFakeHistory, type FakeHistory } from "./fakeHistory";
@@ -278,6 +278,8 @@ export interface FakeAgents {
   code: CodeSummary;
   modules: ModuleMap;
   files: Record<string, FileDetail>;
+  /** What GET /codebase/folder?path= answers for each folder; a folder not listed is a 404. */
+  folders: Record<string, FolderListing>;
   symbols: SymbolHit[];
   changes: ChangeAnalysis;
   claude: ClaudeStatus;
@@ -325,6 +327,17 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     code: makeCodeSummary(),
     modules: makeModules(),
     files: { "src/auth.ts": makeFileDetail() },
+    folders: {
+      store: {
+        path: "store",
+        files: [
+          { path: "store/db.ts", language: "TypeScript", lines: 80, size: 2_400, isTest: false },
+          { path: "store/db.test.ts", language: "TypeScript", lines: 60, size: 1_800, isTest: true },
+        ],
+        total: 2,
+        truncated: false,
+      },
+    },
     symbols: [],
     changes: makeChanges({ changed: [], affected: [], relatedTests: [], memories: [], risk: null }),
     claude: makeClaudeStatus(),
@@ -409,7 +422,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       agents.storage = { ...agents.storage, backups: [made, ...agents.storage.backups] };
       return json(made, 201);
     }
-    const codeRoute = /^\/api\/projects\/[^/]+\/(codebase|changes)(?:\/(analyze|modules|file|symbols))?(?:\?.*)?$/.exec(url);
+    const codeRoute = /^\/api\/projects\/[^/]+\/(codebase|changes)(?:\/(analyze|modules|file|folder|symbols))?(?:\?.*)?$/.exec(url);
     if (codeRoute) {
       const [, area, action] = codeRoute;
       if (area === "changes") return json(agents.changes);
@@ -423,6 +436,11 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       if (action === "file") {
         const found = agents.files[query.get("path") ?? ""];
         return found ? json(found) : json({ error: { code: "not_found", message: "That file is not in the project's index" } }, 404);
+      }
+      if (action === "folder") {
+        const path = query.get("path") ?? "";
+        const found = agents.folders[path];
+        return found ? json(found) : json({ error: { code: "not_found", message: `"${path}" isn't a folder in this project's index.` } }, 404);
       }
       const q = (query.get("q") ?? "").toLowerCase();
       return json({ symbols: agents.symbols.filter((x) => x.name.toLowerCase().includes(q)), truncated: false });

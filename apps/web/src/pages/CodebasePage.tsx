@@ -1,5 +1,8 @@
 import { FileCode2, FolderTree } from "lucide-react";
+import { useRef, type KeyboardEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { AutoReindexStatus, IndexRun, IndexSummary } from "@buddy/shared";
+import { ArchitectureView } from "@/features/architecture/ArchitectureView";
 import { CodeStructure } from "@/features/codebase/CodeStructure";
 import { IndexGate } from "@/features/indexing/IndexGate";
 import { IndexFootnote, ReindexButton } from "@/features/indexing/IndexParts";
@@ -12,12 +15,60 @@ import { PageHeader } from "@/layout/PageHeader";
 export function CodebasePage() {
   const { project } = useCurrentProject();
   if (!project) return null;
-  return <CodebaseContent projectId={project.id} missing={project.pathStatus === "missing"} />;
+  return <CodebaseContent projectId={project.id} projectName={project.name} missing={project.pathStatus === "missing"} />;
 }
 
-function CodebaseContent({ projectId, missing }: { projectId: string; missing: boolean }) {
+const VIEWS = [
+  { id: "architecture", label: "Architecture" },
+  { id: "structure", label: "Files and structure" },
+] as const;
+type ViewId = (typeof VIEWS)[number]["id"];
+
+/** The page's two views as tabs; the chosen one is kept in the address, so it survives a reload and can be linked. */
+function Tabs({ view, onChange }: { view: ViewId; onChange: (v: ViewId) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const onKey = (ev: KeyboardEvent, i: number) => {
+    if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") return;
+    ev.preventDefault();
+    const next = (i + (ev.key === "ArrowRight" ? 1 : VIEWS.length - 1)) % VIEWS.length;
+    onChange(VIEWS[next]!.id);
+    refs.current[next]?.focus();
+  };
+  return (
+    <div role="tablist" aria-label="Codebase views" className="flex gap-1 border-b border-line">
+      {VIEWS.map((v, i) => (
+        <button
+          key={v.id}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
+          type="button"
+          role="tab"
+          id={`codebase-tab-${v.id}`}
+          aria-selected={view === v.id}
+          aria-controls={`codebase-panel-${v.id}`}
+          tabIndex={view === v.id ? 0 : -1}
+          onClick={() => onChange(v.id)}
+          onKeyDown={(ev) => onKey(ev, i)}
+          className={
+            view === v.id
+              ? "-mb-px border-b-2 border-accent px-3 pb-2 pt-1 text-sm font-medium text-fg"
+              : "-mb-px border-b-2 border-transparent px-3 pb-2 pt-1 text-sm text-muted transition-colors hover:text-fg"
+          }
+        >
+          {v.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CodebaseContent({ projectId, projectName, missing }: { projectId: string; projectName: string; missing: boolean }) {
   const index = useIndex(projectId);
   const { run, start, isRunning, autoReindex } = index;
+  const [params, setParams] = useSearchParams();
+  const view: ViewId = params.get("view") === "structure" ? "structure" : "architecture";
+  const show = (v: ViewId) => setParams(v === "architecture" ? {} : { view: v }, { replace: true });
 
   return (
     <>
@@ -26,12 +77,21 @@ function CodebaseContent({ projectId, missing }: { projectId: string; missing: b
         description="What is in this project, and how its parts depend on each other."
         actions={run ? <ReindexButton onStart={() => start.mutate()} disabled={isRunning || start.isPending || missing} /> : null}
       />
-      <div className="max-w-5xl px-6 py-8 lg:px-10">
+      <div className={view === "architecture" ? "max-w-7xl px-6 py-6 lg:px-10" : "max-w-5xl px-6 py-6 lg:px-10"}>
         <IndexGate index={index}>
           {({ run, summary }) => (
-            <div className="space-y-10">
-              <Breakdown summary={summary} run={run} autoReindex={autoReindex} />
-              <CodeStructure projectId={projectId} missing={missing} />
+            <div className="space-y-6">
+              <Tabs view={view} onChange={show} />
+              <div role="tabpanel" id={`codebase-panel-${view}`} aria-labelledby={`codebase-tab-${view}`}>
+                {view === "architecture" ? (
+                  <ArchitectureView projectId={projectId} projectName={projectName} missing={missing} onShowStructure={() => show("structure")} />
+                ) : (
+                  <div className="space-y-10">
+                    <Breakdown summary={summary} run={run} autoReindex={autoReindex} />
+                    <CodeStructure projectId={projectId} missing={missing} />
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </IndexGate>

@@ -5,6 +5,8 @@ const buddy = useBuddy();
 test("the code structure appears after indexing, and a definition can be found and inspected", async ({ page }) => {
   await addProject(buddy.current, makeProject("shop"));
   await page.goto(`${buddy.current.baseUrl}/codebase`);
+  // the page opens on the architecture view; the module map is on the other tab
+  await page.getByRole("tab", { name: "Files and structure" }).click();
 
   const structure = page.getByRole("region", { name: /code structure/i });
   await expect(structure.getByText(/definitions,/)).toBeVisible();
@@ -33,7 +35,7 @@ test("the code structure appears after indexing, and a definition can be found a
 
 test("Python files are part of the map too", async ({ page }) => {
   await addProject(buddy.current, makeProject("shop2"));
-  await page.goto(`${buddy.current.baseUrl}/codebase`);
+  await page.goto(`${buddy.current.baseUrl}/codebase?view=structure`);
   const structure = page.getByRole("region", { name: /code structure/i });
   await structure.getByRole("textbox", { name: "Function, class or type name" }).fill("Report");
   await structure.getByRole("button", { name: /Report/ }).first().click();

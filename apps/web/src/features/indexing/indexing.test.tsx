@@ -95,7 +95,7 @@ describe("codebase index on the overview", () => {
 describe("codebase page", () => {
   it("breaks the project down by language, folder and notable file", async () => {
     fakeApi([project]);
-    renderApp("/codebase");
+    renderApp("/codebase?view=structure");
 
     expect(await screen.findByRole("heading", { level: 1, name: "Codebase" })).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: /languages by lines/i });
@@ -108,7 +108,7 @@ describe("codebase page", () => {
 
   it("shares the never-indexed state with the overview", async () => {
     fakeApi([project], { run: null });
-    renderApp("/codebase");
+    renderApp("/codebase?view=structure");
     expect(await screen.findByRole("heading", { name: "Not indexed yet" })).toBeInTheDocument();
   });
 });

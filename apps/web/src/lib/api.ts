@@ -22,6 +22,7 @@ import {
   DocSuggestionPreviewSchema,
   AttentionListSchema,
   AnalysisStatusSchema,
+  ArchitectureStateSchema,
   BackupFileSchema,
   BriefingPreviewSchema,
   ChangeAnalysisSchema,
@@ -181,6 +182,9 @@ export const api = {
   deleteAllSessions: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/sessions`, PurgeResultSchema, { method: "DELETE" }),
   codeSummary: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase`, CodeSummarySchema),
   analyzeCode: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase/analyze`, AnalysisStatusSchema, { method: "POST" }),
+  architecture: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/architecture`, ArchitectureStateSchema),
+  generateArchitecture: (projectId: string, instructions: string | null) =>
+    request(`/projects/${encodeURIComponent(projectId)}/architecture`, ArchitectureStateSchema, { method: "POST", body: JSON.stringify(instructions ? { instructions } : {}) }),
   codeModules: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase/modules`, ModuleMapSchema),
   codeFile: (projectId: string, path: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase/file?${new URLSearchParams({ path })}`, FileDetailSchema),
   codeSymbols: (projectId: string, q: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase/symbols?${new URLSearchParams({ q })}`, SymbolSearchResultSchema),

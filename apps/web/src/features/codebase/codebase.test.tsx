@@ -6,7 +6,7 @@ import { completedRun, fakeApi, makeAnalysis, makeCodeSummary, makeFileDetail, p
 /** The Codebase page needs an index before it shows anything; these tests start from a completed one. */
 const open = async (agentState = {}) => {
   const api = fakeApi([project], { run: completedRun }, [], agentState);
-  renderApp("/codebase");
+  renderApp("/codebase?view=structure");
   return api;
 };
 const section = async () => within(await screen.findByRole("region", { name: /code structure/i }));

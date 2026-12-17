@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 import type { AttentionList, DocSuggestionPreview, DeliverySummary, ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
 import { App } from "@/App";
+import { architectureRoute, makeFakeArchitecture, type FakeArchitecture } from "./fakeArchitecture";
 import { historyRoute, makeFakeHistory, type FakeHistory } from "./fakeHistory";
 
 export const project: Project = {
@@ -301,6 +302,8 @@ export interface FakeAgents {
   docSuggestions: DocSuggestionPreview;
   /** The project's collected history, the model settings and the answers (`/intelligence`, `/model-provider`). */
   history: FakeHistory;
+  /** The architecture diagram (`/projects/:id/architecture`). */
+  architecture: FakeArchitecture;
 }
 
 export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {}, initialMemories: Memory[] = [], agentState: Partial<FakeAgents> = {}) {
@@ -318,6 +321,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     storage: makeStorage(),
     backupError: false,
     history: makeFakeHistory(),
+    architecture: makeFakeArchitecture(),
     code: makeCodeSummary(),
     modules: makeModules(),
     files: { "src/auth.ts": makeFileDetail() },
@@ -568,6 +572,8 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
         ],
       });
     }
+    const architecture = architectureRoute(url, method, agents.architecture);
+    if (architecture) return architecture;
     const history = historyRoute(url, method, body, agents.history);
     if (history) return history;
     return json({ error: { code: "not_found", message: "nope" } }, 404);

@@ -6,13 +6,13 @@ import { fakeApi, project, renderApp } from "@/test/fakeApi";
 describe("automatic re-indexing", () => {
   it("says the index keeps itself current while files are watched", async () => {
     fakeApi([project]);
-    renderApp("/codebase");
+    renderApp("/codebase?view=structure");
     expect(await screen.findByText(/Updates by itself when files change/)).toBeInTheDocument();
   });
 
   it("says when it is switched off, and where to switch it on", async () => {
     fakeApi([project], {}, [], { settings: { privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: true }, indexing: { autoReindex: false } } });
-    renderApp("/codebase");
+    renderApp("/codebase?view=structure");
     const note = (await screen.findByText(/Automatic re-indexing is off/)).closest("p")!;
     expect(within(note).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
   });

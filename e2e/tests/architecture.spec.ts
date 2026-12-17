@@ -1,0 +1,111 @@
+import { readFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { addProject, expect, makeProject, test, useBuddy } from "../support/buddy";
+
+const buddy = useBuddy();
+
+/** The shop project as a model would draw it: the API uses login and formatting; the report tool's arrow is a guess. */
+const PROPOSAL = {
+  explanation: "A small shop: an HTTP handler that logs users in and formats the result, and a Python report tool.",
+  groups: [{ id: "app", label: "Application", description: null }],
+  nodes: [
+    { id: "customer", label: "Customer", kind: "actor", description: null, group: null, path: null, packages: [] },
+    { id: "api", label: "HTTP API", kind: "interface", description: "Handles requests.", group: "app", path: "src/api.ts", packages: [] },
+    { id: "auth", label: "Login", kind: "component", description: "Signs users in.", group: "app", path: "src/auth", packages: [] },
+    { id: "util", label: "Formatting", kind: "component", description: null, group: "app", path: "src/util", packages: [] },
+    { id: "report", label: "Report tool", kind: "component", description: null, group: null, path: "tools", packages: [] },
+  ],
+  // api → util is left out on purpose: Buddy adds it from the imports
+  edges: [
+    { from: "customer", to: "api", label: "sends requests" },
+    { from: "api", to: "auth", label: "logs in" },
+    { from: "report", to: "auth", label: "reads users" },
+  ],
+};
+
+async function fakeModel(): Promise<{ url: string; asked: () => number; close: () => Promise<void> }> {
+  let asked = 0;
+  const server: Server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      res.writeHead(200, { "content-type": "application/json" });
+      if (req.url === "/v1/models") return res.end(JSON.stringify({ data: [{ id: "tiny" }] }));
+      const body = JSON.parse(raw) as { messages: { role: string; content: string }[] };
+      const reply = (content: unknown) => res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }));
+      if (body.messages[0]!.content.includes('{"answer": <integer>}')) return reply({ answer: 4 });
+      asked++;
+      reply(PROPOSAL);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
+    asked: () => asked,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+test("without AI reasoning, the architecture view says how to get a diagram and leads to the module map", async ({ page }) => {
+  await addProject(buddy.current, makeProject("plain"));
+  await page.goto(`${buddy.current.baseUrl}/codebase`);
+  await expect(page.getByRole("heading", { name: "A diagram can't be made yet" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Settings" })).toBeVisible();
+  await page.getByRole("button", { name: "See the module map" }).click();
+  await expect(page.getByRole("group", { name: "Module dependency graph" })).toBeVisible();
+  await expect(page).toHaveURL(/view=structure/);
+});
+
+test("a model proposes the architecture; Buddy checks every arrow against the imports and shows the evidence", async ({ page }) => {
+  const model = await fakeModel();
+  try {
+    await addProject(buddy.current, makeProject("shop"));
+    await buddy.current.api("/api/model-provider", { method: "PUT", body: { endpoint: model.url, model: "tiny", timeoutSeconds: 30, enabled: true } });
+
+    await page.goto(`${buddy.current.baseUrl}/codebase`);
+    await expect(page.getByRole("heading", { name: "No architecture diagram yet" })).toBeVisible();
+    await page.getByRole("button", { name: "Make a diagram" }).click();
+
+    const diagram = page.getByRole("group", { name: "Architecture diagram" });
+    await expect(diagram).toBeVisible({ timeout: 15_000 });
+    expect(model.asked()).toBe(1);
+    await expect(diagram.getByRole("button", { name: "HTTP API: entry point in Application, src/api.ts" })).toBeVisible();
+    const details = page.getByRole("complementary", { name: "Diagram details" });
+    await expect(details).toContainText("Buddy added 1 arrow the code shows and the model left out.");
+    await expect(details).toContainText("Sent to a model on this computer");
+    await page.screenshot({ path: "test-results/architecture.png", fullPage: true });
+
+    await diagram.getByRole("button", { name: /^HTTP API:/ }).click();
+    const uses = details.getByRole("list", { name: "Uses" });
+    await expect(uses.getByText("Found in the code: 1 import")).toHaveCount(2);
+    await uses.getByRole("button", { name: "src/auth/login.ts" }).click();
+    await expect(page.getByRole("dialog", { name: "src/auth/login.ts" })).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+    await diagram.getByRole("button", { name: /^Report tool:/ }).click();
+    await expect(details.getByRole("list", { name: "Uses" })).toContainText("Inferred, not in the code");
+    await page.screenshot({ path: "test-results/architecture-selected.png", fullPage: true });
+
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download SVG" }).click()]);
+    expect(file.suggestedFilename()).toBe("shop-architecture.svg");
+    const svg = readFileSync((await file.path())!, "utf8");
+    expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+    expect(svg).toContain("HTTP API");
+    expect(svg).not.toContain("var(--");
+
+    const [image] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PNG" }).click()]);
+    expect(image.suggestedFilename()).toBe("shop-architecture.png");
+    const png = readFileSync((await image.path())!);
+    expect(png.subarray(1, 4).toString("latin1")).toBe("PNG");
+    // drawn at twice the size: the width in the header is at least twice a component's minimum width
+    expect(png.readUInt32BE(16)).toBeGreaterThanOrEqual(2 * 136);
+
+    await page.getByRole("button", { name: "Full screen" }).click();
+    await expect(page.getByRole("dialog", { name: "Architecture diagram" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } finally {
+    await model.close();
+  }
+});

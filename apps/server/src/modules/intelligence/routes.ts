@@ -2,6 +2,9 @@ import type { FastifyPluginAsync } from "fastify";
 import {
   AskQuestionSchema,
   CommitParamsSchema,
+  ConversationParamsSchema,
+  InsightParamsSchema,
+  ReviewInsightSchema,
   HistoryModuleQuerySchema,
   HistoryPathQuerySchema,
   MemoryCommitsParamsSchema,
@@ -9,6 +12,9 @@ import {
   ProjectIdParamsSchema,
   UpdateIntelligenceStateSchema,
   type AskResult,
+  type Conversation,
+  type ConversationSummary,
+  type Insight,
   type BranchLine,
   type CommitDetail,
   type DataControls,
@@ -23,6 +29,7 @@ import {
 import { AppError } from "../../lib/errors";
 import type { ProjectService } from "../projects/service";
 import type { AskService } from "./ask";
+import type { ConversationService } from "./conversations";
 import type { DataControlsService } from "./data-controls";
 import type { KnowledgeQueries } from "./queries";
 import type { IntelligenceService } from "./service";
@@ -33,6 +40,7 @@ export interface IntelligenceRoutesDeps {
   queries: KnowledgeQueries;
   dataControls: DataControlsService;
   ask: AskService;
+  conversations: ConversationService;
   /** Starts (or queues) a collection run. */
   collect: (projectId: string) => void;
   /** Called after a project's switches change: start or stop collecting, and follow its refs or not. */
@@ -40,7 +48,7 @@ export interface IntelligenceRoutesDeps {
 }
 
 export const intelligenceRoutes =
-  ({ projects, intelligence, queries, dataControls, ask, collect, onChanged }: IntelligenceRoutesDeps): FastifyPluginAsync =>
+  ({ projects, intelligence, queries, dataControls, ask, conversations, collect, onChanged }: IntelligenceRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     const projectOf = (params: unknown): string => {
       const { id } = ProjectIdParamsSchema.parse(params);
@@ -80,7 +88,27 @@ export const intelligenceRoutes =
     // sends evidence to the configured model: only when the developer asks, and only what the data controls allow
     app.post("/projects/:id/intelligence/ask", async (req): Promise<AskResult> => {
       const id = projectOf(req.params);
-      return ask.ask(id, AskQuestionSchema.parse(req.body ?? {}).question);
+      const { question, conversationId } = AskQuestionSchema.parse(req.body ?? {});
+      return ask.ask(id, question, conversationId);
+    });
+
+    app.get("/projects/:id/intelligence/conversations", async (req): Promise<ConversationSummary[]> => conversations.list(projectOf(req.params)));
+    app.get("/projects/:id/intelligence/conversations/:conversationId", async (req): Promise<Conversation> => {
+      const { id, conversationId } = ConversationParamsSchema.parse(req.params);
+      return conversations.get(projectOf({ id }), conversationId);
+    });
+    app.delete("/projects/:id/intelligence/conversations/:conversationId", async (req, reply) => {
+      const { id, conversationId } = ConversationParamsSchema.parse(req.params);
+      conversations.remove(projectOf({ id }), conversationId);
+      return reply.code(204).send();
+    });
+    app.delete("/projects/:id/intelligence/conversations", async (req, reply) => {
+      conversations.removeAll(projectOf(req.params));
+      return reply.code(204).send();
+    });
+    app.put("/projects/:id/intelligence/insights/:insightId/review", async (req): Promise<Insight> => {
+      const { id, insightId } = InsightParamsSchema.parse(req.params);
+      return conversations.review(projectOf({ id }), insightId, ReviewInsightSchema.parse(req.body ?? {}).status);
     });
 
     app.get("/projects/:id/intelligence/data-controls", async (req): Promise<DataControls> => dataControls.get(projectOf(req.params)));

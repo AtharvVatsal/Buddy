@@ -111,8 +111,6 @@ export const UpdateDataControlsSchema = z
   .refine((v) => Object.keys(v).length > 0, { message: "Nothing to change" });
 export type UpdateDataControls = z.infer<typeof UpdateDataControlsSchema>;
 
-export const AskQuestionSchema = z.object({ question: z.string().trim().min(1).max(2_000) }).strict();
-
 /** What a cited piece of evidence points at. */
 export const EvidenceRefSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("commit"), sha: z.string() }),
@@ -123,42 +121,3 @@ export const EvidenceRefSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("branch_line"), nodeId: z.string() }),
 ]);
 export type EvidenceRef = z.infer<typeof EvidenceRefSchema>;
-
-/**
- * One checked statement. `label` says how it is known (documented, observed, inferred, hypothetical); confidence is
- * a level with a reason, never a percentage; `validation` is "downgraded" when Buddy lowered the label because the
- * cited evidence didn't support it. A valid citation shows where to look; it doesn't prove the claim.
- */
-export const CheckedClaimSchema = z.object({
-  text: z.string(),
-  label: z.enum(["documented", "observed", "inferred", "hypothetical"]),
-  confidence: z.enum(["low", "medium", "high"]),
-  confidenceReason: z.string(),
-  validation: z.enum(["valid", "downgraded"]),
-  alternativeTo: z.string().nullable(),
-  evidence: z.array(z.object({ id: z.string(), ref: EvidenceRefSchema })),
-});
-export type CheckedClaim = z.infer<typeof CheckedClaimSchema>;
-
-export const AskResultSchema = z.object({
-  /** The stored answer; null when no claim survived the checks (nothing unsupported is kept). */
-  insightId: z.string().nullable(),
-  question: z.string(),
-  claims: z.array(CheckedClaimSchema),
-  /** Claims Buddy threw away, with why. */
-  dropped: z.array(z.object({ text: z.string(), reason: z.string() })),
-  /** What the model said it couldn't establish from the evidence. */
-  cannotTell: z.array(z.string()),
-  /** What was sent: how much evidence, what was held back. */
-  context: z.object({
-    local: z.boolean(),
-    items: z.number().int().nonnegative(),
-    leftOut: z.number().int().nonnegative(),
-    withheld: z.array(z.object({ category: z.enum(DATA_CATEGORIES), fields: z.number().int() })),
-    excludedPaths: z.number().int().nonnegative(),
-    redactions: z.number().int().nonnegative(),
-  }),
-  model: z.string(),
-  ms: z.number().int().nonnegative(),
-});
-export type AskResult = z.infer<typeof AskResultSchema>;

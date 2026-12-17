@@ -1,18 +1,19 @@
-import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
-import { kbClaimEvidence, kbClaims, kbCommits, kbDocs, kbInsights, kbNodes, kbSnapshots, memories, type BuddyDb } from "@buddy/database";
+import { and, eq } from "drizzle-orm";
+import { kbCommits, kbDocs, kbNodes, memories, type BuddyDb } from "@buddy/database";
 import type { AskResult } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
-import { ANSWER_JSON_SCHEMA, AnswerSchema, MAX_CANNOT_TELL, MAX_CLAIMS, validateClaims, type CheckedClaim } from "./claims";
+import { ANSWER_JSON_SCHEMA, AnswerSchema, MAX_CANNOT_TELL, MAX_CLAIMS, validateClaims } from "./claims";
 import { buildContext, estimateTokens, type EvidenceCollector } from "./context-evidence";
+import type { ConversationService } from "./conversations";
 import type { DataControlsService } from "./data-controls";
-import { DERIVED_VERSION } from "./ingest";
 import type { ModelSettingsService } from "./model-settings";
 import { endpointLocality, ProviderError, type ChatMessage } from "./openai-compatible";
 import { outboundPolicy, type EvidenceRef } from "./outbound";
 import { redact } from "./redaction";
 
-const PROMPT_VERSION = "answer-2";
+const PROMPT_VERSION = "answer-3";
+/** Earlier questions of the conversation sent with a follow-up; earlier answers never are. */
+const FOLLOW_UP_QUESTIONS = 2;
 /** Room kept for the answer itself, at most this many tokens and at most a third of the window. */
 const ANSWER_TOKENS = 1_500;
 const MIN_EVIDENCE_TOKENS = 200;
@@ -26,13 +27,15 @@ Rules for every claim:
 - Never say that someone considered or rejected an alternative unless the evidence states it.
 - "confidence" is "low", "medium" or "high", with a one-line "confidenceReason". Never a percentage.
 - Make at most ${MAX_CLAIMS} claims, each a different statement; never repeat one. List at most ${MAX_CANNOT_TELL} things in "cannotTell".
-- When the evidence doesn't answer the question, say so in "cannotTell" rather than guessing.`;
+- When the evidence doesn't answer the question, say so in "cannotTell" rather than guessing.
+- Earlier questions, when given, only explain what the current question refers to; answer the current question.`;
 
 export interface AskDeps {
   db: BuddyDb;
   models: ModelSettingsService;
   dataControls: DataControlsService;
   collector: EvidenceCollector;
+  conversations: ConversationService;
   rootOf: (projectId: string) => string;
   hasCollected: (projectId: string) => boolean;
   /** Whether an endpoint is on this machine; tests replace it. */
@@ -49,8 +52,10 @@ export interface AskDeps {
 export class AskService {
   constructor(private readonly deps: AskDeps) {}
 
-  async ask(projectId: string, question: string): Promise<AskResult> {
-    const { db, models } = this.deps;
+  async ask(projectId: string, question: string, conversationId?: string): Promise<AskResult> {
+    const { models, conversations } = this.deps;
+    // 404 for someone else's conversation before anything else happens
+    const earlier = conversationId ? conversations.previousQuestions(projectId, conversationId, FOLLOW_UP_QUESTIONS) : [];
     if (!this.deps.hasCollected(projectId)) throw AppError.conflict("Knowledge collection hasn't completed a run for this project yet.");
     const settings = await models.get();
     if (!settings.enabled || !settings.endpoint || !settings.model) throw AppError.conflict("AI reasoning is switched off. Switch it on in the model provider settings first.");
@@ -67,16 +72,19 @@ export class AskService {
     }
 
     const q = redact(question).text;
+    // stored questions were redacted when they were asked
+    const asked = earlier.length > 0 ? `Earlier questions in this conversation:\n${earlier.map((e, i) => `${i + 1}. ${e}`).join("\n")}\n\nQuestion: ${q}` : `Question: ${q}`;
     const answerTokens = Math.min(ANSWER_TOKENS, Math.floor(settings.contextTokens / 3));
-    const budget = settings.contextTokens - answerTokens - estimateTokens(SYSTEM_PROMPT) - estimateTokens(q) - 50;
+    const budget = settings.contextTokens - answerTokens - estimateTokens(SYSTEM_PROMPT) - estimateTokens(asked) - 50;
     if (budget < MIN_EVIDENCE_TOKENS) throw AppError.conflict("The model's context window is too small to hold any evidence. Raise it in the model provider settings.");
-    const candidates = await this.deps.collector.candidates(projectId, this.deps.rootOf(projectId), question);
+    // the current question first, so its words win when the search keeps only the first few
+    const candidates = await this.deps.collector.candidates(projectId, this.deps.rootOf(projectId), [q, ...[...earlier].reverse()].join("\n"));
     const context = buildContext(candidates, policy, budget);
     if (context.items.length === 0) throw AppError.conflict("None of the project's evidence may be sent under its data controls, so there is nothing to reason about.");
 
     const messages: ChatMessage[] = [
       { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: `Question: ${q}\n\nEvidence (one JSON object per line):\n${context.prompt}` },
+      { role: "user", content: `${asked}\n\nEvidence (one JSON object per line):\n${context.prompt}` },
     ];
     const provider = await models.provider();
     const started = (this.deps.clock ?? Date.now)();
@@ -94,17 +102,17 @@ export class AskService {
     if (!parsed.success) throw AppError.model("The model's answer didn't have the expected shape (a list of claims with labels and evidence).");
 
     const check = validateClaims(parsed.data.claims, context.items, { exists: (ref) => this.exists(projectId, ref) });
-    const insightId = check.claims.length > 0 ? this.store(projectId, settings.model, check.claims) : null;
-    return {
-      insightId,
-      question,
+    // kept even when no claim survived: the conversation then shows what didn't hold up and why
+    return conversations.record(conversationId ?? null, q, {
+      projectId,
+      model: settings.model,
+      promptVersion: PROMPT_VERSION,
       claims: check.claims,
       dropped: check.dropped,
       cannotTell: parsed.data.cannotTell,
-      context: { local, items: context.items.length, leftOut: context.leftOut, withheld: context.gate.withheld, excludedPaths: context.gate.excludedPaths, redactions: context.gate.redactions },
-      model: settings.model,
-      ms: reply.ms,
-    };
+      context: { local, items: context.items.length, leftOut: context.leftOut, withheld: context.gate.withheld, excludedPaths: context.gate.excludedPaths, redactions: context.gate.redactions, ms: reply.ms },
+      createdAt: (this.deps.clock ?? Date.now)(),
+    });
   }
 
   /** Whether cited evidence is (still) in the knowledge base. */
@@ -123,62 +131,5 @@ export class AskService {
       case "file":
         return true; // files are cited through commits; no evidence item is a bare file yet
     }
-  }
-
-  private store(projectId: string, model: string, claims: CheckedClaim[]): string {
-    const { db } = this.deps;
-    const now = (this.deps.clock ?? Date.now)();
-    const snapshot = db
-      .select({ id: kbSnapshots.id })
-      .from(kbSnapshots)
-      .where(and(eq(kbSnapshots.projectId, projectId), eq(kbSnapshots.status, "completed")))
-      .orderBy(desc(kbSnapshots.startedAt))
-      .limit(1)
-      .get();
-    const insightId = randomUUID();
-    db.transaction(() => {
-      db.insert(kbInsights)
-        .values({
-          id: insightId,
-          projectId,
-          kind: "answer",
-          text: claims.map((c) => c.text).join("\n"),
-          provider: "openai-compatible",
-          model,
-          promptVersion: PROMPT_VERSION,
-          analysisVersion: DERIVED_VERSION,
-          snapshotId: snapshot?.id ?? null,
-          createdAt: now,
-        })
-        .run();
-      claims.forEach((c, ordinal) => {
-        const claimId = randomUUID();
-        db.insert(kbClaims)
-          .values({ id: claimId, insightId, ordinal, text: c.text, label: c.label, confidence: c.confidence, confidenceReason: c.confidenceReason, validation: c.validation, alternativeTo: c.alternativeTo })
-          .run();
-        c.evidence.forEach(({ ref }, i) => {
-          db.insert(kbClaimEvidence)
-            .values({ claimId, ordinal: i, ...evidenceColumns(ref) })
-            .run();
-        });
-      });
-    });
-    return insightId;
-  }
-}
-
-function evidenceColumns(ref: EvidenceRef) {
-  switch (ref.type) {
-    case "commit":
-      return { refType: "commit" as const, sha: ref.sha };
-    case "file":
-      return { refType: "file" as const, path: ref.path, sha: ref.sha ?? null };
-    case "doc":
-      return { refType: "doc" as const, path: ref.path, blobSha: ref.blobSha };
-    case "note":
-      return { refType: "memory" as const, memoryId: ref.memoryId };
-    case "milestone":
-    case "branch_line":
-      return { refType: "node" as const, nodeId: ref.nodeId };
   }
 }

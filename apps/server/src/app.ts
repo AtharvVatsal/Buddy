@@ -29,6 +29,7 @@ import { modelProviderRoutes } from "./modules/intelligence/model-routes";
 import { ModelSettingsService } from "./modules/intelligence/model-settings";
 import { DataControlsService } from "./modules/intelligence/data-controls";
 import { AskService } from "./modules/intelligence/ask";
+import { ConversationService } from "./modules/intelligence/conversations";
 import { EvidenceCollector } from "./modules/intelligence/context-evidence";
 import { CodeQueries } from "./modules/codeintel/graph";
 import { codeIntelRoutes } from "./modules/codeintel/routes";
@@ -180,11 +181,13 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
   const knowledge = new KnowledgeQueries(database.db);
   const models = new ModelSettingsService(database.db, config.dataDir);
   const dataControls = new DataControlsService(database.db);
+  const conversations = new ConversationService(database.db);
   const ask = new AskService({
     db: database.db,
     models,
     dataControls,
     collector: new EvidenceCollector(database.db, memory, knowledge),
+    conversations,
     rootOf: (id) => projects.getRootPath(id),
     hasCollected: (id) => intelligence.hasCollected(id),
     ...(modelLocality ? { locality: modelLocality } : {}),
@@ -253,7 +256,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
       await api.register(codeIntelRoutes({ projects, codeIntel, queries: codeQueries, changes }));
       await api.register(attentionRoutes({ projects, attention }));
       await api.register(modelProviderRoutes({ models }));
-      await api.register(intelligenceRoutes({ projects, intelligence, queries: knowledge, dataControls, ask, collect: (id) => history.start(id), onChanged: followCollection }));
+      await api.register(intelligenceRoutes({ projects, intelligence, queries: knowledge, dataControls, ask, conversations, collect: (id) => history.start(id), onChanged: followCollection }));
       await api.register(indexRoutes({ projects, index, autoReindex: (id) => watcher.status(id) }));
       await api.register(memoryRoutes({ projects, memory }));
       await api.register(docSuggestionRoutes({ projects, suggestions: docSuggestions }));

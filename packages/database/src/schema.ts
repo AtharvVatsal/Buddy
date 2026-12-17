@@ -688,6 +688,12 @@ export const kbInsights = sqliteTable(
     /** Answers belong to a conversation and go with it; project-level insights have none. */
     conversationId: text("conversation_id").references(() => kbConversations.id, { onDelete: "cascade" }),
     reviewStatus: text("review_status", { enum: KB_REVIEW_STATUS_VALUES }).notNull().default("unreviewed"),
+    /** JSON list: what the model said the evidence doesn't establish. */
+    cannotTell: text("cannot_tell").notNull().default("[]"),
+    /** JSON list of {text, reason}: claims Buddy threw away, kept so the reader sees what didn't hold up and why. */
+    dropped: text("dropped").notNull().default("[]"),
+    /** JSON: what was sent (evidence count, left out, withheld, redactions) and how long it took; never the text. */
+    context: text("context"),
   },
   (t) => [index("kb_insights_project_kind_idx").on(t.projectId, t.kind), index("kb_insights_conversation_idx").on(t.conversationId)],
 );

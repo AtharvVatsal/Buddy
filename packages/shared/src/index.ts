@@ -14,3 +14,4 @@ export * from "./settings";
 export * from "./attention";
 export * from "./intelligence";
 export * from "./model-provider";
+export * from "./insights";

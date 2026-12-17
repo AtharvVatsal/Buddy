@@ -1,6 +1,6 @@
 import { ARCHITECTURE_LIMITS, type ArchitectureEdge, type ArchitectureEvidence, type ArchitectureGroup, type ArchitectureNode } from "@buddy/shared";
 import { ownerOf } from "./outline";
-import type { Proposal } from "./proposal";
+import { toId, type Proposal } from "./proposal";
 
 /** What the code shows, from the file index and the code analysis. */
 export interface CodeFacts {
@@ -71,7 +71,18 @@ class Connections {
     const sorted = [...unique.values()].sort((x, y) => x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
     const packageOnly = sorted.every((e) => e.package);
     const imports = packageOnly ? new Set(sorted.map((e) => e.from)).size : sorted.length;
-    return { imports, evidence: sorted.slice(0, MAX_EVIDENCE) };
+    // one import from each file first, so the evidence shows how widely the dependency reaches
+    const firsts: ArchitectureEvidence[] = [];
+    const rest: ArchitectureEvidence[] = [];
+    const files = new Set<string>();
+    for (const e of sorted) {
+      if (files.has(e.from)) rest.push(e);
+      else {
+        files.add(e.from);
+        firsts.push(e);
+      }
+    }
+    return { imports, evidence: [...firsts, ...rest].slice(0, MAX_EVIDENCE) };
   }
 
   /** Every ordered pair the code connects. */
@@ -129,7 +140,8 @@ export function checkProposal(p: Proposal, facts: CodeFacts): Checked {
     }
     const packages: string[] = [];
     const missing: string[] = [];
-    for (const name of n.packages) {
+    // packages confirm only a component outside the project's files; a folder's own imports already speak for it
+    for (const name of path === null ? n.packages : []) {
       const real = imported.get(name.toLowerCase());
       if (real && !packages.includes(real)) packages.push(real);
       else if (!real) missing.push(name);
@@ -139,6 +151,26 @@ export function checkProposal(p: Proposal, facts: CodeFacts): Checked {
     }
     return { id: n.id, label: n.label, kind: n.kind, description: n.description, group: n.group !== null && groupIds.has(n.group) ? n.group : null, path, pathKind, files: 0, packages };
   });
+
+  // A path belongs to one component. When the model gives several the same folder, the code can't say which of its
+  // files is whose, and imports inside the folder would show as arrows between them; the first keeps it.
+  const firstAt = new Map<string, ArchitectureNode>();
+  const sharing = new Map<ArchitectureNode, ArchitectureNode[]>();
+  for (const n of nodes) {
+    if (n.path === null) continue;
+    const first = firstAt.get(n.path);
+    if (!first) {
+      firstAt.set(n.path, n);
+      continue;
+    }
+    sharing.set(first, [...(sharing.get(first) ?? []), n]);
+    n.path = null;
+    n.pathKind = null;
+  }
+  for (const [first, others] of sharing) {
+    const names = listed(others.map((n) => n.label));
+    adjustments.push(`${names} ${others.length === 1 ? "was" : "were"} given "${first.path}", which is already the path of ${first.label}. The code can't tell their files apart, so only ${first.label} keeps it.`);
+  }
 
   // files per component, and how much of the code the components cover
   const pathOf = new Map(nodes.filter((n) => n.path !== null).map((n) => [n.path!, n] as const));
@@ -154,14 +186,26 @@ export function checkProposal(p: Proposal, facts: CodeFacts): Checked {
   const ids = new Map(nodes.map((n) => [n.id, n]));
   const edges: ArchitectureEdge[] = [];
   const drawn = new Set<string>();
-  const claimed = p.edges.slice(0, L.edges);
   if (p.edges.length > L.edges) adjustments.push(`The model proposed ${p.edges.length} arrows; the first ${L.edges} were checked.`);
+  // the model sometimes names a component by its path or its label instead of its id: follow a name that fits one only
+  const aliases = new Map<string, string | null>();
+  for (const n of nodes) {
+    for (const name of [n.path === null ? "" : toId(n.path), toId(n.label)]) {
+      if (!name || ids.has(name)) continue;
+      aliases.set(name, aliases.has(name) && aliases.get(name) !== n.id ? null : n.id);
+    }
+  }
+  const resolve = (end: string) => (ids.has(end) ? end : (aliases.get(end) ?? end));
+  const claimed = p.edges
+    .slice(0, L.edges)
+    .filter((e) => !cut.has(e.from) && !cut.has(e.to))
+    .map((e) => ({ ...e, from: resolve(e.from), to: resolve(e.to) }));
   const claimedKeys = new Set(claimed.map((e) => key(e.from, e.to)));
+  const unknownEnds = new Map<string, number>();
   for (const e of claimed) {
-    if (cut.has(e.from) || cut.has(e.to)) continue;
     const unknown = [e.from, e.to].find((id) => !ids.has(id));
     if (unknown) {
-      adjustments.push(`An arrow to "${unknown}", which isn't a component, was left out.`);
+      unknownEnds.set(unknown, (unknownEnds.get(unknown) ?? 0) + 1);
       continue;
     }
     if (e.from === e.to) {
@@ -180,13 +224,19 @@ export function checkProposal(p: Proposal, facts: CodeFacts): Checked {
     edges.push({ from, to, label: e.label, origin: found.imports > 0 ? "detected" : "inferred", addedByBuddy: false, imports: found.imports, evidence: found.evidence });
   }
 
+  for (const [end, count] of unknownEnds) {
+    adjustments.push(count === 1 ? `An arrow to "${end}", which isn't a component, was left out.` : `${count} arrows to "${end}", which isn't a component, were left out.`);
+  }
+
   // what the code shows and the model didn't draw, in either direction
   const missed = conn
     .keys()
     .map((k) => k.split(">") as [string, string])
     .filter(([a, b]) => !drawn.has(key(a, b)) && !drawn.has(key(b, a)))
     .map(([a, b]) => ({ a, b, ...conn.between(a, b) }))
-    .sort((x, y) => y.imports - x.imports || x.a.localeCompare(y.a) || x.b.localeCompare(y.b));
+    .sort((x, y) => y.imports - x.imports || x.a.localeCompare(y.a) || x.b.localeCompare(y.b))
+    // two components importing each other get one arrow, the way most imports go
+    .filter((m, i, all) => !all.slice(0, i).some((o) => o.a === m.b && o.b === m.a));
   const room = Math.max(0, L.edges - edges.length);
   const added = missed.slice(0, room);
   for (const m of added) edges.push({ from: m.a, to: m.b, label: null, origin: "detected", addedByBuddy: true, imports: m.imports, evidence: m.evidence });

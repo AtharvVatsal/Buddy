@@ -13,7 +13,8 @@ import { redact } from "../intelligence/redaction";
 import { readmeDraft } from "../projects/readme";
 import { checkProposal, staleness, type Basis, type CodeFacts } from "./check";
 import { buildOutline, isArchitectureFile } from "./outline";
-import { buildPrompt, PROMPT_VERSION } from "./prompt";
+import { isStandardLibrary } from "./stdlib";
+import { buildPrompt, fittedPrompt, PROMPT_VERSION } from "./prompt";
 import { PROPOSAL_JSON_SCHEMA, readProposal } from "./proposal";
 
 /** Room kept for the answer: at most this many tokens and at most half the window. */
@@ -149,7 +150,7 @@ export class ArchitectureService {
         sql`select distinct from_path as "from", package_name as name from file_imports
             where project_id = ${projectId} and package_name is not null and to_path is null and package_name not like 'node:%'`,
       )
-      .filter((p) => code.has(p.from));
+      .filter((p) => code.has(p.from) && !isStandardLibrary(p.from, p.name));
     return { indexed, files: [...code], imports, packages, pathAllowed: allowed, excluded, all };
   }
 
@@ -174,14 +175,14 @@ export class ArchitectureService {
       .where(and(eq(fileSymbols.projectId, projectId), eq(fileSymbols.exported, true), isNull(fileSymbols.container)))
       .all()
       .filter((s) => code.has(s.path));
-    const outline = buildOutline({ files: facts.all, imports: facts.imports, packages: facts.packages, exported });
+    const input = { files: facts.all, imports: facts.imports, packages: facts.packages, exported };
     // read here either way, so a README the data controls keep back is reported as withheld; buildPrompt decides what goes
     const readme = (await readmeDraft(this.deps.rootOf(projectId))).text;
 
     const answerTokens = Math.min(ANSWER_TOKENS, Math.floor(settings.contextTokens / 2));
-    const probe = buildPrompt({ outline, readme, instructions, policy, budgetTokens: Number.MAX_SAFE_INTEGER, answerTokens });
+    const probe = buildPrompt({ outline: buildOutline(input), readme, instructions, policy, budgetTokens: Number.MAX_SAFE_INTEGER, answerTokens });
     const budget = settings.contextTokens - answerTokens - estimateTokens(probe.system) - RETRY_NOTE_TOKENS - 50;
-    const prompt = buildPrompt({ outline, readme, instructions, policy, budgetTokens: budget, answerTokens });
+    const { prompt } = fittedPrompt(input, { readme, instructions, policy, budgetTokens: budget, answerTokens });
 
     const provider = await models.provider();
     const started = this.now();

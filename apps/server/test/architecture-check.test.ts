@@ -77,6 +77,60 @@ describe("checking a proposal against the code", () => {
     ]);
   });
 
+  it("reads an arrow that names a component by its path or its label, and reports each unknown end once", () => {
+    const c = checkProposal(
+      proposal({
+        nodes: [node("server", "api"), node("db", "store", { label: "Order Store" }), node("log", "lib")],
+        edges: [
+          { from: "api", to: "order_store" },
+          { from: "store", to: "lib" },
+          { from: "server", to: "web" },
+          { from: "web", to: "server" },
+        ],
+      }),
+      facts(),
+    );
+    expect(c.edges.filter((e) => !e.addedByBuddy).map((e) => `${e.from}>${e.to}:${e.origin}`)).toEqual(["server>db:detected", "db>log:detected"]);
+    expect(c.adjustments).toContain('2 arrows to "web", which isn\'t a component, were left out.');
+    expect(c.adjustments.filter((a) => a.includes('"web"'))).toHaveLength(1);
+  });
+
+  it("gives a folder to one component only, so imports inside it never show as arrows between components", () => {
+    const c = checkProposal(
+      proposal({
+        nodes: [node("server", "api"), node("routes", "api/"), node("payments", "API"), node("store", "store")],
+        edges: [
+          { from: "server", to: "routes" },
+          { from: "routes", to: "store" },
+        ],
+      }),
+      facts(),
+    );
+    expect(c.nodes.map((n) => [n.id, n.path, n.files])).toEqual([["server", "api", 3], ["routes", null, 0], ["payments", null, 0], ["store", "store", 2]]);
+    expect(c.coverage.inComponents).toBe(5);
+    expect(c.adjustments).toContain('ROUTES and PAYMENTS were given "api", which is already the path of SERVER. The code can\'t tell their files apart, so only SERVER keeps it.');
+    expect(c.edges.find((e) => e.from === "server" && e.to === "routes")).toMatchObject({ origin: "inferred", imports: 0 });
+    expect(c.edges.find((e) => e.from === "routes" && e.to === "store")).toMatchObject({ origin: "inferred", imports: 0 });
+    expect(c.edges.filter((e) => e.origin === "detected").every((e) => e.from === "server" && e.to === "store")).toBe(true);
+  });
+
+  it("shows as evidence imports from as many different files as it can", () => {
+    const many = facts({
+      files: [...facts().files, "store/a.ts", "store/b.ts", "store/c.ts"],
+      imports: [
+        { from: "api/routes.ts", to: "store/a.ts" },
+        { from: "api/routes.ts", to: "store/b.ts" },
+        { from: "api/routes.ts", to: "store/c.ts" },
+        { from: "api/routes.ts", to: "store/db.ts" },
+        { from: "api/routes.ts", to: "store/orders.ts" },
+        { from: "api/server.ts", to: "store/db.ts" },
+      ],
+    });
+    const c = checkProposal(proposal({ nodes: [node("api", "api"), node("store", "store")], edges: [{ from: "api", to: "store" }] }), many);
+    expect(c.edges[0]!.imports).toBe(6);
+    expect(c.edges[0]!.evidence.map((e) => `${e.from}>${e.to}`)).toEqual(["api/routes.ts>store/a.ts", "api/server.ts>store/db.ts", "api/routes.ts>store/b.ts", "api/routes.ts>store/c.ts", "api/routes.ts>store/db.ts"]);
+  });
+
   it("keeps paths that are in the project, matching their case, and removes the rest with a reason", () => {
     const c = checkProposal(proposal({ nodes: [node("api", "./API/"), node("ghost", "services/ghost"), node("docs", "docs"), node("readme", "README.md")] }), facts());
     expect(c.nodes.map((n) => [n.id, n.path, n.pathKind, n.files])).toEqual([
@@ -109,6 +163,20 @@ describe("checking a proposal against the code", () => {
     expect(c.edges[1]).toMatchObject({ from: "api", to: "redis", origin: "inferred" });
     expect(c.adjustments).toContain("REDIS: no file imports ioredis, so nothing in the code confirms it.");
     expect(c.adjustments).toContain("STRIPE: no file imports stripe-js, so it was removed.");
+  });
+
+  it("confirms nothing by packages on a component that is a folder or file: its own imports already count", () => {
+    const c = checkProposal(proposal({ nodes: [node("api", "api", { packages: ["better-sqlite3"] }), node("store", "store")] }), facts());
+    expect(c.nodes[0]!.packages).toEqual([]);
+    // store/db.ts imports better-sqlite3, which must not make it a user of the API
+    expect(c.edges.map((e) => [e.from, e.to])).toEqual([["api", "store"]]);
+  });
+
+  it("adds one arrow for two components that import each other, the way most imports go", () => {
+    const both = facts({ imports: [...facts().imports, { from: "lib/log.ts", to: "store/orders.ts" }, { from: "lib/log.ts", to: "store/db.ts" }] });
+    const c = checkProposal(proposal({ nodes: [node("store", "store"), node("log", "lib")] }), both);
+    expect(c.edges.map((e) => [e.from, e.to, e.imports])).toEqual([["log", "store", 2]]);
+    expect(staleness({ nodes: c.nodes, edges: c.edges, basis: c.basis }, both)).toBeNull();
   });
 
   it("turns an arrow around when the code shows it pointing the other way", () => {

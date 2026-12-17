@@ -15,6 +15,7 @@ const SHOP: Record<string, string> = {
   "store/orders.ts": 'import { db } from "./db";\nexport function saveOrder() { return db; }\n',
   "web/main.ts": "export function render() { return 1; }\n",
   "lib/log.ts": "export function log() { return 1; }\n",
+  "tools/report.py": "import os\nimport json\nfrom collections import Counter\nimport requests\n\ndef report():\n    return Counter(os.listdir())\n",
   ".env": "STRIPE_KEY=sk_live_abc\n",
 };
 
@@ -97,7 +98,7 @@ describe("architecture diagram", () => {
 
     const { diagram, failure } = await settled();
     expect(failure).toBeNull();
-    expect(diagram).toMatchObject({ model: "tiny", instructions: null, explanation: PROPOSAL.explanation, stale: null, coverage: { codeFiles: 7, inComponents: 6 } });
+    expect(diagram).toMatchObject({ model: "tiny", instructions: null, explanation: PROPOSAL.explanation, stale: null, coverage: { codeFiles: 8, inComponents: 6 } });
     const edges = Object.fromEntries(diagram!.edges.map((e) => [`${e.from}>${e.to}`, e]));
     expect(edges["customer>web"]).toMatchObject({ origin: "inferred", imports: 0, addedByBuddy: false });
     expect(edges["web>api"]).toMatchObject({ origin: "inferred", imports: 0 });
@@ -111,7 +112,7 @@ describe("architecture diagram", () => {
     });
     expect(edges["api>stripe"]).toMatchObject({ origin: "detected", imports: 1, evidence: [{ from: "api/pay.ts", to: "stripe", package: true }] });
     expect(diagram!.nodes.find((n) => n.id === "api")).toMatchObject({ path: "api", pathKind: "folder", files: 3 }); // the test file isn't counted
-    expect(diagram!.context).toMatchObject({ local: true, folders: 4, foldersLeftOut: 0, readme: true, codeNames: true, withheld: [], excludedPaths: 0, attempts: 1 });
+    expect(diagram!.context).toMatchObject({ local: true, folders: 5, foldersLeftOut: 0, readme: true, codeNames: true, withheld: [], excludedPaths: 0, attempts: 1 });
   });
 
   it("describes the code to the model by folder, never a secret file, a test or a token", async () => {
@@ -122,6 +123,9 @@ describe("architecture diagram", () => {
     const [chat] = fake.chats();
     const sent = JSON.stringify(chat!.body);
     expect(userMessage(chat!)).toContain("- api: 3 code files (TypeScript). Uses store (2 imports), lib (1 import). Packages: fastify, stripe. Names: charge, routes, createServer.");
+    // Python's own modules are part of the language, not outside packages
+    expect(userMessage(chat!)).toContain("- tools: 1 code file (Python). Packages: requests.");
+    expect(userMessage(chat!)).not.toMatch(/\b(os|json|collections) \(/);
     expect(userMessage(chat!)).toContain('The README begins: "Sells rare oolong tea online."');
     expect(userMessage(chat!)).toContain("The developer asks: Show the payment flow.");
     for (const secret of [".env", "sk_live_abc", "server.test", "hunter2"]) expect(sent).not.toContain(secret);

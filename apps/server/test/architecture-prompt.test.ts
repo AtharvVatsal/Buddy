@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataCategory } from "@buddy/shared";
-import { buildPrompt } from "../src/modules/architecture/prompt";
-import type { Outline } from "../src/modules/architecture/outline";
+import { buildPrompt, fittedPrompt } from "../src/modules/architecture/prompt";
+import type { Outline, OutlineInput } from "../src/modules/architecture/outline";
 
 const outline: Outline = {
   units: [
@@ -62,5 +62,55 @@ describe("what the model is told about the code", () => {
   it("asks for fewer components when the answer has less room", () => {
     expect(buildPrompt(base).system).toContain("at most 20 components");
     expect(buildPrompt({ ...base, answerTokens: 900 }).system).toContain("at most 9 components");
+  });
+});
+
+describe("choosing how finely to describe the project", () => {
+  // a web app with many feature folders, and a server and a database package that are smaller
+  const files = [
+    ...Array.from({ length: 12 }, (_, f) => Array.from({ length: 6 }, (_, i) => `apps/web/src/features/f${f}/x${i}.ts`)).flat(),
+    ...Array.from({ length: 5 }, (_, m) => Array.from({ length: 4 }, (_, i) => `apps/server/src/m${m}/y${i}.ts`)).flat(),
+    "packages/db/src/index.ts",
+  ];
+  const input: OutlineInput = { files: files.map((path) => ({ path, language: "TypeScript", isTest: false })), imports: [], packages: [], exported: [] };
+  const opts = { readme: null, instructions: null, policy: allow(), answerTokens: 2_000 };
+
+  it("splits folders finely when there is room for all of them", () => {
+    const { prompt } = fittedPrompt(input, { ...opts, budgetTokens: 5_000 });
+    expect(prompt.foldersLeftOut).toBe(0);
+    expect(prompt.user).toContain("apps/web/src/features/f0");
+  });
+
+  it("describes every part of the project coarsely rather than only the biggest part finely", () => {
+    const { prompt } = fittedPrompt(input, { ...opts, budgetTokens: 160 });
+    expect(prompt.foldersLeftOut).toBe(0);
+    for (const part of ["apps/web", "apps/server", "packages/db"]) expect(prompt.user).toContain(`- ${part}`);
+  });
+
+  it("shortens each folder's line before describing the project more coarsely", () => {
+    const named: OutlineInput = {
+      ...input,
+      exported: input.files.map((f, i) => ({ path: f.path, name: `exportedName${i}` })),
+    };
+    // all 18 folders fit with three names each (555 tokens), not with five (687); 14 coarser folders fit with five (552)
+    const { prompt } = fittedPrompt(named, { ...opts, budgetTokens: 600 });
+    expect(prompt).toMatchObject({ folders: 18, foldersLeftOut: 0 });
+    for (const line of prompt.user.split("\n").filter((l) => l.startsWith("- "))) expect((line.match(/exportedName/g) ?? []).length).toBeLessThanOrEqual(3);
+  });
+
+  it("lists more folders when nearly all the code is in them, even if a few small ones are left out", () => {
+    // like Django: one package with big and small subpackages; only a coarse split fits whole
+    const big = Array.from({ length: 10 }, (_, f) => Array.from({ length: 30 }, (_, i) => `pkg/a${f}/x${i}.ts`)).flat();
+    const small = Array.from({ length: 10 }, (_, f) => `pkg/b${f}/y.ts`);
+    const one: OutlineInput = { files: [...big, ...small, "tools/run.ts"].map((path) => ({ path, language: "TypeScript", isTest: false })), imports: [], packages: [], exported: [] };
+    const { prompt, outline } = fittedPrompt(one, { ...opts, budgetTokens: 200 });
+    expect(prompt.folders).toBeGreaterThanOrEqual(10);
+    const listed = outline.units.slice(0, prompt.folders).reduce((n, u) => n + u.codeFiles, 0);
+    expect(listed / outline.totalCodeFiles).toBeGreaterThanOrEqual(0.9);
+    expect(prompt.user).toContain("- pkg/a0:");
+  });
+
+  it("still says why when not even one folder fits", () => {
+    expect(() => fittedPrompt(input, { ...opts, budgetTokens: 10 })).toThrow(/context window is too small/);
   });
 });

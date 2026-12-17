@@ -4,7 +4,7 @@ import { layoutArchitecture, smoothPath, type Box } from "./layout";
 
 type Graph = Pick<ArchitectureDiagram, "groups" | "nodes" | "edges">;
 
-const node = (id: string, group: string | null = null, label = id.toUpperCase()) => ({ id, label, kind: "component" as const, description: null, group, path: null, pathKind: null, files: 0, packages: [] });
+const node = (id: string, group: string | null = null, label = id.toUpperCase()) => ({ id, label, kind: "component" as const, description: null, group, path: null, pathKind: null, files: 0, packages: [], role: "part" as const, inside: null });
 const edge = (from: string, to: string, label: string | null = null) => ({ from, to, label, origin: "detected" as const, addedByBuddy: false, imports: 1, evidence: [] });
 
 const graph: Graph = {

@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ArchitectureStateSchema, type ArchitectureState } from "@buddy/shared";
 import { createTestApp, TEST_TOKEN, waitForAnalysisDone, waitForIndexDone, writeFiles, type TestApp } from "./helpers";
@@ -83,7 +84,7 @@ const userMessage = (c: { body: Chat | null }) => c.body!.messages.find((m) => m
 describe("architecture diagram", () => {
   it("says why it can't be made while AI reasoning is off, and makes nothing", async () => {
     await setUp();
-    expect(await state()).toEqual({ diagram: null, generating: null, failure: null, blocked: "AI reasoning is switched off. Switch it on in Settings to make an architecture diagram." });
+    expect(await state()).toEqual({ scope: null, trail: [], diagram: null, generating: null, failure: null, blocked: "AI reasoning is switched off. Switch it on in Settings to make an architecture diagram." });
     const res = await generate();
     expect(res.statusCode).toBe(409);
     expect(fake.chats()).toHaveLength(0);
@@ -98,7 +99,7 @@ describe("architecture diagram", () => {
 
     const { diagram, failure } = await settled();
     expect(failure).toBeNull();
-    expect(diagram).toMatchObject({ model: "tiny", instructions: null, explanation: PROPOSAL.explanation, stale: null, coverage: { codeFiles: 8, inComponents: 6 } });
+    expect(diagram).toMatchObject({ scope: null, madeBy: "model", model: "tiny", instructions: null, explanation: PROPOSAL.explanation, stale: null, coverage: { codeFiles: 8, inComponents: 6 } });
     const edges = Object.fromEntries(diagram!.edges.map((e) => [`${e.from}>${e.to}`, e]));
     expect(edges["customer>web"]).toMatchObject({ origin: "inferred", imports: 0, addedByBuddy: false });
     expect(edges["web>api"]).toMatchObject({ origin: "inferred", imports: 0 });
@@ -112,6 +113,7 @@ describe("architecture diagram", () => {
     });
     expect(edges["api>stripe"]).toMatchObject({ origin: "detected", imports: 1, evidence: [{ from: "api/pay.ts", to: "stripe", package: true }] });
     expect(diagram!.nodes.find((n) => n.id === "api")).toMatchObject({ path: "api", pathKind: "folder", files: 3 }); // the test file isn't counted
+    expect(new Set(diagram!.nodes.map((n) => n.role))).toEqual(new Set(["part"]));
     expect(diagram!.context).toMatchObject({ local: true, folders: 5, foldersLeftOut: 0, readme: true, codeNames: true, withheld: [], excludedPaths: 0, attempts: 1 });
   });
 
@@ -168,6 +170,23 @@ describe("architecture diagram", () => {
     expect(after.diagram!.id).toBe(first.id);
   });
 
+  it("keeps every diagram made, and shows the newest", async () => {
+    await setUp();
+    await t.call({ method: "PUT", url: "/api/model-provider", payload: { enabled: true } });
+    await generate();
+    const first = (await settled()).diagram!;
+    fake.answer = () => ({ ...PROPOSAL, explanation: "The same shop, drawn again." });
+    await generate({ instructions: "again" });
+    const second = await settled();
+    expect(second.diagram).toMatchObject({ explanation: "The same shop, drawn again.", instructions: "again" });
+    expect(second.diagram!.id).not.toBe(first.id);
+    const rows = t.database.db.all<{ id: string; scope: string }>(sql`select id, scope from architecture_views order by created_at, rowid`);
+    expect(rows).toEqual([
+      { id: first.id, scope: "" },
+      { id: second.diagram!.id, scope: "" },
+    ]);
+  });
+
   it("uses a second attempt when the first can't be read", async () => {
     await setUp();
     await t.call({ method: "PUT", url: "/api/model-provider", payload: { enabled: true } });
@@ -175,7 +194,7 @@ describe("architecture diagram", () => {
     fake.answer = () => (++calls === 1 ? { nodes: [{ id: "a" }, { id: "A" }] } : PROPOSAL);
     await generate();
     const { diagram } = await settled();
-    expect(diagram!.context.attempts).toBe(2);
+    expect(diagram!.context!.attempts).toBe(2);
   });
 
   it("refuses a second request while one is being made", async () => {

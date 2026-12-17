@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import { architectureDiagrams, fileImports, files, fileSymbols, type ArchitectureDiagramRow, type BuddyDb } from "@buddy/database";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { architectureViews, fileImports, files, fileSymbols, type ArchitectureViewRow, type BuddyDb } from "@buddy/database";
 import type { AnalysisStatus, ArchitectureDiagram, ArchitectureEdge, ArchitectureGroup, ArchitectureNode, ArchitectureState, DataControls } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 import { isSecretPath } from "../indexing/exclusions";
@@ -62,6 +62,8 @@ export class ArchitectureService {
     const active = this.active.get(projectId);
     const failure = this.failures.get(projectId);
     return {
+      scope: null,
+      trail: [],
       diagram: this.read(projectId),
       generating: active ? { startedAt: new Date(active.startedAt).toISOString() } : null,
       failure: failure ? { message: failure.message, at: new Date(failure.at).toISOString() } : null,
@@ -223,9 +225,11 @@ export class ArchitectureService {
       }
 
       const checked = checkProposal(read.proposal, facts);
-      const row: ArchitectureDiagramRow = {
-        projectId,
+      const row: ArchitectureViewRow = {
         id: randomUUID(),
+        projectId,
+        scope: "",
+        madeBy: "model",
         createdAt: this.now(),
         model: settings.model!,
         promptVersion: PROMPT_VERSION,
@@ -244,26 +248,35 @@ export class ArchitectureService {
           excludedPaths: facts.excluded,
           attempts,
           ms: this.now() - started,
-        } satisfies ArchitectureDiagram["context"]),
+        } satisfies NonNullable<ArchitectureDiagram["context"]>),
         basis: JSON.stringify(checked.basis),
       };
       if (signal.aborted) return;
-      const { projectId: _key, ...rest } = row;
-      db.insert(architectureDiagrams).values(row).onConflictDoUpdate({ target: architectureDiagrams.projectId, set: rest }).run();
+      // a new row: every view is kept, and the newest of a scope is the one shown
+      db.insert(architectureViews).values(row).run();
       return;
     }
     throw AppError.model(`The model didn't give a usable diagram in ${MAX_ATTEMPTS} attempts. The last problem: ${lastProblem}`);
   }
 
-  /** The stored diagram, checked against the code as it is now. */
+  /** The newest stored view of a scope, checked against the code as it is now. */
   private read(projectId: string): ArchitectureDiagram | null {
-    const row = this.deps.db.select().from(architectureDiagrams).where(eq(architectureDiagrams.projectId, projectId)).get();
+    const row = this.deps.db
+      .select()
+      .from(architectureViews)
+      .where(and(eq(architectureViews.projectId, projectId), eq(architectureViews.scope, "")))
+      .orderBy(desc(architectureViews.createdAt), desc(sql`rowid`))
+      .get();
     if (!row) return null;
-    const graph = JSON.parse(row.graph) as Graph;
+    const stored = JSON.parse(row.graph) as Graph;
+    // views stored before components had a role are all parts
+    const graph: Graph = { ...stored, nodes: stored.nodes.map((n) => ({ ...n, role: n.role ?? "part", inside: null })) };
     const basis = JSON.parse(row.basis) as Basis;
     const facts = this.facts(projectId, pathFilter(this.deps.dataControls.get(projectId)));
     return {
       id: row.id,
+      scope: row.scope === "" ? null : row.scope,
+      madeBy: row.madeBy,
       createdAt: new Date(row.createdAt).toISOString(),
       model: row.model,
       instructions: row.instructions,
@@ -271,7 +284,7 @@ export class ArchitectureService {
       ...graph,
       adjustments: JSON.parse(row.adjustments) as string[],
       coverage: JSON.parse(row.coverage) as ArchitectureDiagram["coverage"],
-      context: JSON.parse(row.context) as ArchitectureDiagram["context"],
+      context: row.context === null ? null : (JSON.parse(row.context) as ArchitectureDiagram["context"]),
       stale: staleness({ nodes: graph.nodes, edges: graph.edges, basis }, facts),
     };
   }

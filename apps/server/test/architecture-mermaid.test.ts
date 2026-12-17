@@ -9,12 +9,12 @@ const base: Pick<ArchitectureDiagram, "groups" | "nodes" | "edges" | "createdAt"
     { id: "empty", label: "Nothing here", description: null },
   ],
   nodes: [
-    { id: "api", label: "HTTP API", kind: "interface", description: null, group: "core", path: "apps/server", pathKind: "folder", files: 40, packages: [] },
-    { id: "db", label: "Database", kind: "store", description: null, group: "core", path: "packages/database", pathKind: "folder", files: 5, packages: [] },
-    { id: "sqlite", label: "SQLite", kind: "external", description: null, group: null, path: null, pathKind: null, files: 0, packages: ["better-sqlite3"] },
-    { id: "dev", label: "Developer", kind: "actor", description: null, group: null, path: null, pathKind: null, files: 0, packages: [] },
-    { id: "q", label: "Spool", kind: "queue", description: null, group: null, path: null, pathKind: null, files: 0, packages: [] },
-    { id: "w", label: "Web app", kind: "component", description: null, group: null, path: null, pathKind: null, files: 0, packages: [] },
+    { id: "api", label: "HTTP API", kind: "interface", description: null, group: "core", path: "apps/server", pathKind: "folder", files: 40, packages: [], role: "part", inside: null },
+    { id: "db", label: "Database", kind: "store", description: null, group: "core", path: "packages/database", pathKind: "folder", files: 5, packages: [], role: "part", inside: null },
+    { id: "sqlite", label: "SQLite", kind: "external", description: null, group: null, path: null, pathKind: null, files: 0, packages: ["better-sqlite3"], role: "part", inside: null },
+    { id: "dev", label: "Developer", kind: "actor", description: null, group: null, path: null, pathKind: null, files: 0, packages: [], role: "part", inside: null },
+    { id: "q", label: "Spool", kind: "queue", description: null, group: null, path: null, pathKind: null, files: 0, packages: [], role: "part", inside: null },
+    { id: "w", label: "Web app", kind: "component", description: null, group: null, path: null, pathKind: null, files: 0, packages: [], role: "part", inside: null },
   ],
   edges: [
     { from: "api", to: "db", label: "reads and writes", origin: "detected", addedByBuddy: false, imports: 12, evidence: [] },
@@ -73,6 +73,17 @@ describe("the diagram as Mermaid", () => {
     const out = toMermaid({ ...base, nodes: [{ ...base.nodes[0]!, group: "gone" }], edges: [] }, "shop");
     expect(out).toContain('  n_api(["HTTP API"])');
     expect(out).not.toContain("subgraph");
+  });
+
+  it("draws neighbour boxes like outside systems", () => {
+    const neighbour = { ...base.nodes[0]!, id: "nb_api", label: "HTTP API", group: null, role: "neighbour" as const };
+    const out = toMermaid({ ...base, nodes: [...base.nodes, neighbour] }, "shop");
+    expect(out).toContain("  class n_sqlite,n_nb_api outside");
+  });
+
+  it("says when Buddy drew it from the files, without a model", () => {
+    const out = toMermaid({ ...base, model: null }, "shop");
+    expect(out.split("\n")[0]).toBe("%% Architecture of shop, made by Buddy on 2026-12-17 from the files and the imports between them.");
   });
 
   it("keeps a project or model name from breaking out of its comment line", () => {

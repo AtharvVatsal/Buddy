@@ -149,7 +149,7 @@ export function checkProposal(p: Proposal, facts: CodeFacts): Checked {
     if (missing.length > 0) {
       adjustments.push(packages.length > 0 || n.packages.length === 0 ? `${n.label}: no file imports ${listed(missing)}, so it was removed.` : `${n.label}: no file imports ${listed(missing)}, so nothing in the code confirms it.`);
     }
-    return { id: n.id, label: n.label, kind: n.kind, description: n.description, group: n.group !== null && groupIds.has(n.group) ? n.group : null, path, pathKind, files: 0, packages };
+    return { id: n.id, label: n.label, kind: n.kind, description: n.description, group: n.group !== null && groupIds.has(n.group) ? n.group : null, path, pathKind, files: 0, packages, role: "part", inside: null };
   });
 
   // A path belongs to one component. When the model gives several the same folder, the code can't say which of its

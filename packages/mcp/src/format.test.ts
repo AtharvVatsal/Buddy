@@ -281,16 +281,18 @@ describe("formatImpact", () => {
 describe("formatArchitecture", () => {
   const diagram: ArchitectureDiagram = {
     id: "d1",
+    scope: null,
+    madeBy: "model",
     createdAt: "2026-12-17T10:00:00.000Z",
     model: "mistral:latest",
     instructions: null,
     explanation: "An online tea shop.",
     groups: [{ id: "backend", label: "Backend", description: null }],
     nodes: [
-      { id: "api", label: "HTTP API", kind: "interface", description: "Takes orders.", group: "backend", path: "api", pathKind: "folder", files: 3, packages: [] },
-      { id: "store", label: "Order store", kind: "store", description: null, group: "backend", path: "store/db.ts", pathKind: "file", files: 1, packages: [] },
-      { id: "stripe", label: "Stripe", kind: "external", description: null, group: null, path: null, pathKind: null, files: 0, packages: ["stripe"] },
-      { id: "web", label: "Web page", kind: "interface", description: null, group: null, path: null, pathKind: null, files: 0, packages: [] },
+      { id: "api", label: "HTTP API", kind: "interface", description: "Takes orders.", group: "backend", path: "api", pathKind: "folder", files: 3, packages: [], role: "part", inside: null },
+      { id: "store", label: "Order store", kind: "store", description: null, group: "backend", path: "store/db.ts", pathKind: "file", files: 1, packages: [], role: "part", inside: null },
+      { id: "stripe", label: "Stripe", kind: "external", description: null, group: null, path: null, pathKind: null, files: 0, packages: ["stripe"], role: "part", inside: null },
+      { id: "web", label: "Web page", kind: "interface", description: null, group: null, path: null, pathKind: null, files: 0, packages: [], role: "part", inside: null },
     ],
     edges: [
       { from: "api", to: "store", label: "saves orders", origin: "detected", addedByBuddy: false, imports: 2, evidence: [{ from: "api/routes.ts", to: "store/db.ts", package: false }] },
@@ -304,7 +306,7 @@ describe("formatArchitecture", () => {
   };
 
   it("lists components with their paths and every arrow with whether the code shows it", () => {
-    expect(formatArchitecture({ diagram, generating: null, failure: null, blocked: null })).toBe(
+    expect(formatArchitecture({ scope: null, trail: [], diagram, generating: null, failure: null, blocked: null })).toBe(
       [
         "# Architecture diagram",
         "Made by Buddy on 2026-12-17 with mistral:latest. Components and descriptions are the model's reading of the code; each arrow says whether the code's imports show it.",
@@ -328,12 +330,12 @@ describe("formatArchitecture", () => {
   });
 
   it("says when it may be out of date, and when there is none yet", () => {
-    expect(formatArchitecture({ diagram: { ...diagram, stale: "HTTP API no longer imports Order store." }, generating: null, failure: null, blocked: null })).toContain(
+    expect(formatArchitecture({ scope: null, trail: [], diagram: { ...diagram, stale: "HTTP API no longer imports Order store." }, generating: null, failure: null, blocked: null })).toContain(
       "Out of date: HTTP API no longer imports Order store. The developer can make a new one on Buddy's Codebase page.",
     );
-    expect(formatArchitecture({ diagram: null, generating: null, failure: null, blocked: null })).toBe(
+    expect(formatArchitecture({ scope: null, trail: [], diagram: null, generating: null, failure: null, blocked: null })).toBe(
       "No architecture diagram has been made for this project yet. The developer can make one on Buddy's Codebase page; use buddy_get_project_overview and buddy_get_related_files meanwhile.",
     );
-    expect(formatArchitecture({ diagram: null, generating: { startedAt: "2026-12-17T10:00:00.000Z" }, failure: null, blocked: null })).toContain("One is being made now; ask again in a minute.");
+    expect(formatArchitecture({ scope: null, trail: [], diagram: null, generating: { startedAt: "2026-12-17T10:00:00.000Z" }, failure: null, blocked: null })).toContain("One is being made now; ask again in a minute.");
   });
 });

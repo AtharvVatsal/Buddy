@@ -243,7 +243,7 @@ function WithDiagram({ state: s, diagram, projectId, projectName, missing }: { s
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="pt-1.5 text-[13px] text-muted">
-          Made {timeAgo(diagram.createdAt)} with {diagram.model}
+          Made {timeAgo(diagram.createdAt)} {diagram.model === null ? "by Buddy from the files" : `with ${diagram.model}`}
         </p>
         <div className="flex flex-wrap items-start gap-2">
           <Exports diagram={diagram} projectName={projectName} layout={layout} />

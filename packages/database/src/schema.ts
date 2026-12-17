@@ -762,30 +762,40 @@ export const kbMessages = sqliteTable(
 );
 
 /**
- * The latest architecture diagram of each project. Made on request with the configured model and checked against
- * the code; a new one replaces it only once it has been made, so a failed attempt never loses the last good one.
+ * Architecture views of each project: the overview (scope "") and the inside of components (scope = the folder).
+ * Every view made is kept; the newest of a scope is the one shown. A new one is written only once it has been made,
+ * so a failed attempt never loses the last good one.
  */
-export const architectureDiagrams = sqliteTable("architecture_diagrams", {
-  projectId: text("project_id")
-    .primaryKey()
-    .references(() => projects.id, { onDelete: "cascade" }),
-  id: text("id").notNull(),
-  createdAt: integer("created_at").notNull(),
-  model: text("model").notNull(),
-  promptVersion: text("prompt_version").notNull(),
-  /** What the developer asked for when generating it, if anything. */
-  instructions: text("instructions"),
-  explanation: text("explanation").notNull(),
-  /** JSON: the checked groups, nodes and edges. */
-  graph: text("graph").notNull(),
-  /** JSON list: what Buddy changed in the model's proposal, in words. */
-  adjustments: text("adjustments").notNull(),
-  /** JSON: code files and how many are in a component. */
-  coverage: text("coverage").notNull(),
-  /** JSON: what was sent (counts and switches, never the text) and how long it took. */
-  context: text("context").notNull(),
-  /** JSON: what the code showed that wasn't drawn, to tell later changes from what was left out on purpose. */
-  basis: text("basis").notNull(),
-});
+export const architectureViews = sqliteTable(
+  "architecture_views",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** "" for the overview, otherwise the project folder whose inside this is. */
+    scope: text("scope").notNull(),
+    /** "model": proposed by the configured model and checked; "buddy": drawn by Buddy from the files alone. */
+    madeBy: text("made_by", { enum: ["model", "buddy"] }).notNull(),
+    createdAt: integer("created_at").notNull(),
+    /** Null when Buddy drew it without a model. */
+    model: text("model"),
+    promptVersion: text("prompt_version"),
+    /** What the developer asked for when generating it, if anything. */
+    instructions: text("instructions"),
+    explanation: text("explanation").notNull(),
+    /** JSON: the checked groups, nodes and edges. */
+    graph: text("graph").notNull(),
+    /** JSON list: what Buddy changed in the model's proposal, in words. */
+    adjustments: text("adjustments").notNull(),
+    /** JSON: code files and how many are in a component. */
+    coverage: text("coverage").notNull(),
+    /** JSON: what was sent (counts and switches, never the text) and how long it took; null when nothing was sent. */
+    context: text("context"),
+    /** JSON: what the code showed that wasn't drawn, to tell later changes from what was left out on purpose. */
+    basis: text("basis").notNull(),
+  },
+  (t) => [index("architecture_views_scope_idx").on(t.projectId, t.scope, t.createdAt)],
+);
 
-export type ArchitectureDiagramRow = typeof architectureDiagrams.$inferSelect;
+export type ArchitectureViewRow = typeof architectureViews.$inferSelect;

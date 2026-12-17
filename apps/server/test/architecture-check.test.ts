@@ -224,10 +224,10 @@ describe("checking a proposal against the code", () => {
   });
 
   it("keeps to the limits, saying what was cut", () => {
-    const many = Array.from({ length: 30 }, (_, i) => node(`n${i}`, null));
+    const many = Array.from({ length: 36 }, (_, i) => node(`n${i}`, null));
     const c = checkProposal(proposal({ nodes: many }), facts());
-    expect(c.nodes).toHaveLength(24);
-    expect(c.adjustments).toContain("The model proposed 30 components; the first 24 are shown.");
+    expect(c.nodes).toHaveLength(30);
+    expect(c.adjustments).toContain("The model proposed 36 components; the first 30 are shown.");
   });
 });
 

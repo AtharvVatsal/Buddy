@@ -32,16 +32,21 @@ export function Details({ diagram, selected, onSelect, onOpenFile }: Props) {
 }
 
 function About({ diagram: d }: { diagram: ArchitectureDiagram }) {
-  const c = d.context;
-  const sent = [`${plural(c.folders, "folder description")}`, ...(c.readme ? ["the README's opening"] : []), ...(c.codeNames ? ["exported and package names"] : [])];
   const detected = d.edges.filter((e) => e.origin === "detected").length;
   return (
     <>
-      <section>
-        <h3 className="text-[13px] font-semibold text-fg">In the model's words</h3>
-        {d.explanation ? <p className="mt-1 text-muted">{d.explanation}</p> : <p className="mt-1 text-faint">The model gave no overview.</p>}
-        {d.instructions ? <p className="mt-2 text-faint">You asked: {d.instructions}</p> : null}
-      </section>
+      {d.madeBy === "buddy" ? (
+        <section>
+          <h3 className="text-[13px] font-semibold text-fg">How it was made</h3>
+          <p className="mt-1 text-muted">{d.explanation}</p>
+        </section>
+      ) : (
+        <section>
+          <h3 className="text-[13px] font-semibold text-fg">In the model's words</h3>
+          {d.explanation ? <p className="mt-1 text-muted">{d.explanation}</p> : <p className="mt-1 text-faint">The model gave no overview.</p>}
+          {d.instructions ? <p className="mt-2 text-faint">You asked: {d.instructions}</p> : null}
+        </section>
+      )}
 
       <section>
         <h3 className="text-[13px] font-semibold text-fg">Checked against the code</h3>
@@ -64,19 +69,34 @@ function About({ diagram: d }: { diagram: ArchitectureDiagram }) {
         </section>
       ) : null}
 
+      <Sent context={d.context} />
+    </>
+  );
+}
+
+function Sent({ context: c }: { context: ArchitectureDiagram["context"] }) {
+  if (!c) {
+    return (
       <section className="text-faint">
         <h3 className="text-[13px] font-semibold text-fg">What was sent</h3>
-        <p className="mt-1">
-          Sent to {c.local ? "a model on this computer" : "a cloud model"}: {sent.join(", ")}.
-          {c.withheld.length > 0 ? ` Kept back by the data controls: ${listed(c.withheld.map((w: DataCategory) => CATEGORY_LABELS[w].toLowerCase()))}.` : ""}
-          {c.foldersLeftOut > 0 ? ` ${sentence(plural(c.foldersLeftOut, "smaller folder"))} didn't fit the model's context window.` : ""}
-          {c.excludedPaths > 0 ? ` ${sentence(plural(c.excludedPaths, "code file"))} left out as secret-looking or excluded.` : ""}
-        </p>
-        <p className="mt-1">
-          Took {Math.max(1, Math.round(c.ms / 1000))} s{c.attempts > 1 ? ` and ${c.attempts} attempts` : ""}.
-        </p>
+        <p className="mt-1">Nothing was sent to a model: Buddy drew it from the file index and the imports it found.</p>
       </section>
-    </>
+    );
+  }
+  const sent = [`${plural(c.folders, "folder description")}`, ...(c.readme ? ["the README's opening"] : []), ...(c.codeNames ? ["exported and package names"] : [])];
+  return (
+    <section className="text-faint">
+      <h3 className="text-[13px] font-semibold text-fg">What was sent</h3>
+      <p className="mt-1">
+        Sent to {c.local ? "a model on this computer" : "a cloud model"}: {sent.join(", ")}.
+        {c.withheld.length > 0 ? ` Kept back by the data controls: ${listed(c.withheld.map((w: DataCategory) => CATEGORY_LABELS[w].toLowerCase()))}.` : ""}
+        {c.foldersLeftOut > 0 ? ` ${sentence(plural(c.foldersLeftOut, "smaller folder"))} didn't fit the model's context window.` : ""}
+        {c.excludedPaths > 0 ? ` ${sentence(plural(c.excludedPaths, "code file"))} left out as secret-looking or excluded.` : ""}
+      </p>
+      <p className="mt-1">
+        Took {Math.max(1, Math.round(c.ms / 1000))} s{c.attempts > 1 ? ` and ${c.attempts} attempts` : ""}.
+      </p>
+    </section>
   );
 }
 

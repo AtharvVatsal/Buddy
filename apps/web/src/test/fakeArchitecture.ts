@@ -5,6 +5,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 export function makeArchitectureDiagram(over: Partial<ArchitectureDiagram> = {}): ArchitectureDiagram {
   return {
     id: "d1",
+    scope: null,
+    madeBy: "model",
     createdAt: new Date(Date.now() - 2 * 3600_000).toISOString(),
     model: "mistral:latest",
     instructions: null,
@@ -14,11 +16,11 @@ export function makeArchitectureDiagram(over: Partial<ArchitectureDiagram> = {})
       { id: "frontend", label: "Frontend", description: null },
     ],
     nodes: [
-      { id: "customer", label: "Customer", kind: "actor", description: null, group: null, path: null, pathKind: null, files: 0, packages: [] },
-      { id: "web", label: "Web page", kind: "interface", description: "What customers see.", group: "frontend", path: "web", pathKind: "folder", files: 1, packages: [] },
-      { id: "api", label: "HTTP API", kind: "interface", description: "Takes orders.", group: "backend", path: "api", pathKind: "folder", files: 3, packages: [] },
-      { id: "store", label: "Order store", kind: "store", description: "Keeps orders.", group: "backend", path: "store", pathKind: "folder", files: 2, packages: [] },
-      { id: "stripe", label: "Stripe", kind: "external", description: "Takes payments.", group: null, path: null, pathKind: null, files: 0, packages: ["stripe"] },
+      { id: "customer", label: "Customer", kind: "actor", description: null, group: null, path: null, pathKind: null, files: 0, packages: [], role: "part", inside: null },
+      { id: "web", label: "Web page", kind: "interface", description: "What customers see.", group: "frontend", path: "web", pathKind: "folder", files: 1, packages: [], role: "part", inside: null },
+      { id: "api", label: "HTTP API", kind: "interface", description: "Takes orders.", group: "backend", path: "api", pathKind: "folder", files: 3, packages: [], role: "part", inside: null },
+      { id: "store", label: "Order store", kind: "store", description: "Keeps orders.", group: "backend", path: "store", pathKind: "folder", files: 2, packages: [], role: "part", inside: null },
+      { id: "stripe", label: "Stripe", kind: "external", description: "Takes payments.", group: null, path: null, pathKind: null, files: 0, packages: ["stripe"], role: "part", inside: null },
     ],
     edges: [
       { from: "customer", to: "web", label: "browses", origin: "inferred", addedByBuddy: false, imports: 0, evidence: [] },
@@ -45,7 +47,7 @@ export function makeArchitectureDiagram(over: Partial<ArchitectureDiagram> = {})
   };
 }
 
-export const architectureState = (over: Partial<ArchitectureState> = {}): ArchitectureState => ({ diagram: makeArchitectureDiagram(), generating: null, failure: null, blocked: null, ...over });
+export const architectureState = (over: Partial<ArchitectureState> = {}): ArchitectureState => ({ scope: null, trail: [], diagram: makeArchitectureDiagram(), generating: null, failure: null, blocked: null, ...over });
 
 export interface FakeArchitecture {
   state: ArchitectureState;

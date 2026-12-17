@@ -12,7 +12,10 @@ import { DATA_CATEGORIES } from "./model-provider";
 export const ARCHITECTURE_KINDS = ["component", "interface", "store", "queue", "external", "actor"] as const;
 export type ArchitectureKind = (typeof ARCHITECTURE_KINDS)[number];
 
-export const ARCHITECTURE_LIMITS = { groups: 8, nodes: 24, edges: 40, label: 60, description: 240, explanation: 1_500, instructions: 500 } as const;
+export const ARCHITECTURE_LIMITS = { groups: 8, nodes: 30, edges: 60, label: 60, description: 240, explanation: 1_500, instructions: 500 } as const;
+
+/** A folder with at most this many code files is drawn by Buddy from its files when opened, without a model. */
+export const FILE_VIEW_MAX = 12;
 
 /** Ids are short lowercase words so they can be used as-is in Mermaid and in DOM ids. */
 export const ARCHITECTURE_ID = /^[a-z][a-z0-9_]{0,39}$/;
@@ -37,6 +40,10 @@ export const ArchitectureNodeSchema = z.object({
   files: z.number().int().nonnegative(),
   /** For an outside system: the packages the code imports it through. Checked against the import graph. */
   packages: z.array(z.string()),
+  /** part: a component of this view; neighbour: a component of the level above that the opened folder imports or is imported by. */
+  role: z.enum(["part", "neighbour"]),
+  /** Whether it can be opened, and how its inside is made: by Buddy from the files, or by the model. Null when it has no inside. */
+  inside: z.enum(["model", "buddy"]).nullable(),
 });
 export type ArchitectureNode = z.infer<typeof ArchitectureNodeSchema>;
 
@@ -66,8 +73,13 @@ export type ArchitectureEdge = z.infer<typeof ArchitectureEdgeSchema>;
 
 export const ArchitectureDiagramSchema = z.object({
   id: z.string(),
+  /** Null for the overview, otherwise the folder whose inside this is. */
+  scope: z.string().nullable(),
+  /** model: proposed by the configured model and checked by Buddy; buddy: drawn by Buddy from the files and imports alone. */
+  madeBy: z.enum(["model", "buddy"]),
   createdAt: z.string().datetime(),
-  model: z.string(),
+  /** Null when Buddy drew it without a model. */
+  model: z.string().nullable(),
   /** What the developer asked for when generating, if anything. */
   instructions: z.string().nullable(),
   /** The model's short overview of the system. */
@@ -79,7 +91,7 @@ export const ArchitectureDiagramSchema = z.object({
   adjustments: z.array(z.string()),
   /** How much of the code the components cover: code files (tests, examples and build output aside) and how many are in one. */
   coverage: z.object({ codeFiles: z.number().int().nonnegative(), inComponents: z.number().int().nonnegative() }),
-  /** What was sent to make it; never the text itself. */
+  /** What was sent to make it, never the text itself; null when nothing was sent (Buddy drew it). */
   context: z.object({
     local: z.boolean(),
     /** Folders described to the model, and how many smaller ones didn't fit. */
@@ -93,13 +105,17 @@ export const ArchitectureDiagramSchema = z.object({
     excludedPaths: z.number().int().nonnegative(),
     attempts: z.number().int().positive(),
     ms: z.number().int().nonnegative(),
-  }),
+  }).nullable(),
   /** Why it may no longer match the code, or null while it does. */
   stale: z.string().nullable(),
 });
 export type ArchitectureDiagram = z.infer<typeof ArchitectureDiagramSchema>;
 
 export const ArchitectureStateSchema = z.object({
+  /** Null for the overview, otherwise the folder whose inside is asked for. */
+  scope: z.string().nullable(),
+  /** The levels above this one, from the overview down: each a link back (path null for the overview). Empty for the overview. */
+  trail: z.array(z.object({ label: z.string(), path: z.string().nullable() })),
   diagram: ArchitectureDiagramSchema.nullable(),
   /** Set while a diagram is being made for the project. */
   generating: z.object({ startedAt: z.string().datetime() }).nullable(),
@@ -110,8 +126,15 @@ export const ArchitectureStateSchema = z.object({
 });
 export type ArchitectureState = z.infer<typeof ArchitectureStateSchema>;
 
+/** A project folder, as the file index writes it. */
+const ScopePathSchema = z.string().min(1).max(1024);
+
+/** Which view to read: the overview, or the inside of a folder. */
+export const ArchitectureQuerySchema = z.object({ path: ScopePathSchema.optional() }).strict();
+export type ArchitectureQuery = z.infer<typeof ArchitectureQuerySchema>;
+
 export const GenerateArchitectureSchema = z
-  .object({ instructions: z.string().trim().max(ARCHITECTURE_LIMITS.instructions).optional() })
+  .object({ path: ScopePathSchema.optional(), instructions: z.string().trim().max(ARCHITECTURE_LIMITS.instructions).optional() })
   .strict();
 export type GenerateArchitecture = z.infer<typeof GenerateArchitectureSchema>;
 
@@ -141,8 +164,9 @@ const SHAPES: Record<ArchitectureKind, [string, string]> = {
  * arrows are solid, inferred ones dashed. No click links: a project path means nothing outside this computer.
  */
 export function toMermaid(d: Pick<ArchitectureDiagram, "groups" | "nodes" | "edges" | "createdAt" | "model">, projectName: string): string {
+  const how = d.model === null ? "from the files and the imports between them" : `with ${d.model.replace(/[\r\n]+/g, " ")}`;
   const lines = [
-    `%% Architecture of ${projectName.replace(/[\r\n]+/g, " ")}, made by Buddy on ${d.createdAt.slice(0, 10)} with ${d.model.replace(/[\r\n]+/g, " ")}.`,
+    `%% Architecture of ${projectName.replace(/[\r\n]+/g, " ")}, made by Buddy on ${d.createdAt.slice(0, 10)} ${how}.`,
     "%% Solid arrows are imports found in the code; dashed ones are inferred and not shown in the code.",
     "flowchart TD",
   ];
@@ -163,7 +187,8 @@ export function toMermaid(d: Pick<ArchitectureDiagram, "groups" | "nodes" | "edg
     const arrow = e.origin === "detected" ? "-->" : "-.->";
     lines.push(`  n_${e.from} ${arrow}${e.label ? `|"${escapeMermaidText(e.label)}"|` : ""} n_${e.to}`);
   }
-  const external = d.nodes.filter((n) => n.kind === "external").map((n) => `n_${n.id}`);
+  // neighbours stand for components of the level above, so they are drawn like outside systems
+  const external = d.nodes.filter((n) => n.kind === "external" || n.role === "neighbour").map((n) => `n_${n.id}`);
   if (external.length > 0) {
     lines.push("  classDef outside stroke-dasharray: 4 3");
     lines.push(`  class ${external.join(",")} outside`);

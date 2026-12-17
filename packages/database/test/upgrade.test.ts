@@ -94,6 +94,46 @@ describe("upgrading a database left by an older Buddy", () => {
     openDatabase(file).close();
   });
 
+  it("keeps an architecture diagram made before views existed", () => {
+    // 20 migrations: the state at which each project had at most one diagram, in architecture_diagrams
+    const file = databaseAt(20);
+    const before = new Database(file);
+    before
+      .prepare(
+        `insert into architecture_diagrams (project_id, id, created_at, model, prompt_version, instructions, explanation, graph, adjustments, coverage, context, basis)
+         values ('p1', 'd1', 5, 'mistral:latest', 'architecture-4', 'show the store', 'A tea shop.', ?, '["a change"]', '{"codeFiles":8,"inComponents":6}', '{"local":true}', '{"undrawn":[]}')`,
+      )
+      .run(JSON.stringify({ groups: [], nodes: [{ id: "api" }], edges: [] }));
+    before.close();
+
+    openDatabase(file).close();
+    const raw = new Database(file, { readonly: true });
+    try {
+      const rows = raw.prepare("select * from architecture_views").all();
+      expect(rows).toEqual([
+        {
+          id: "d1",
+          project_id: "p1",
+          scope: "",
+          made_by: "model",
+          created_at: 5,
+          model: "mistral:latest",
+          prompt_version: "architecture-4",
+          instructions: "show the store",
+          explanation: "A tea shop.",
+          graph: JSON.stringify({ groups: [], nodes: [{ id: "api" }], edges: [] }),
+          adjustments: '["a change"]',
+          coverage: '{"codeFiles":8,"inComponents":6}',
+          context: '{"local":true}',
+          basis: '{"undrawn":[]}',
+        },
+      ]);
+      expect(raw.prepare("select name from sqlite_master where name = 'architecture_diagrams'").get()).toBeUndefined();
+    } finally {
+      raw.close();
+    }
+  });
+
   it("deleting an upgraded project still cascades to everything that belongs to it", () => {
     const file = databaseAt(5);
     const handle = openDatabase(file);

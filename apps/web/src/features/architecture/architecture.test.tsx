@@ -45,6 +45,17 @@ describe("architecture on the Codebase page", () => {
     expect(within(panel).getByText(/Sent to a model on this computer: 4 folder descriptions, the README's opening, exported and package names\./)).toBeInTheDocument();
   });
 
+  it("says when Buddy drew a view from the files alone, and that nothing was sent", async () => {
+    open(makeFakeArchitecture({ state: architectureState({ diagram: makeArchitectureDiagram({ madeBy: "buddy", model: null, context: null, explanation: "Made by Buddy from the files in store and the imports between them; no model was used." }) }) }));
+    await diagram();
+    expect(screen.getByText(/Made 2 hours ago by Buddy from the files/)).toBeInTheDocument();
+    const panel = details();
+    expect(within(panel).getByRole("heading", { name: "How it was made" })).toBeInTheDocument();
+    expect(within(panel).getByText("Made by Buddy from the files in store and the imports between them; no model was used.")).toBeInTheDocument();
+    expect(within(panel).getByText("Nothing was sent to a model: Buddy drew it from the file index and the imports it found.")).toBeInTheDocument();
+    expect(within(panel).queryByRole("heading", { name: "In the model's words" })).not.toBeInTheDocument();
+  });
+
   it("shows a selected component's arrows with their evidence, and opens the files behind them", async () => {
     const user = userEvent.setup();
     open();

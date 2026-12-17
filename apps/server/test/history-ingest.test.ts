@@ -159,6 +159,35 @@ describe("collecting a repository's history", () => {
     expect(byShas.get(feature)).toMatchObject({ reachable: true }); // still reachable through the merge
   });
 
+  it("never records a secret-looking file name, and blanks credentials in commit messages", async () => {
+    const dir = repo("shop");
+    const token = `ghp_${"a1B2".repeat(9)}`;
+    const c = commit(dir, `Add config\n\nDeploy with ${token}\npassword=hunter2hunter2`, { ".env": "X=1\n", "config/id_rsa": "key\n", "src/a.ts": "a\n", ".env.example": "X=\n" });
+    const id = await project(dir);
+    await collect(id);
+    const files = db().select().from(kbCommitFiles).where(and(eq(kbCommitFiles.projectId, id), eq(kbCommitFiles.sha, c))).all();
+    expect(files.map((f) => f.path).sort()).toEqual([".env.example", "src/a.ts"]);
+    const stored = commits(id).find((x) => x.sha === c)!;
+    expect(`${stored.subject}\n${stored.body}`).not.toContain(token);
+    expect(stored.body).not.toContain("hunter2hunter2");
+    expect(stored.body).toContain("[redacted]");
+  });
+
+  it("removes secret-looking names and credentials that an older Buddy stored", async () => {
+    const dir = repo("shop");
+    const token = `ghp_${"a1B2".repeat(9)}`;
+    const c = commit(dir, "Start", { "src/a.ts": "a\n" });
+    const id = await project(dir);
+    await collect(id);
+    // as an older Buddy left it
+    db().insert(kbCommitFiles).values({ projectId: id, sha: c, path: "secrets/.env", changeKind: "A", oldPath: null, added: 1, removed: 0 }).run();
+    db().update(kbCommits).set({ body: `uses ${token}` }).where(eq(kbCommits.sha, c)).run();
+    db().update(kbSnapshots).set({ derivedVersion: 4 }).where(eq(kbSnapshots.projectId, id)).run();
+    await collect(id);
+    expect(db().select().from(kbCommitFiles).where(eq(kbCommitFiles.projectId, id)).all().map((f) => f.path)).toEqual(["src/a.ts"]);
+    expect(commits(id)[0]!.body).toBe("uses [redacted]");
+  });
+
   it("is not confused by a detached HEAD or by branch names that look like paths", async () => {
     const dir = repo("shop");
     const a = commit(dir, "a", { "a.ts": "a\n" });

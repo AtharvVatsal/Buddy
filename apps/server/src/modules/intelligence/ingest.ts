@@ -7,6 +7,8 @@ import { rebuildMilestones } from "./milestones";
 import { rebuildRelations } from "./relations";
 import { registerDocs } from "./docs";
 import { resolvePeople } from "./people";
+import { redact } from "./redaction";
+import { isSecretPath } from "../indexing/exclusions";
 import {
   defaultBranch,
   gitVersion,
@@ -58,7 +60,9 @@ const MERGE_BATCH = 50; // each merge is merged again in memory: keep a step sho
  * Version of the rules behind the derived data (co-change counts, fix links…). Raise it when a rule changes or a new
  * kind of derived data is added: the next run of every project then rebuilds it, history changed or not.
  */
-export const DERIVED_VERSION = 4;
+export const DERIVED_VERSION = 5;
+/** From this version on, collection never stores secret-looking paths or credentials in messages; earlier data is scrubbed once. */
+const SCRUBBED_SINCE = 5;
 
 /** A Git read failure, in words for the developer. */
 function describe(r: Extract<GitRead<unknown>, { ok: false }>): string {
@@ -199,6 +203,7 @@ export class HistoryIngestService {
       // derived data depends only on which commits are reachable (and on the rules): rebuild when either changed
       // refs matter too: a new tag adds no commits but can end a milestone
       const previous = this.previousCompleted(projectId);
+      if (known.size > 0 && previous.derivedVersion < SCRUBBED_SINCE) await this.scrub(projectId);
       if (added > 0 || reachabilityChanged > 0 || previous.refsDigest !== digest(refs) || previous.derivedVersion < DERIVED_VERSION) {
         await rebuildCoChange(this.db, projectId);
         stage("co-change");
@@ -234,6 +239,35 @@ export class HistoryIngestService {
     }
   }
 
+  /** Removes what Buddy versions before SCRUBBED_SINCE stored and shouldn't have: secret-looking paths, credentials in messages. */
+  private async scrub(projectId: string): Promise<void> {
+    const secretPaths = this.db
+      .selectDistinct({ path: kbCommitFiles.path })
+      .from(kbCommitFiles)
+      .where(eq(kbCommitFiles.projectId, projectId))
+      .all()
+      .map((r) => r.path)
+      .filter(isSecretPath);
+    for (let i = 0; i < secretPaths.length; i += 500) {
+      const batch = secretPaths.slice(i, i + 500);
+      this.db.transaction(() => {
+        this.db.delete(kbCommitFiles).where(and(eq(kbCommitFiles.projectId, projectId), inArray(kbCommitFiles.path, batch))).run();
+        this.db.delete(kbMergeConflicts).where(and(eq(kbMergeConflicts.projectId, projectId), inArray(kbMergeConflicts.path, batch))).run();
+      });
+    }
+    const rows = this.db.select({ id: kbCommits.id, subject: kbCommits.subject, body: kbCommits.body }).from(kbCommits).where(eq(kbCommits.projectId, projectId)).all();
+    for (let i = 0; i < rows.length; i += this.batchSize * 8) {
+      this.db.transaction(() => {
+        for (const r of rows.slice(i, i + this.batchSize * 8)) {
+          const subject = redact(r.subject);
+          const body = redact(r.body);
+          if (subject.count + body.count > 0) this.db.update(kbCommits).set({ subject: subject.text, body: body.text }).where(eq(kbCommits.id, r.id)).run();
+        }
+      });
+      await new Promise((r) => setImmediate(r));
+    }
+  }
+
   /** The project's latest completed run: its derived-data version (0 before any) and refs digest. */
   private previousCompleted(projectId: string): { derivedVersion: number; refsDigest: string | null } {
     const row = this.db
@@ -262,8 +296,9 @@ export class HistoryIngestService {
         committerIdentityId: identities.idFor(c.committer.name, c.committer.email),
         authoredAt: c.authoredAt,
         committedAt: c.committedAt,
-        subject: c.subject,
-        body: c.body,
+        // a credential pasted into a message is blanked before it is stored, not only before it is sent
+        subject: redact(c.subject).text,
+        body: redact(c.body).text,
         parentCount: c.parents.length,
         isMerge: c.parents.length > 1,
         reachable: true,
@@ -274,7 +309,9 @@ export class HistoryIngestService {
     if (inserted.changes === 0) return 0;
     c.parents.forEach((parentSha, position) => this.db.insert(kbCommitParents).values({ projectId, childSha: c.sha, parentSha, position }).onConflictDoNothing().run());
     for (const f of c.files) {
-      this.db.insert(kbCommitFiles).values({ projectId, sha: c.sha, path: f.path, changeKind: f.changeKind, oldPath: f.oldPath, added: f.added, removed: f.removed }).onConflictDoNothing().run();
+      if (isSecretPath(f.path)) continue; // secret-looking names are never stored (as in the file index)
+      const oldPath = f.oldPath && isSecretPath(f.oldPath) ? null : f.oldPath;
+      this.db.insert(kbCommitFiles).values({ projectId, sha: c.sha, path: f.path, changeKind: f.changeKind, oldPath, added: f.added, removed: f.removed }).onConflictDoNothing().run();
     }
     for (const co of c.coauthors) {
       this.db.insert(kbCommitCoauthors).values({ projectId, sha: c.sha, identityId: identities.idFor(co.name, co.email) }).onConflictDoNothing().run();
@@ -303,7 +340,7 @@ export class HistoryIngestService {
       if (signal.aborted || !r.ok) return;
       this.db.transaction(() => {
         for (const [sha, paths] of r.value) {
-          for (const path of paths) this.db.insert(kbMergeConflicts).values({ projectId, sha, path }).onConflictDoNothing().run();
+          for (const path of paths) if (!isSecretPath(path)) this.db.insert(kbMergeConflicts).values({ projectId, sha, path }).onConflictDoNothing().run();
           this.db.update(kbCommits).set({ mergeConflictsChecked: true }).where(and(eq(kbCommits.projectId, projectId), eq(kbCommits.sha, sha))).run();
         }
       });

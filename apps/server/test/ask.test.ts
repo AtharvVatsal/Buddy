@@ -47,7 +47,8 @@ describe("asking about a project", () => {
     ]);
     expect(out.dropped).toEqual([{ text: "A security audit required it.", reason: "It cited no evidence Buddy supplied (E999)." }]);
     expect(out.cannotTell).toEqual(["Who made the decision."]);
-    expect(out.context).toMatchObject({ local: true, redactions: 1, excludedPaths: 1 });
+    // the token and the .env path never reached storage, so nothing had to be removed on the way out
+    expect(out.context).toMatchObject({ local: true, redactions: 0, excludedPaths: 0 });
     expect(out.claims[0]!.evidence[0]).toMatchObject({ type: "commit" });
 
     const insight = t.database.db.select().from(kbInsights).where(eq(kbInsights.id, out.id)).get()!;

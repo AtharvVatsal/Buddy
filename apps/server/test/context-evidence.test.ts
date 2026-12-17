@@ -69,7 +69,8 @@ describe("building the context for a question", () => {
     expect(ctx.prompt).not.toContain(".env");
     expect(ctx.prompt).not.toContain("ghp_");
     expect(ctx.prompt).toContain("[redacted]");
-    expect(ctx.gate).toMatchObject({ redactions: 1, excludedPaths: 1 });
+    // blanked and left out when the history was collected, so the gate (tested on its own in data-controls) has nothing left to remove
+    expect(ctx.gate).toMatchObject({ redactions: 0, excludedPaths: 0 });
   });
 
   it("sends only the categories the project allows for a cloud endpoint", async () => {

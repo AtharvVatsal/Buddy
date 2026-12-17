@@ -75,6 +75,7 @@ describe("when the history is collected", () => {
     expect(s.collection.limits).toEqual([
       "Only commits that a branch or tag reaches are read: stashes, and commits dropped before Buddy first looked, aren't included.",
       "Merge commits are recorded without file changes of their own.",
+      "Files with secret-looking names (.env, keys, certificates) are never recorded, and keys, tokens and passwords in commit messages are blanked.",
       "Files that change together are counted from commits touching at most 50 files, and only pairs seen in at least 2 commits; renamed files aren't followed.",
       "Milestones are candidates cut by rules (tags, version changes, changelog versions, pauses of 30 days or more), not confirmed releases.",
       "Fixes and reverts are only what commit messages state (fix: subjects, fixes/closes/resolves #n, Fixes: trailers, Git's revert message).",

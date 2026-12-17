@@ -109,3 +109,45 @@ test("a model proposes the architecture; Buddy checks every arrow against the im
     await model.close();
   }
 });
+
+test("goes inside a component, sees its profile and opens its folder", async ({ page }) => {
+  const model = await fakeModel();
+  try {
+    await addProject(buddy.current, makeProject("shop"));
+    await buddy.current.api("/api/model-provider", { method: "PUT", body: { endpoint: model.url, model: "tiny", timeoutSeconds: 30, enabled: true } });
+    await page.goto(`${buddy.current.baseUrl}/codebase`);
+    await page.getByRole("button", { name: "Make a diagram" }).click();
+    const diagram = page.getByRole("group", { name: "Architecture diagram" });
+    await expect(diagram.getByRole("button", { name: /^Login: component in Application, src\/auth\/, 2 code files; can be opened$/ })).toBeVisible({ timeout: 15_000 });
+    expect(model.asked()).toBe(1);
+
+    // Login holds two files, so Buddy draws its inside from them without asking the model
+    await diagram.getByRole("button", { name: /^Login:/ }).dblclick();
+    await expect(page).toHaveURL(/path=src%2Fauth/);
+    const levels = page.getByRole("navigation", { name: "Architecture levels" });
+    await expect(levels.getByText("Login")).toHaveAttribute("aria-current", "page");
+    await expect(diagram.getByRole("button", { name: "login.ts: component, src/auth/login.ts" })).toBeVisible();
+    await expect(diagram.getByRole("button", { name: "HTTP API: around this folder. Opens the level above" })).toBeVisible();
+    await expect(page.getByText(/^Made .+ by Buddy from the files$/)).toBeVisible();
+    expect(model.asked()).toBe(1);
+    await page.screenshot({ path: "test-results/architecture-inside.png", fullPage: true });
+
+    await levels.getByRole("link", { name: "shop" }).click();
+    await expect(page).not.toHaveURL(/path=/);
+    await diagram.getByRole("button", { name: /^Login:/ }).click();
+    const profile = page.getByRole("region", { name: "About Login" });
+    await expect(profile.getByRole("heading", { name: "Size" })).toBeVisible();
+    await expect(profile).toContainText("2 code files");
+    await expect(profile).toContainText("History hasn't been collected for this project.");
+    await expect(profile.getByRole("heading", { name: "In the model's words" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Open the code of Login" }).click();
+    await expect(page).toHaveURL(/view=structure&path=src%2Fauth/);
+    await expect(page.getByRole("heading", { name: "src/auth/" })).toBeVisible();
+    await page.getByRole("button", { name: "src/auth/token.ts" }).click();
+    await expect(page.getByRole("dialog", { name: "src/auth/token.ts" })).toBeVisible();
+    expect(model.asked()).toBe(1);
+  } finally {
+    await model.close();
+  }
+});

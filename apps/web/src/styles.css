@@ -38,9 +38,21 @@
   --color-chart-5: #e58bd0;
   --color-chart-other: #4a5578;
 
+  --radius-control: 8px;
+  --radius-panel: 12px;
+
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  @keyframes shimmer {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 0.9; }
+  }
+}
+
+@theme static {
   /*
    * Architecture layers: one hue per group of a diagram, in the group's order. Strokes and titles use the hue (each
-   * at least 4.5:1 against surface); fills use the soft form under text in fg.
+   * at least 4.5:1 against surface); fills use the soft form under text in fg. Static, because the diagram names
+   * them by number at run time, so Tailwind can't see them in the source and would otherwise leave them out.
    */
   --color-layer-1: #5fa8ff;
   --color-layer-1-soft: #5fa8ff14;
@@ -58,15 +70,6 @@
   --color-layer-7-soft: #c7a27c14;
   --color-layer-8: #9aa8ff;
   --color-layer-8-soft: #9aa8ff14;
-
-  --radius-control: 8px;
-  --radius-panel: 12px;
-
-  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
-  @keyframes shimmer {
-    0%, 100% { opacity: 0.45; }
-    50% { opacity: 0.9; }
-  }
 }
 
 @layer base {

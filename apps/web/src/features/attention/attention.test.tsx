@@ -12,6 +12,8 @@ const item = (over: Partial<AttentionItem> = {}): AttentionItem => ({
   evidence: [{ text: "Use tabs", to: "/memory?m=m1" }],
   action: { label: "Review them", to: "/memory?review=1" },
   at: null,
+  fingerprint: "0123456789abcdef",
+  reopened: null,
   ...over,
 });
 
@@ -66,6 +68,47 @@ describe("the attention list on Overview", () => {
     const before = api.calls.filter((c) => c.url.endsWith("/attention")).length;
     await user.click(s.getByRole("button", { name: "Try again" }));
     expect(api.calls.filter((c) => c.url.endsWith("/attention")).length).toBeGreaterThan(before);
+  });
+});
+
+describe("dismissing an item", () => {
+  const missing = item({ kind: "missing_files", title: "1 note refers to files that no longer exist", fingerprint: "aaaaaaaaaaaaaaaa", evidence: [], action: { label: "Open the first note", to: "/memory?m=m1" } });
+
+  it("dismisses an item with a reason and keeps it findable under Dismissed", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi([project], {}, [], { attention: { items: [item({ kind: "failing_test", tone: "danger", title: "The latest test run failed", evidence: [] }), missing], unavailable: [] } });
+    renderApp("/");
+    const s = await section();
+    await s.findByText("1 note refers to files that no longer exist");
+
+    await user.click(s.getByRole("button", { name: "Dismiss: 1 note refers to files that no longer exist" }));
+    await user.click(s.getByRole("menuitem", { name: "Not useful" }));
+
+    await vi.waitFor(() => expect(api.calls.find((c) => c.method === "POST" && c.url.endsWith("/attention/dismissals"))?.body).toEqual({ kind: "missing_files", fingerprint: "aaaaaaaaaaaaaaaa", reason: "not_useful" }));
+    await vi.waitFor(() => expect(s.queryByText("1 note refers to files that no longer exist")).not.toBeInTheDocument());
+    await user.click(s.getByRole("button", { name: "Show dismissed (1)" }));
+    const dismissed = within(s.getByRole("list", { name: "Dismissed" }));
+    expect(dismissed.getByText("1 note refers to files that no longer exist")).toBeInTheDocument();
+    expect(dismissed.getByText(/Not useful/)).toBeInTheDocument();
+  });
+
+  it("restores a dismissed item", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi([project], {}, [], { attention: { items: [], unavailable: [], dismissed: [{ kind: "missing_files", title: "1 note refers to files that no longer exist", reason: "handled", dismissedAt: new Date().toISOString() }] } });
+    renderApp("/");
+    const s = await section();
+    // a dismissed item is not "nothing to look at": the list says what it hides
+    expect(await s.findByText("Nothing new needs your attention.")).toBeInTheDocument();
+    await user.click(s.getByRole("button", { name: "Show dismissed (1)" }));
+    await user.click(within(s.getByRole("list", { name: "Dismissed" })).getByRole("button", { name: "Restore: 1 note refers to files that no longer exist" }));
+    await vi.waitFor(() => expect(api.calls.some((c) => c.method === "DELETE" && c.url.endsWith("/attention/dismissals/missing_files"))).toBe(true));
+  });
+
+  it("says when an item came back because its evidence changed after you dismissed it", async () => {
+    fakeApi([project], {}, [], { attention: { items: [{ ...missing, reopened: { reason: "handled", dismissedAt: new Date(Date.now() - 3_600_000).toISOString() } }], unavailable: [] } });
+    renderApp("/");
+    const s = await section();
+    expect(await s.findByText(/Back: its evidence changed since you dismissed it/)).toBeInTheDocument();
   });
 });
 

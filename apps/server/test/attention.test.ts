@@ -58,7 +58,7 @@ const sessionIdOf = async (external: string) => {
 
 describe("the attention list", () => {
   it("is empty for a quiet project, and says nothing was unreadable", async () => {
-    expect(await attention()).toEqual({ items: [], unavailable: [] });
+    expect(await attention()).toEqual({ items: [], unavailable: [], dismissed: [] });
   });
 
   it("404s for an unknown project", async () => {
@@ -155,7 +155,7 @@ describe("the attention service on its own", () => {
   it("reports a source it couldn't read instead of failing the whole list", async () => {
     const errors: string[] = [];
     const broken = make([], { changes: { analyze: async () => { throw new Error("git exploded"); } }, onError: (s: string) => errors.push(s) });
-    expect(await broken.list("p")).toEqual({ items: [], unavailable: ["uncommitted changes"] });
+    expect(await broken.list("p")).toEqual({ items: [], unavailable: ["uncommitted changes"], dismissed: [] });
     expect(errors).toEqual(["uncommitted changes"]);
   });
 });

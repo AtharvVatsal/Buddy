@@ -162,6 +162,13 @@
       "when": 1797564731416,
       "tag": "0022_old_energizer",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797604691470,
+      "tag": "0023_chief_stick",
+      "breakpoints": true
     }
   ]
 }

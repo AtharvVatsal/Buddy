@@ -17,6 +17,8 @@ import {
   ModelCheckSchema,
   ModelSettingsSchema,
   ProjectSummarySchema,
+  type AttentionKind,
+  type DismissAttentionInput,
   type ReviewStatus,
   type UpdateDataControls,
   type UpdateIntelligenceState,
@@ -141,6 +143,10 @@ export const api = {
   applyDocSuggestions: (projectId: string, keys: string[]) =>
     request(`/projects/${encodeURIComponent(projectId)}/doc-suggestions`, ApplyDocSuggestionsResultSchema, { method: "POST", body: JSON.stringify({ keys }) }),
   attention: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/attention`, AttentionListSchema),
+  dismissAttention: (projectId: string, input: DismissAttentionInput) =>
+    request(`/projects/${encodeURIComponent(projectId)}/attention/dismissals`, z.undefined(), { method: "POST", body: JSON.stringify(input) }),
+  restoreAttention: (projectId: string, kind: AttentionKind) =>
+    request(`/projects/${encodeURIComponent(projectId)}/attention/dismissals/${encodeURIComponent(kind)}`, z.undefined(), { method: "DELETE" }),
   deliverySummary: (projectId: string, days = 7) => request(`/projects/${encodeURIComponent(projectId)}/deliveries/summary?days=${days}`, DeliverySummarySchema),
   session: (projectId: string, sessionId: string, limit = 2000) =>
     request(`/projects/${encodeURIComponent(projectId)}/sessions/${encodeURIComponent(sessionId)}?limit=${limit}`, SessionDetailSchema),

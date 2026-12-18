@@ -338,6 +338,26 @@ export const appSettings = sqliteTable("app_settings", {
   updatedAt: integer("updated_at").notNull(),
 });
 
+/**
+ * Attention items the developer dismissed. The items themselves are still computed on request; this only remembers
+ * which version of an item (its evidence fingerprint) was dismissed and why, so it stays hidden while that evidence is
+ * unchanged and comes back when it changes. One row per project and kind: dismissing again replaces it.
+ * `kind` and `reason` are validated by the API (`ATTENTION_KINDS`, `ATTENTION_DISMISS_REASONS` in @buddy/shared).
+ */
+export const attentionDismissals = sqliteTable(
+  "attention_dismissals",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    reason: text("reason").notNull(),
+    dismissedAt: integer("dismissed_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.kind] })],
+);
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The project knowledge base.
 // Three layers, all owned by a project and removed with it:

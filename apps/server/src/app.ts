@@ -20,6 +20,7 @@ import { contextPreviewRoutes } from "./modules/context/routes";
 import { ChangeService } from "./modules/codeintel/changes";
 import { AttentionService } from "./modules/attention/service";
 import { attentionRoutes } from "./modules/attention/routes";
+import { DismissalStore } from "./modules/attention/dismissals";
 import { IntelligenceService } from "./modules/intelligence/service";
 import { intelligenceRoutes } from "./modules/intelligence/routes";
 import { HistoryIngestService } from "./modules/intelligence/ingest";
@@ -162,7 +163,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
   const codeQueries = new CodeQueries(database.db);
   const changes = new ChangeService(database.db, (id) => projects.getRootPath(id), codeQueries);
   const docSuggestions = new DocSuggestionService(memory, (id) => projects.getRootPath(id));
-  const attention = new AttentionService({ memory, sessions, changes, onError: (source, err) => app.log.error({ err, source }, "could not read a source for the attention list") });
+  const attention = new AttentionService({ memory, sessions, changes, dismissals: new DismissalStore(database.db), onError: (source, err) => app.log.error({ err, source }, "could not read a source for the attention list") });
   const index = new IndexService(database.db, (id) => projects.getRootPath(id), {
     onError: (err, projectId) => app.log.error({ err, projectId }, "indexing failed"),
     // a fresh index is the moment to (re)read the code

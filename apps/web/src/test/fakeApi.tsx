@@ -300,7 +300,7 @@ export interface FakeAgents {
   /** What `GET /projects/:id/deliveries/summary` answers. */
   deliverySummary: DeliverySummary;
   /** What `GET /projects/:id/attention` answers; "error" makes it fail with a 500. */
-  attention: AttentionList | "error";
+  attention: (Omit<AttentionList, "dismissed"> & { dismissed?: AttentionList["dismissed"] }) | "error";
   /** What `GET /projects/:id/doc-suggestions` answers. Applying turns the chosen keys into unreviewed memories. */
   docSuggestions: DocSuggestionPreview;
   /** The project's collected history, the model settings and the answers (`/intelligence`, `/model-provider`). */
@@ -396,7 +396,19 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       }
       return json({ created, skipped: (body.keys?.length ?? 0) - created }, 201);
     }
-    if (/^\/api\/projects\/[^/]+\/attention$/.test(url)) return agents.attention === "error" ? json({ error: { code: "internal", message: "boom" } }, 500) : json(agents.attention);
+    if (/^\/api\/projects\/[^/]+\/attention$/.test(url)) return agents.attention === "error" ? json({ error: { code: "internal", message: "boom" } }, 500) : json({ dismissed: [], ...agents.attention });
+    if (/^\/api\/projects\/[^/]+\/attention\/dismissals(\/[^/]+)?$/.test(url) && agents.attention !== "error") {
+      const a = agents.attention;
+      if (method === "POST") {
+        const it = a.items.find((i) => i.kind === body.kind);
+        if (!it) return json({ error: { code: "conflict", message: "This item is no longer on the list." } }, 409);
+        agents.attention = { ...a, items: a.items.filter((i) => i !== it), dismissed: [...(a.dismissed ?? []), { kind: it.kind, title: it.title, reason: body.reason, dismissedAt: new Date().toISOString() }] };
+      } else if (method === "DELETE") {
+        const kind = url.split("/").pop();
+        agents.attention = { ...a, dismissed: (a.dismissed ?? []).filter((d) => d.kind !== kind) };
+      }
+      return new Response(null, { status: 204 });
+    }
     if (url === "/api/settings") {
       if (method === "PUT") {
         agents.settings = { privacy: { ...agents.settings.privacy, ...body.privacy }, agents: { ...agents.settings.agents, ...body.agents }, indexing: { ...agents.settings.indexing, ...body.indexing } };

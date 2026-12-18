@@ -13,6 +13,7 @@ export {
   architectureTraces,
   architectureViews,
   appSettings,
+  attentionDismissals,
   contextDeliveries,
   contextDeliveryNotes,
   fileAnalysis,

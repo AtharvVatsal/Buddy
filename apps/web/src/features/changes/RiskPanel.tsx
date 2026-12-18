@@ -1,4 +1,5 @@
 import type { RiskAssessment } from "@buddy/shared";
+import { LEAD_TITLE } from "@/components/ui/lead";
 import { cn } from "@/lib/cn";
 
 const LEVEL: Record<RiskAssessment["level"], { label: string; text: string; bar: string }> = {
@@ -15,11 +16,14 @@ export function RiskPanel({ risk }: { risk: RiskAssessment }) {
   const level = LEVEL[risk.level];
   const fired = risk.factors.filter((f) => f.points > 0);
   const quiet = risk.factors.filter((f) => f.points === 0);
+  // A high level is the screen's lead: no box, the level in the lead type under the attention label.
+  const lead = risk.level === "high";
 
   return (
-    <section aria-labelledby="risk-heading" className="rounded-panel border border-line bg-surface/60 p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <h2 id="risk-heading" className={cn("text-lg font-semibold tracking-tight", level.text)}>
+    <section aria-labelledby="risk-heading" className={lead ? "pb-4" : "rounded-panel border border-line bg-surface/60 p-5"}>
+      {lead ? <p className="text-[14px] font-bold text-danger">Needs your attention</p> : null}
+      <div className={cn("flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1", lead && "mt-2.5 flex-col items-start gap-y-3")}>
+        <h2 id="risk-heading" className={lead ? LEAD_TITLE : cn("text-lg font-semibold tracking-tight", level.text)}>
           {level.label}
         </h2>
         <p className="tabular-nums text-sm text-muted">
@@ -33,11 +37,11 @@ export function RiskPanel({ risk }: { risk: RiskAssessment }) {
         aria-valuemax={100}
         aria-valuenow={risk.score}
         aria-valuetext={`${risk.score} of 100, ${level.label.toLowerCase()}`}
-        className="mt-3 h-1.5 overflow-hidden rounded-full bg-line"
+        className={cn("mt-3 h-1.5 overflow-hidden rounded-full bg-line", lead && "mt-5 max-w-[40rem]")}
       >
         <div className={cn("h-full rounded-full", level.bar)} style={{ width: `${risk.score}%` }} />
       </div>
-      <p className="mt-3 text-[13px] leading-relaxed text-muted">{risk.note}</p>
+      <p className={cn("mt-3 max-w-[64ch] leading-relaxed text-muted", lead ? "text-[15px]" : "text-[13px]")}>{risk.note}</p>
 
       <h3 className="mt-5 text-[13px] font-medium">Why</h3>
       {fired.length === 0 ? (

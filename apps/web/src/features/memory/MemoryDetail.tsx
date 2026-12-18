@@ -96,7 +96,7 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
         </div>
       ) : null}
 
-      <p className="max-w-prose whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.content}</p>
+      <p className="max-w-[64ch] whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.content}</p>
 
       {m.reason ? (
         <section aria-labelledby="memory-why">

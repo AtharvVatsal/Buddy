@@ -34,7 +34,7 @@ export function originText(e: ArchitectureEdge): string {
 export function Details({ projectId, diagram, selected, onSelect, onOpenFile, onOpen, onOpenCode, instead }: Props) {
   const node = selected ? diagram.nodes.find((n) => n.id === selected) : undefined;
   return (
-    <aside aria-label="Diagram details" className="min-w-0 space-y-5 text-[13px] leading-relaxed [overflow-wrap:anywhere]">
+    <aside aria-label="Diagram details" className="min-w-0 space-y-5 text-[14px] leading-relaxed [overflow-wrap:anywhere]">
       {node ? <Component projectId={projectId} diagram={diagram} id={node.id} onSelect={onSelect} onOpenFile={onOpenFile} onOpen={onOpen} onOpenCode={onOpenCode} /> : (instead ?? <About diagram={diagram} />)}
     </aside>
   );

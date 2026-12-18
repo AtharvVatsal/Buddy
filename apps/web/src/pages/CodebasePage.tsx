@@ -80,7 +80,7 @@ function CodebaseContent({ projectId, projectName, missing }: { projectId: strin
         description="What is in this project, and how its parts depend on each other."
         actions={run ? <ReindexButton onStart={() => start.mutate()} disabled={isRunning || start.isPending || missing} /> : null}
       />
-      <div className={view === "architecture" ? "max-w-7xl px-6 py-6 lg:px-10" : "max-w-5xl px-6 py-6 lg:px-10"}>
+      <div className={view === "architecture" ? "px-6 py-6 lg:px-10" : "max-w-5xl px-6 py-6 lg:px-10"}>
         <IndexGate index={index}>
           {({ run, summary }) => (
             <div className="space-y-6">

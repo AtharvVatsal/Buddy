@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { Memory, MemoryCategory, MemoryStatus } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
+import { Lead } from "@/components/ui/lead";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
 import { ContextPreviewDialog } from "@/features/memory/ContextPreview";
@@ -204,21 +205,22 @@ function MemoryContent({ projectId }: { projectId: string }) {
   );
 }
 
+/** The screen's lead while suggested notes wait: the count in large type, and the button that opens review. */
 function ReviewBanner({ count, onReview }: { count: number; onReview: () => void }) {
   return (
-    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-signal/30 bg-signal-soft px-4 py-3">
-      <div className="flex items-start gap-3 text-[13px]">
-        <Inbox className="mt-0.5 size-4 shrink-0 text-signal" aria-hidden />
-        <p>
-          <span className="font-medium text-signal">
-            {count === 1 ? "1 suggested note is" : `${count} suggested notes are`} waiting for your review.
-          </span>{" "}
-          <span className="text-muted">Agents can't see {count === 1 ? "it" : "them"} until you approve.</span>
-        </p>
-      </div>
-      <Button size="sm" onClick={onReview}>
-        Review {count === 1 ? "it" : "them"}
-      </Button>
+    <div role="status">
+      <Lead
+        id="review-lead"
+        label="Needs your attention"
+        title={`${count === 1 ? "1 suggested note is" : `${count} suggested notes are`} waiting for your review.`}
+        actions={
+          <Button variant="signal" onClick={onReview}>
+            Review {count === 1 ? "it" : "them"}
+          </Button>
+        }
+      >
+        <p>Agents can't see {count === 1 ? "it" : "them"} until you approve.</p>
+      </Lead>
     </div>
   );
 }

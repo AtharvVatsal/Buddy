@@ -1,11 +1,12 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Check, ChevronRight, Copy, Download, GitCompareArrows, Loader2, Network, ServerCrash, Sparkles, Trash2, TriangleAlert, Workflow, X } from "lucide-react";
+import { Check, ChevronRight, Copy, Download, GitCompareArrows, Loader2, Network, ServerCrash, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toMermaid, type ArchitectureDiagram, type ArchitectureNode, type ArchitectureState, type ArchitectureTrace, type ArchitectureViewSummary } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Lead } from "@/components/ui/lead";
 import { State } from "@/components/ui/state";
 import { FileInspector } from "@/features/codebase/FileInspector";
 import { ApiClientError } from "@/lib/api";
@@ -172,29 +173,37 @@ function NoDiagram({ state: s, projectId, missing, onShowStructure }: { state: A
   if (s.scope !== null && s.drawnBy === "buddy" && !s.blocked) return <DrawFromFiles scope={s.scope} place={place!} projectId={projectId} />;
   if (s.blocked)
     return (
-      <State
-        icon={Workflow}
+      <Lead
+        id="diagram-blocked"
+        label="Needs your attention"
+        tone="danger"
         title={place === null ? "A diagram can't be made yet" : `The inside of ${place} can't be drawn yet`}
-        action={
-          <div className="flex flex-wrap gap-2">
+        actions={
+          <>
             {/Settings/.test(s.blocked) ? (
-              <Link to="/settings" className="inline-flex h-8 items-center rounded-control bg-primary px-3 text-[13px] font-medium text-canvas hover:bg-primary-strong">
+              <Link to="/settings" className="inline-flex h-9 items-center rounded-control bg-primary px-4 text-[15px] font-medium text-canvas hover:bg-primary-strong">
                 Open Settings
               </Link>
             ) : null}
-            <Button size="sm" onClick={onShowStructure}>
+            <Button variant="secondary" onClick={onShowStructure}>
               See the module map
             </Button>
-          </div>
+          </>
         }
       >
         <p>{s.blocked}</p>
         <p className="mt-2">The module map on the other tab is drawn from the code alone and needs no model.</p>
-      </State>
+      </Lead>
     );
   return (
     <div className="space-y-5">
-      {s.failure ? <Failure message={s.failure.message} again={false} /> : null}
+      {s.failure ? (
+        <div role="alert">
+          <Lead id="diagram-failed" label="Needs your attention" tone="danger" title="The last attempt to make a diagram failed:">
+            <p>{s.failure.message}</p>
+          </Lead>
+        </div>
+      ) : null}
       {place === null ? (
         <State icon={Network} title="No architecture diagram yet">
           The model you set up names the project's main parts from its folders and imports. Buddy then checks every arrow against the code: arrows the imports show are drawn solid, the rest are marked inferred.

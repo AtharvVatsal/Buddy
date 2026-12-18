@@ -2,6 +2,7 @@ import { GitBranch, GitCompareArrows, Loader2, RefreshCw, ServerCrash } from "lu
 import { Link } from "react-router-dom";
 import type { ChangeAnalysis, ChangedFile, DecisionCheck } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
 import { OriginTag } from "@/features/codebase/FileInspector";
@@ -51,6 +52,7 @@ function Content({ projectId }: { projectId: string }) {
           </State>
         ) : !c ? (
           <div aria-busy="true" aria-label="Analysing changes" className="space-y-4">
+            <LoadingNote>Assessing your uncommitted changes…</LoadingNote>
             <Skeleton className="h-28 w-full" />
             <Skeleton className="h-5 w-64" />
             <Skeleton className="h-5 w-80" />
@@ -79,6 +81,8 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
 
   return (
     <div className="space-y-10">
+      {c.risk?.level === "high" ? <RiskPanel risk={c.risk} /> : null}
+
       {c.analysisCompletedAt === null ? (
         <p className="rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-[13px] text-signal">
           The code hasn't been analysed yet, so what depends on these files is unknown.{" "}
@@ -91,7 +95,7 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
 
       {c.decisionChecks.length > 0 ? <DecisionChecks checks={c.decisionChecks} /> : null}
 
-      {c.risk ? <RiskPanel risk={c.risk} /> : null}
+      {c.risk && c.risk.level !== "high" ? <RiskPanel risk={c.risk} /> : null}
 
       <section aria-labelledby="changed-heading">
         <h2 id="changed-heading" className="text-[15px] font-semibold tracking-tight">

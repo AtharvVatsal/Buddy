@@ -1,6 +1,7 @@
 import { ArrowRight, FileText, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Project } from "@buddy/shared";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { timeAgo } from "@/lib/format";
 import { CategoryBadge } from "./CategoryBadge";
@@ -30,7 +31,10 @@ export function MemorySection({ project }: { project: Project }) {
 
       <div className="mt-4">
         {summary.isPending ? (
-          <Skeleton className="h-16 w-full max-w-lg" />
+          <div aria-busy="true" className="space-y-2">
+            <LoadingNote>Loading notes…</LoadingNote>
+            <Skeleton className="h-16 w-full max-w-lg" />
+          </div>
         ) : summary.isError ? (
           <p className="text-sm text-muted">Couldn't load this project's memories.</p>
         ) : total === 0 ? (
@@ -38,18 +42,20 @@ export function MemorySection({ project }: { project: Project }) {
             <p className="max-w-md text-sm leading-relaxed text-muted">
               Nothing remembered yet. Save the decisions and rules a new session would otherwise have to be told again.
             </p>
-            <Link
-              to="/memory?new=1"
-              className="mt-3 inline-flex h-8 items-center gap-2 rounded-control border border-line-strong bg-raised px-3 text-[13px] font-medium transition-colors hover:border-faint hover:bg-line"
-            >
-              <Plus className="size-3.5" /> Add the first memory
-            </Link>
-            <Link
-              to="/memory?suggest=docs"
-              className="ml-2 mt-3 inline-flex h-8 items-center gap-2 rounded-control px-3 text-[13px] font-medium text-muted transition-colors hover:bg-raised hover:text-fg"
-            >
-              <FileText className="size-3.5" /> Suggest notes from your docs
-            </Link>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link
+                to="/memory?new=1"
+                className="inline-flex h-8 items-center gap-2 rounded-control border border-line-strong bg-raised px-3 text-[13px] font-medium transition-colors hover:border-faint hover:bg-line"
+              >
+                <Plus className="size-3.5" /> Add the first memory
+              </Link>
+              <Link
+                to="/memory?suggest=docs"
+                className="inline-flex h-8 items-center gap-2 rounded-control px-3 text-[13px] font-medium text-muted transition-colors hover:bg-raised hover:text-fg"
+              >
+                <FileText className="size-3.5" /> Suggest notes from your docs
+              </Link>
+            </div>
           </div>
         ) : (
           <div>

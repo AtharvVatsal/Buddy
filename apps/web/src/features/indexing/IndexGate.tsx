@@ -2,6 +2,7 @@ import { ServerCrash } from "lucide-react";
 import type { ReactNode } from "react";
 import type { IndexRun, IndexSummary } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
 import { IndexFailure, IndexProgress, NeverIndexed } from "./IndexParts";
@@ -23,7 +24,8 @@ export function IndexGate({ index, children }: { index: ReturnType<typeof useInd
   if (status.isPending) {
     return (
       <div aria-busy="true" aria-label="Loading index" className="space-y-3">
-        <Skeleton className="h-8 w-80" />
+        <LoadingNote>Loading the index…</LoadingNote>
+        <Skeleton className="h-8 w-full max-w-80" />
         <Skeleton className="h-2 w-full" />
       </div>
     );

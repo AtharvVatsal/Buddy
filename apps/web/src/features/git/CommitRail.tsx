@@ -47,7 +47,12 @@ export function CommitRail({ commits }: { commits: GitCommit[] }) {
             )}
           />
           <div className="min-w-0 flex-1">
-            <p className={cn("break-words text-sm leading-snug", i === 0 ? "font-medium text-fg" : "text-fg/90")}>{c.subject || "(no message)"}</p>
+            <p className={cn("break-words text-sm leading-snug", i === 0 ? "font-medium text-fg" : "text-fg/90")}>
+              <code className="mr-2 font-mono text-xs font-normal text-faint" title={c.hash}>
+                {c.shortHash}
+              </code>
+              {c.subject || "(no message)"}
+            </p>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-faint">
               <span>{c.author}</span>
               <span aria-hidden>·</span>
@@ -56,9 +61,6 @@ export function CommitRail({ commits }: { commits: GitCommit[] }) {
               </time>
             </p>
           </div>
-          <code className="mt-0.5 shrink-0 self-start font-mono text-xs text-faint" title={c.hash}>
-            {c.shortHash}
-          </code>
         </li>
       ))}
     </ol>

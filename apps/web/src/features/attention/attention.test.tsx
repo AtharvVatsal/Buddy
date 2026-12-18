@@ -1,8 +1,8 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AttentionItem } from "@buddy/shared";
-import { fakeApi, project, renderApp } from "@/test/fakeApi";
+import { fakeApi, json, makeMemory, project, renderApp } from "@/test/fakeApi";
 
 const item = (over: Partial<AttentionItem> = {}): AttentionItem => ({
   kind: "unreviewed_notes",
@@ -66,5 +66,88 @@ describe("the attention list on Overview", () => {
     const before = api.calls.filter((c) => c.url.endsWith("/attention")).length;
     await user.click(s.getByRole("button", { name: "Try again" }));
     expect(api.calls.filter((c) => c.url.endsWith("/attention")).length).toBeGreaterThan(before);
+  });
+});
+
+describe("suggested notes on the Overview", () => {
+  const note = (id: string, title: string) => makeMemory({ id, title, category: "architecture", verified: false, sourceAgent: "buddy-docs" });
+  const notesItem = (count: number) => item({ title: `${count} suggested notes await your review` });
+  const rowOf = (s: ReturnType<typeof within>, title: string) => {
+    const row = within(s.getByRole("list", { name: "Suggested notes" }))
+      .getAllByRole("listitem")
+      .find((li) => li.textContent?.includes(title));
+    if (!row) throw new Error(`no row for ${title}`);
+    return within(row);
+  };
+
+  it("leads with the first item, set as its own heading", async () => {
+    fakeApi([project], {}, [note("m1", "How It Works")], { attention: { items: [notesItem(1)], unavailable: [] } });
+    renderApp("/");
+    const s = await section();
+    expect(await s.findByRole("heading", { level: 3, name: "1 suggested notes await your review" })).toBeInTheDocument();
+  });
+
+  it("lets you verify a suggested note from the Overview", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi([project], {}, [note("m1", "How It Works"), note("m2", "Project Structure")], { attention: { items: [notesItem(2)], unavailable: [] } });
+    renderApp("/");
+    const s = await section();
+    const row = await vi.waitFor(() => rowOf(s, "How It Works"));
+    expect(row.getByRole("link", { name: "Read" })).toHaveAttribute("href", "/memory?m=m1");
+    const attentionBefore = api.calls.filter((c) => c.url.endsWith("/attention")).length;
+
+    await user.click(row.getByRole("button", { name: "Verify" }));
+
+    await vi.waitFor(() => expect(api.calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
+    const patch = api.calls.find((c) => c.method === "PATCH")!;
+    expect(patch.url).toMatch(/\/memories\/m1$/);
+    expect(patch.body).toEqual({ verified: true });
+    await vi.waitFor(() => expect(api.calls.filter((c) => c.url.endsWith("/attention")).length).toBeGreaterThan(attentionBefore));
+    await vi.waitFor(() => expect(s.queryByText("How It Works")).not.toBeInTheDocument());
+    expect(s.getByText("Project Structure")).toBeInTheDocument();
+  });
+
+  it("keeps the note and says why when verifying fails", async () => {
+    const user = userEvent.setup();
+    fakeApi([project], {}, [note("m1", "How It Works")], { attention: { items: [notesItem(1)], unavailable: [] } });
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "PATCH" ? Promise.resolve(json({ error: { code: "internal_error", message: "The note could not be saved" } }, 500)) : answer(input, init),
+    );
+    renderApp("/");
+    const s = await section();
+    const row = await vi.waitFor(() => rowOf(s, "How It Works"));
+
+    await user.click(row.getByRole("button", { name: "Verify" }));
+
+    expect(await row.findByRole("alert")).toHaveTextContent("The note could not be saved");
+    expect(row.getByRole("button", { name: "Verify" })).toBeEnabled();
+    expect(rowOf(s, "How It Works")).toBeTruthy();
+  });
+
+  it("shows five notes and a link to the rest", async () => {
+    const seven = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"].map((t, i) => note(`m${i + 1}`, t));
+    fakeApi([project], {}, seven, { attention: { items: [notesItem(7)], unavailable: [] } });
+    renderApp("/");
+    const s = await section();
+    await vi.waitFor(() => expect(within(s.getByRole("list", { name: "Suggested notes" })).getAllByRole("listitem")).toHaveLength(5));
+    expect(s.getByRole("link", { name: "and 2 more" })).toHaveAttribute("href", "/memory?review=1");
+  });
+
+  it("has no lead when nothing needs you, and still says what it checked", async () => {
+    fakeApi([project], {}, [], { attention: { items: [], unavailable: [] } });
+    renderApp("/");
+    const s = await section();
+    expect(await s.findByText("Nothing needs your attention.")).toBeInTheDocument();
+    expect(s.queryByRole("heading", { level: 3 })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "About this project" })).toBeInTheDocument();
+  });
+
+  it("still says what couldn't be read when something does need you", async () => {
+    fakeApi([project], {}, [note("m1", "How It Works")], { attention: { items: [notesItem(1)], unavailable: ["git"] } });
+    renderApp("/");
+    const s = await section();
+    expect(await s.findByText(/Couldn't check: git/)).toBeInTheDocument();
+    expect(s.getByRole("heading", { level: 3, name: "1 suggested notes await your review" })).toBeInTheDocument();
   });
 });

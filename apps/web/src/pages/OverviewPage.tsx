@@ -1,6 +1,7 @@
 import { AlertTriangle, FolderX, GitFork, ServerCrash } from "lucide-react";
 import type { Project } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
 import { CommitRail, NoCommitsYet, RepositoryHeader } from "@/features/git/CommitRail";
@@ -27,15 +28,16 @@ export function OverviewPage() {
 
       {project.pathStatus === "missing" ? <MissingFolderBanner /> : null}
 
-      <div className="grid gap-12 px-6 py-8 lg:px-10 xl:grid-cols-[minmax(0,1fr)_21rem]">
-        <div className="min-w-0 space-y-12">
-          <AttentionSection project={project} />
-          <AboutSection project={project} />
+      <div className="max-w-[1200px] space-y-12 px-6 pb-24 pt-6 lg:px-10">
+        <AttentionSection project={project} />
+        <AboutSection project={project} />
+        {/* The rest stays quiet: columns under one rule, four across from 1240px, two from 760px. */}
+        <div className="grid gap-x-10 gap-y-12 border-t border-line pt-9 min-[760px]:grid-cols-2 min-[1240px]:grid-cols-4">
           <CodebaseSection project={project} />
           <MemorySection project={project} />
           <RepositorySection project={project} />
+          <AgentSection project={project} />
         </div>
-        <AgentSection project={project} />
       </div>
     </>
   );
@@ -64,7 +66,8 @@ function RepositorySection({ project }: { project: Project }) {
       <div className="mt-4">
         {isPending ? (
           <div aria-busy="true" aria-label="Reading repository" className="space-y-4">
-            <Skeleton className="h-8 w-72" />
+            <LoadingNote>Reading the repository…</LoadingNote>
+            <Skeleton className="h-8 w-full max-w-72" />
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-10 w-full" />
             ))}

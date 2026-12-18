@@ -3,6 +3,7 @@ import { useState } from "react";
 import { PROJECT_DESCRIPTION_MAX, type Project } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -146,7 +147,13 @@ function BriefingPreviewButton({ projectId }: { projectId: string }) {
 
 function BriefingPreview({ projectId }: { projectId: string }) {
   const { data, isPending, isError } = useBriefingPreview(projectId, true);
-  if (isPending) return <Skeleton aria-label="Loading the briefing" className="h-40 w-full" />;
+  if (isPending)
+    return (
+      <div className="space-y-2">
+        <LoadingNote>Loading the briefing…</LoadingNote>
+        <Skeleton aria-label="Loading the briefing" className="h-40 w-full" />
+      </div>
+    );
   if (isError) {
     return (
       <p role="alert" className="text-sm text-danger">

@@ -1,6 +1,7 @@
 import { Activity } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Project } from "@buddy/shared";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
 import { plural, timeAgo } from "@/lib/format";
@@ -14,14 +15,17 @@ export function AgentSection({ project }: { project: Project }) {
   const test = latest ? testOutcome(latest) : null;
 
   return (
-    <aside aria-labelledby="agents-heading" className="xl:border-l xl:border-line xl:pl-10">
+    <aside aria-labelledby="agents-heading" className="min-w-0">
       <h2 id="agents-heading" className="text-[15px] font-semibold tracking-tight">
         Agents
       </h2>
 
       <div className="mt-4">
         {sessions.isPending ? (
-          <Skeleton className="h-16 w-full max-w-xs" />
+          <div aria-busy="true" className="space-y-2">
+            <LoadingNote>Loading agent activity…</LoadingNote>
+            <Skeleton className="h-16 w-full max-w-xs" />
+          </div>
         ) : sessions.isError ? (
           <p className="text-sm text-muted">Couldn't load agent activity.</p>
         ) : latest ? (

@@ -146,9 +146,9 @@ The score is a set of transparent rules — sensitive areas such as auth or paym
 
 When you choose *Collect the history* for a project, Buddy reads its Git history: every commit a branch or tag reaches, with its message, author, date and changed files, plus the project's README, instruction files and decision records. Git is only ever read. Collection runs in the background, keeps up as branches move, and can be paused. The **History** page then shows:
 
-- **Counts:** commits, branches, contributors and milestone candidates.
-- **How it developed:** milestone candidates, which are stretches of the main branch cut by fixed rules (tags, version changes in a manifest or changelog, pauses of 30 days or more). For each one: its dates, its commit count, what ended it, and its first and last commit. They are candidates, not confirmed releases.
-- **Where it stands:** the current branch, uncommitted changes and the latest commit.
+- **The record:** how many commits, by how many contributors, since when; branches, tags, merges, fixes and docs read; and a chart of commits per day, week or month over the project's whole life, with the milestone candidates marked under it. Busy stretches and long pauses show at a glance. The counts are also available as a table.
+- **How it developed:** milestone candidates on a timeline, which are stretches of the main branch cut by fixed rules (tags, version changes in a manifest or changelog, pauses of 30 days or more). For each one: its dates and commit count, the areas of the code it touched most, who worked on it, the branches merged in, new areas, and its first and last commit (open either one). What ended it (a tag or a version) and long quiet spells are drawn between them. They are candidates, not confirmed releases. Select one on the chart or the timeline to see it on the other.
+- **Where it stands:** the current branch, uncommitted changes, the latest commit, and branches not merged into the main branch.
 - **What this history can't show:** commits no branch reaches, the file changes inside merges, renamed files, and remote branches newer than your last fetch (Buddy never fetches).
 
 All of this comes from rules, not a model. The collected history is also the evidence AI reasoning works from.
@@ -157,14 +157,14 @@ All of this comes from rules, not a model. The collected history is also the evi
 
 ### AI reasoning (optional)
 
-AI reasoning is off until you turn it on in Settings and point it at a model. Any endpoint with the OpenAI-compatible chat API works: a local server such as [Ollama](https://ollama.com) or LM Studio, or a cloud service. Once it's on, the History page can:
+AI reasoning is off until you turn it on in Settings and point it at a model. Any endpoint with the OpenAI-compatible chat API works: a local server such as [Ollama](https://ollama.com) or LM Studio, or a cloud service. Once it's on, the History page can, in a panel of its own beside the record (so a model's words are never mixed with what Git shows):
 
 - **Explain what the project is**, how it got here and where it stands.
 - **Answer questions** about the history ("why was X built this way?", "when did Y change?"), with follow-ups in a conversation.
 
 Answers are shown as separate claims, never as one block of text. Each claim:
 
-- cites the commits, docs or notes it rests on (you can open each one);
+- cites the commits, docs, notes or milestone candidates it rests on, listed by name (a commit by its message and date); you can open each one, and a cited milestone candidate is shown on the timeline, which in turn says how many claims cite it;
 - is labelled **documented** (a cited message, doc or note says it), **observed** (the cited history shows it), **inferred** or **hypothetical**;
 - has a confidence level with the reason for it, never a percentage.
 

@@ -57,7 +57,7 @@ function Body({ projectId, onDone }: { projectId: string; onDone: () => void }) 
   }
   if (q.isError) {
     return (
-      <div className="flex items-center gap-3 text-sm text-muted">
+      <div className="flex items-center gap-3 text-ui text-muted">
         <p>Couldn't read the project's docs.</p>
         <Button size="sm" onClick={() => void q.refetch()}>
           Try again
@@ -78,43 +78,43 @@ function Body({ projectId, onDone }: { projectId: string; onDone: () => void }) 
 
   return (
     <div className="space-y-4">
-      <p className="text-[12px] text-faint">Looked in {looked}.</p>
+      <p className="text-micro text-faint">Looked in {looked}.</p>
       {notes.map((s) => (
-        <p key={s.path} className="text-[12px] text-signal">
+        <p key={s.path} className="text-micro text-signal">
           {s.path}: skipped — {s.note}.
         </p>
       ))}
 
       {suggestions.length === 0 ? (
-        <p className="text-sm text-muted">Buddy found nothing to suggest. It reads only the files above; sections shorter than a sentence, licence and contents sections, and a README's setup and usage sections are left out.</p>
+        <p className="text-ui text-muted">Buddy found nothing to suggest. It reads only the files above; sections shorter than a sentence, licence and contents sections, and a README's setup and usage sections are left out.</p>
       ) : (
         <>
           <div className="space-y-4">
             {groups.map(([source, items]) => (
               <fieldset key={source} aria-label={source} className="space-y-1">
-                <legend className="font-mono text-[12px] text-faint">{source}</legend>
+                <legend className="font-mono text-micro text-faint">{source}</legend>
                 {items.map((s) => (
                   <label key={s.key} className="flex cursor-pointer gap-3 rounded-control px-2 py-2 hover:bg-raised">
                     <input type="checkbox" className="mt-1 size-4 shrink-0 accent-[var(--color-accent)]" checked={selected.has(s.key)} onChange={() => toggle(s.key)} aria-label={s.title} />
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-baseline gap-x-3">
-                        <span className="text-sm font-medium">{s.title}</span>
+                        <span className="text-ui font-medium">{s.title}</span>
                         <CategoryBadge category={s.category} />
-                        {s.existing ? <span className="text-[12px] text-faint">already in memory</span> : null}
+                        {s.existing ? <span className="text-micro text-faint">already in memory</span> : null}
                       </span>
-                      <span className="mt-0.5 line-clamp-2 block whitespace-pre-line text-[13px] text-muted">{s.content}</span>
+                      <span className="mt-0.5 line-clamp-2 block whitespace-pre-line text-meta text-muted">{s.content}</span>
                     </span>
                   </label>
                 ))}
               </fieldset>
             ))}
           </div>
-          <p className="text-[12px] text-faint">The kind of each note is a guess from its heading; you can change it while reviewing.</p>
+          <p className="text-micro text-faint">The kind of each note is a guess from its heading; you can change it while reviewing.</p>
         </>
       )}
 
       {error ? (
-        <p role="alert" className="text-[13px] text-danger">
+        <p role="alert" className="text-meta text-danger">
           {error}
         </p>
       ) : null}

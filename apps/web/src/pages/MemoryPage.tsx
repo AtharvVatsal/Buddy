@@ -110,9 +110,14 @@ function MemoryContent({ projectId }: { projectId: string }) {
 
   return (
     <>
-      <PageHeader title="Memory" description="What this project should remember, so every session starts informed." actions={noMemoriesAtAll ? null : actions} />
+      <PageHeader
+        title="Memory"
+        description="What this project should remember, so every session starts informed."
+        actions={noMemoriesAtAll ? null : actions}
+        className="max-w-[1440px]"
+      />
 
-      <div className="px-6 py-6 lg:px-10">
+      <div className="max-w-[1440px] px-4 pb-16 pt-1 sm:px-6 lg:px-10">
         {summary.isError || (list.isError && !list.data) ? (
           <State
             tone="danger"
@@ -135,7 +140,7 @@ function MemoryContent({ projectId }: { projectId: string }) {
         ) : noMemoriesAtAll ? (
           <FirstMemory onStart={(category) => setForm({ category })} onSuggest={() => setSuggestOpen(true)} />
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-4">
             {summary.data!.unreviewed > 0 && !review ? <ReviewBanner count={summary.data!.unreviewed} onReview={() => setReview(true)} /> : null}
             <Toolbar
               review={review}
@@ -154,7 +159,8 @@ function MemoryContent({ projectId }: { projectId: string }) {
               neverGivenCount={summary.data!.neverGiven}
             />
 
-            <div className="grid gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] xl:grid-cols-[12.5rem_minmax(0,24rem)_minmax(0,1fr)]">
+              <KindRail byCategory={summary.data!.byCategory} category={category} onCategory={setCategory} />
               <div className={cn("min-w-0", selectedId && "hidden lg:block")}>
                 {list.isPending ? (
                   <div aria-busy="true" aria-label="Loading memories" className="space-y-3">
@@ -169,7 +175,7 @@ function MemoryContent({ projectId }: { projectId: string }) {
                 )}
               </div>
 
-              <div className={cn("min-w-0", !selectedId && "hidden lg:block")}>
+              <div className={cn("min-w-0 lg:sticky lg:top-6", !selectedId && "hidden lg:block")}>
                 <DetailPane
                   projectId={projectId}
                   selectedId={selectedId}
@@ -243,7 +249,7 @@ function Toolbar(props: {
 }) {
   const countOf = (s: StatusFilter) => (s === "all" ? props.total : props.counts[s]);
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-2.5">
       <div className="relative w-full max-w-sm">
         <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
         <input
@@ -252,14 +258,14 @@ function Toolbar(props: {
           value={props.text}
           onChange={(e) => props.onText(e.target.value)}
           placeholder="Search memories"
-          className="h-9 w-full rounded-control border border-line-strong bg-canvas pl-9 pr-8 text-sm placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 [&::-webkit-search-cancel-button]:hidden"
+          className="h-9 w-full rounded-control border border-edge bg-canvas pl-9 pr-8 text-ui placeholder:text-faint transition-colors hover:border-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 [&::-webkit-search-cancel-button]:hidden"
         />
         {props.text ? (
           <button
             type="button"
             aria-label="Clear search"
             onClick={() => props.onText("")}
-            className="absolute right-1.5 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-faint hover:bg-raised hover:text-fg"
+            className="absolute right-1.5 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-control text-faint hover:bg-raised hover:text-fg"
           >
             <X className="size-3.5" />
           </button>
@@ -267,14 +273,14 @@ function Toolbar(props: {
       </div>
 
       {props.review ? (
-        <div className="inline-flex items-center gap-2 rounded-control border border-signal/30 bg-signal-soft px-3 py-1.5 text-[13px]">
+        <div className="inline-flex h-9 items-center gap-3 rounded-control border border-signal/30 bg-signal-soft px-3 text-meta">
           <span className="font-medium text-signal">Reviewing suggestions ({props.unreviewed})</span>
           <button type="button" onClick={props.onExitReview} className="font-medium text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
             Exit review
           </button>
         </div>
       ) : (
-      <div role="group" aria-label="Filter by status" className="inline-flex rounded-control border border-line-strong bg-surface p-0.5">
+      <div role="group" aria-label="Filter by status" className="inline-flex h-9 items-center rounded-control border border-line bg-surface p-0.5">
         {STATUS_TABS.map((s) => (
           <button
             key={s}
@@ -282,8 +288,8 @@ function Toolbar(props: {
             aria-pressed={props.status === s}
             onClick={() => props.onStatus(s)}
             className={cn(
-              "h-8 rounded-[6px] px-3 text-[13px] font-medium transition-colors",
-              props.status === s ? "bg-raised text-fg" : "text-muted hover:text-fg",
+              "h-full rounded-[4px] px-3 text-meta font-medium transition-colors duration-[120ms]",
+              props.status === s ? "bg-raised text-fg shadow-panel" : "text-muted hover:text-fg",
             )}
           >
             {s === "all" ? "All" : STATUS_LABEL[s]} <span className="tabular-nums text-faint">{countOf(s)}</span>
@@ -296,7 +302,7 @@ function Toolbar(props: {
         aria-label="Filter by kind"
         value={props.category}
         onChange={(e) => props.onCategory(e.target.value as MemoryCategory | "")}
-        className="h-9 rounded-control border border-line-strong bg-canvas px-2.5 text-[13px] text-fg focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        className="h-9 rounded-control border border-edge bg-canvas px-2.5 text-meta text-fg transition-colors hover:border-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 xl:hidden"
       >
         <option value="">All kinds</option>
         {CATEGORY_ORDER.map((c) => (
@@ -313,14 +319,56 @@ function Toolbar(props: {
           onClick={() => props.onNeverGiven(!props.neverGiven)}
           title="Reviewed, active notes Buddy has never handed to an agent"
           className={cn(
-            "h-9 rounded-control border px-3 text-[13px] font-medium transition-colors",
-            props.neverGiven ? "border-accent/60 bg-accent/15 text-fg" : "border-line-strong bg-canvas text-muted hover:text-fg",
+            "h-9 rounded-control border px-3 text-meta font-medium transition-colors duration-[120ms]",
+            props.neverGiven ? "border-accent/60 bg-accent-soft text-fg" : "border-edge bg-canvas text-muted hover:border-faint hover:text-fg",
           )}
         >
           Not given to agents yet <span className="tabular-nums text-faint">{props.neverGivenCount}</span>
         </button>
       )}
     </div>
+  );
+}
+
+/**
+ * The kinds of note with how many of each, as the library's index; choosing one filters the list like the kind menu
+ * does on narrower screens. Counts leave out archived notes, as the summary does.
+ */
+function KindRail({
+  byCategory,
+  category,
+  onCategory,
+}: {
+  byCategory: Record<MemoryCategory, number>;
+  category: MemoryCategory | "";
+  onCategory: (c: MemoryCategory | "") => void;
+}) {
+  const item = (selected: boolean) =>
+    cn(
+      "flex w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-meta transition-colors duration-[120ms]",
+      selected ? "bg-accent-soft font-semibold text-fg" : "text-muted hover:bg-raised hover:text-fg",
+    );
+  return (
+    <nav aria-label="Kinds of note" className="hidden xl:block">
+      <ul className="space-y-0.5">
+        <li>
+          <button type="button" aria-pressed={category === ""} onClick={() => onCategory("")} className={item(category === "")}>
+            <span aria-hidden className="size-2 rounded-full border border-faint" />
+            <span className="flex-1">All kinds</span>
+          </button>
+        </li>
+        {CATEGORY_ORDER.map((c) => (
+          <li key={c}>
+            <button type="button" aria-pressed={category === c} onClick={() => onCategory(category === c ? "" : c)} className={item(category === c)}>
+              <span aria-hidden className="size-2 rounded-full" style={{ background: CATEGORY_META[c].color }} />
+              <span className="min-w-0 flex-1 truncate">{CATEGORY_META[c].label}</span>
+              <span className="tabular-nums text-faint">{byCategory[c] ?? 0}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 px-2.5 text-micro leading-relaxed text-faint">Counts leave out archived notes.</p>
+    </nav>
   );
 }
 
@@ -390,10 +438,14 @@ function DetailPane({
   const one = useMemory(projectId, selectedId);
 
   if (!selectedId) {
-    return hasMemories ? <p className="pt-3 text-sm text-faint">Select a memory to read it.</p> : null;
+    return hasMemories ? (
+      <div className="grid min-h-64 place-items-center rounded-panel border border-dashed border-line px-6 text-center">
+        <p className="text-ui text-faint">Select a memory to read it.</p>
+      </div>
+    ) : null;
   }
   return (
-    <div>
+    <div className="rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6 lg:p-7">
       <Button variant="ghost" size="sm" className="-ml-2 mb-3 lg:hidden" onClick={onBack}>
         <ArrowLeft className="size-4" /> All memories
       </Button>
@@ -441,20 +493,20 @@ function FirstMemory({ onStart, onSuggest }: { onStart: (category: MemoryCategor
         Buddy keeps them for this project and finds them again when they matter.
       </State>
 
-      <h3 className="mb-3 mt-10 text-[13px] font-medium text-muted">Good places to start</h3>
-      <ul className="divide-y divide-line/70 border-y border-line/70">
+      <h3 className="mb-3 mt-10 text-meta font-semibold text-muted">Good places to start</h3>
+      <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
         {items.map((s) => (
           <li key={s.category}>
             <button
               type="button"
               onClick={() => onStart(s.category)}
-              className="group flex w-full items-start justify-between gap-6 px-1 py-3.5 text-left transition-colors hover:bg-surface"
+              className="group flex w-full items-start justify-between gap-6 px-4 py-3.5 text-left transition-colors hover:bg-raised"
             >
               <span>
-                <span className="block text-sm font-medium">{s.title}</span>
-                <span className="mt-0.5 block text-[13px] text-muted">{s.text}</span>
+                <span className="block text-ui font-medium">{s.title}</span>
+                <span className="mt-0.5 block text-meta text-muted">{s.text}</span>
               </span>
-              <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 text-[13px] text-fg opacity-80 group-hover:opacity-100">
+              <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 text-meta font-medium text-accent opacity-80 group-hover:opacity-100">
                 <Plus className="size-3.5" /> Add
               </span>
             </button>

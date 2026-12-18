@@ -10,7 +10,7 @@ import { CATEGORY_META, CATEGORY_ORDER, parseRelatedFiles } from "./meta";
 import { useCreateMemory, useSimilarMemories, useUpdateMemory } from "./queries";
 
 const FIELD =
-  "w-full rounded-control border border-line-strong bg-canvas px-3 text-sm text-fg placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
+  "w-full rounded-control border border-edge bg-canvas px-3 text-ui text-fg placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35";
 
 export interface MemoryFormTarget {
   /** Present when editing. */
@@ -78,7 +78,7 @@ function Form({ projectId, target, onSaved, onOpenExisting }: Omit<Props, "targe
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="space-y-1.5">
-        <label htmlFor="mem-category" className="text-[13px] font-medium">
+        <label htmlFor="mem-category" className="text-meta font-medium">
           Kind
         </label>
         <select id="mem-category" value={category} onChange={(e) => setCategory(e.target.value as MemoryCategory)} className={cn(FIELD, "h-9")}>
@@ -88,11 +88,11 @@ function Form({ projectId, target, onSaved, onOpenExisting }: Omit<Props, "targe
             </option>
           ))}
         </select>
-        <p className="text-xs text-faint">{meta.hint}</p>
+        <p className="text-micro text-faint">{meta.hint}</p>
       </div>
 
       <div className="space-y-1.5">
-        <label htmlFor="mem-title" className="text-[13px] font-medium">
+        <label htmlFor="mem-title" className="text-meta font-medium">
           Title
         </label>
         <input
@@ -108,7 +108,7 @@ function Form({ projectId, target, onSaved, onOpenExisting }: Omit<Props, "targe
       </div>
 
       <div className="space-y-1.5">
-        <label htmlFor="mem-content" className="text-[13px] font-medium">
+        <label htmlFor="mem-content" className="text-meta font-medium">
           What should be remembered
         </label>
         <textarea
@@ -123,7 +123,7 @@ function Form({ projectId, target, onSaved, onOpenExisting }: Omit<Props, "targe
       </div>
 
       <div className="space-y-1.5">
-        <label htmlFor="mem-reason" className="text-[13px] font-medium">
+        <label htmlFor="mem-reason" className="text-meta font-medium">
           Why <span className="font-normal text-faint">(optional)</span>
         </label>
         <textarea
@@ -138,7 +138,7 @@ function Form({ projectId, target, onSaved, onOpenExisting }: Omit<Props, "targe
       </div>
 
       <div className="space-y-1.5">
-        <label htmlFor="mem-files" className="text-[13px] font-medium">
+        <label htmlFor="mem-files" className="text-meta font-medium">
           Related files <span className="font-normal text-faint">(optional)</span>
         </label>
         <textarea
@@ -148,20 +148,20 @@ function Form({ projectId, target, onSaved, onOpenExisting }: Omit<Props, "targe
           value={files}
           onChange={(e) => setFiles(e.target.value)}
           placeholder={"src/auth/jwt.ts\nsrc/middleware/session.ts"}
-          className={cn(FIELD, "resize-y py-2 font-mono text-[13px] leading-relaxed")}
+          className={cn(FIELD, "resize-y py-2 font-mono text-meta leading-relaxed")}
         />
-        <p className="text-xs text-faint">One path per line, relative to the project folder.</p>
+        <p className="text-micro text-faint">One path per line, relative to the project folder.</p>
       </div>
 
       {!editing ? (
-        <label className="flex items-center gap-2 text-[13px] text-muted">
+        <label className="flex items-center gap-2 text-meta text-muted">
           <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
           Pin this memory to the top
         </label>
       ) : null}
 
       {error ? (
-        <p role="alert" className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+        <p role="alert" className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-meta text-danger">
           {error}
         </p>
       ) : null}
@@ -190,7 +190,7 @@ function DuplicateHint({
 }) {
   if (matches.length === 0) return null;
   return (
-    <div role="status" className="rounded-control border border-signal/30 bg-signal-soft px-3 py-2.5 text-[13px]">
+    <div role="status" className="rounded-control border border-signal/30 bg-signal-soft px-3 py-2.5 text-meta">
       <p className="font-medium text-signal">{exactId ? "You already have a memory with this title" : "Similar memories exist"}</p>
       <ul className="mt-1.5 space-y-1">
         {matches.map(({ memory, exact }) => (
@@ -206,7 +206,7 @@ function DuplicateHint({
           </li>
         ))}
       </ul>
-      <p className="mt-1.5 text-xs text-muted">Update the existing memory instead of saving a duplicate, or carry on if this is different.</p>
+      <p className="mt-1.5 text-micro text-muted">Update the existing memory instead of saving a duplicate, or carry on if this is different.</p>
     </div>
   );
 }

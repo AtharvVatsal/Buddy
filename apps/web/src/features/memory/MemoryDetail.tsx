@@ -1,4 +1,4 @@
-import { AlertTriangle, Archive, ArchiveRestore, CheckCircle2, Clock, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { AlertTriangle, Archive, ArchiveRestore, CheckCircle2, Clock, FileCode2, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { DOC_SUGGESTION_SOURCE, type Memory, type MemoryStatus } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
@@ -28,14 +28,14 @@ function GivenLine({ m }: { m: Memory }) {
   const { count, lastAt } = m.givenToAgents;
   if (count > 0 && lastAt) {
     return (
-      <p className="text-[13px] text-muted">
+      <p className="text-meta text-muted">
         Given to agents {count === 1 ? "once" : `${count} times`}, most recently {timeAgo(lastAt)}.
       </p>
     );
   }
   if (m.status === "archived") return null;
   return (
-    <p className="text-[13px] text-muted">
+    <p className="text-meta text-muted">
       Not given to an agent yet.{" "}
       {m.pinned || m.category === "restriction"
         ? "Restrictions and pinned notes go into the session briefing while briefings are on, so the next agent session should receive it."
@@ -55,35 +55,35 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <CategoryBadge category={m.category} />
           {m.status !== "active" ? (
-            <span className={m.status === "outdated" ? "text-[12px] font-medium text-signal" : "text-[12px] font-medium text-faint"}>{STATUS_LABEL[m.status]}</span>
+            <span className={m.status === "outdated" ? "text-micro font-medium text-signal" : "text-micro font-medium text-faint"}>{STATUS_LABEL[m.status]}</span>
           ) : null}
           {m.pinned ? (
-            <span className="inline-flex items-center gap-1 text-[12px] font-medium text-fg">
+            <span className="inline-flex items-center gap-1 text-micro font-medium text-accent">
               <Pin className="size-3" aria-hidden /> Pinned
             </span>
           ) : null}
         </div>
-        <h2 id="memory-title" className="mt-2 break-words text-xl font-semibold leading-snug tracking-tight">
+        <h2 id="memory-title" className="mt-2.5 break-words text-lead font-semibold">
           {m.title}
         </h2>
       </header>
 
       {!m.verified ? (
-        <div role="status" className="flex items-start gap-3 rounded-control border border-signal/30 bg-signal-soft px-3.5 py-3 text-[13px]">
-          <Clock className="mt-0.5 size-4 shrink-0 text-signal" />
+        <div role="status" className="flex flex-wrap items-start gap-3 rounded-panel border border-signal/30 bg-signal-soft px-4 py-3 text-meta">
+          <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-signal" />
           <div className="flex-1">
             <p className="font-medium text-signal">Needs your review</p>
             <p className="mt-0.5 text-muted">An agent suggested this. Check it before you rely on it.</p>
           </div>
-          <Button size="sm" onClick={() => patch({ verified: true })} disabled={update.isPending}>
+          <Button variant="signal" size="sm" onClick={() => patch({ verified: true })} disabled={update.isPending}>
             <CheckCircle2 className="size-3.5" /> Mark as verified
           </Button>
         </div>
       ) : null}
 
       {m.missingFiles.length > 0 && m.status === "active" ? (
-        <div role="status" className="flex items-start gap-3 rounded-control border border-signal/30 bg-signal-soft px-3.5 py-3 text-[13px]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-signal" />
+        <div role="status" className="flex flex-wrap items-start gap-3 rounded-panel border border-signal/30 bg-signal-soft px-4 py-3 text-meta">
+          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-signal" />
           <div className="flex-1">
             <p className="font-medium text-signal">This memory may be out of date</p>
             <p className="mt-0.5 text-muted">
@@ -100,30 +100,31 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
         </div>
       ) : null}
 
-      <p className="max-w-[64ch] whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.content}</p>
+      <p className="max-w-[68ch] whitespace-pre-wrap break-words text-[15.5px] leading-[1.7] text-fg">{m.content}</p>
 
       {m.reason ? (
-        <section aria-labelledby="memory-why">
-          <h3 id="memory-why" className="text-[13px] font-medium text-muted">
+        <section aria-labelledby="memory-why" className="max-w-[68ch] border-l-2 border-accent/50 pl-4">
+          <h3 id="memory-why" className="text-meta font-semibold text-muted">
             Why
           </h3>
-          <p className="mt-1 max-w-prose whitespace-pre-wrap break-words text-sm leading-relaxed text-fg/90">{m.reason}</p>
+          <p className="mt-1 whitespace-pre-wrap break-words text-ui leading-relaxed text-fg/90">{m.reason}</p>
         </section>
       ) : null}
 
       {m.relatedFiles.length > 0 ? (
         <section aria-labelledby="memory-files">
-          <h3 id="memory-files" className="text-[13px] font-medium text-muted">
+          <h3 id="memory-files" className="text-meta font-semibold text-muted">
             Related files
           </h3>
-          <ul className="mt-1.5 space-y-1">
+          <ul className="mt-2 divide-y divide-line overflow-hidden rounded-control border border-line bg-canvas/50">
             {m.relatedFiles.map((f) => {
               const missing = m.missingFiles.includes(f);
               const moved = m.movedFiles.find((x) => x.from === f);
               return (
-                <li key={f} className="flex items-center gap-2 font-mono text-[13px]">
-                  <span className={missing ? "text-signal line-through decoration-signal/50" : "text-fg/90"}>{f}</span>
-                  {moved ? <span className="font-sans text-xs text-signal">renamed to {moved.to}</span> : missing ? <span className="font-sans text-xs text-signal">not in the index</span> : null}
+                <li key={f} className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-3 py-2 font-mono text-[12.5px]">
+                  <FileCode2 aria-hidden className={missing ? "size-3.5 shrink-0 text-signal" : "size-3.5 shrink-0 text-faint"} />
+                  <span className={missing ? "break-all text-signal line-through decoration-signal/50" : "break-all text-fg/90"}>{f}</span>
+                  {moved ? <span className="font-sans text-micro text-signal">renamed to {moved.to}</span> : missing ? <span className="font-sans text-micro text-signal">not in the index</span> : null}
                 </li>
               );
             })}
@@ -131,11 +132,14 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
         </section>
       ) : null}
 
-      <p className="text-[13px] text-faint">
-        {sourceLabel(m)} <span aria-hidden>·</span> created {timeAgo(m.createdAt)}
-        {m.updatedAt !== m.createdAt ? <> <span aria-hidden>·</span> updated {timeAgo(m.updatedAt)}</> : null}
-      </p>
-      {m.verified ? <GivenLine m={m} /> : null}
+      <div className="space-y-1 rounded-control bg-canvas/50 px-3.5 py-2.5">
+        <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-meta text-faint">
+          <span className="text-muted">{sourceLabel(m)}</span>
+          <span>Created {timeAgo(m.createdAt)}</span>
+          {m.updatedAt !== m.createdAt ? <span>Updated {timeAgo(m.updatedAt)}</span> : null}
+        </p>
+        {m.verified ? <GivenLine m={m} /> : null}
+      </div>
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-5">
         <Button variant="primary" size="sm" onClick={() => onEdit(m)}>
@@ -167,7 +171,7 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
       </div>
 
       {update.isError ? (
-        <p role="alert" className="text-[13px] text-danger">
+        <p role="alert" className="text-meta text-danger">
           {update.error instanceof ApiClientError ? update.error.message : "Couldn't update the memory."}
         </p>
       ) : null}
@@ -208,7 +212,7 @@ function DeleteButton({ projectId, memory, onDeleted }: { projectId: string; mem
           </Button>
         </div>
         {remove.isError ? (
-          <p role="alert" className="mt-3 text-[13px] text-danger">
+          <p role="alert" className="mt-3 text-meta text-danger">
             Couldn't delete the memory. Try again.
           </p>
         ) : null}

@@ -11,7 +11,7 @@ import { parseRelatedFiles } from "./meta";
 import { usePreviewContext } from "./queries";
 
 const FIELD =
-  "w-full rounded-control border border-line-strong bg-canvas px-3 text-sm text-fg placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
+  "w-full rounded-control border border-edge bg-canvas px-3 text-ui text-fg placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35";
 
 interface Props {
   projectId: string;
@@ -52,7 +52,7 @@ function Preview({ projectId }: { projectId: string }) {
     <div className="space-y-5">
       <form onSubmit={submit} className="space-y-3">
         <div className="space-y-1.5">
-          <label htmlFor="ctx-task" className="text-[13px] font-medium">
+          <label htmlFor="ctx-task" className="text-meta font-medium">
             Task
           </label>
           <textarea
@@ -67,7 +67,7 @@ function Preview({ projectId }: { projectId: string }) {
           />
         </div>
         <div className="space-y-1.5">
-          <label htmlFor="ctx-files" className="text-[13px] font-medium">
+          <label htmlFor="ctx-files" className="text-meta font-medium">
             Files being edited <span className="font-normal text-faint">(optional)</span>
           </label>
           <textarea
@@ -77,11 +77,11 @@ function Preview({ projectId }: { projectId: string }) {
             value={files}
             onChange={(e) => setFiles(e.target.value)}
             placeholder={"src/auth/jwt.ts"}
-            className={cn(FIELD, "resize-y py-2 font-mono text-[13px] leading-relaxed")}
+            className={cn(FIELD, "resize-y py-2 font-mono text-meta leading-relaxed")}
           />
         </div>
         <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-faint">Nothing is recorded when you preview.</p>
+          <p className="text-micro text-faint">Nothing is recorded when you preview.</p>
           <div className="flex gap-2">
             <DialogClose asChild>
               <Button variant="ghost">Close</Button>
@@ -95,7 +95,7 @@ function Preview({ projectId }: { projectId: string }) {
       </form>
 
       {error ? (
-        <p role="alert" className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+        <p role="alert" className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-meta text-danger">
           {error}
         </p>
       ) : null}
@@ -108,7 +108,7 @@ function Preview({ projectId }: { projectId: string }) {
 function PackView({ pack }: { pack: ContextPack }) {
   return (
     <section aria-label="Context an agent would receive" className="space-y-4 border-t border-line pt-4">
-      <p className="text-[13px] text-muted">
+      <p className="text-meta text-muted">
         {pack.items.length === 0 ? (
           "No notes are relevant to this task."
         ) : (
@@ -124,12 +124,12 @@ function PackView({ pack }: { pack: ContextPack }) {
             <li key={item.memoryId} className="space-y-1.5 py-3">
               <div className="flex flex-wrap items-center gap-x-3">
                 <CategoryBadge category={item.category} />
-                {item.status === "outdated" ? <span className="text-[12px] font-medium text-signal">Outdated</span> : null}
-                {item.recordedBy ? <span className="text-[12px] text-faint">recorded by {item.recordedBy}</span> : null}
+                {item.status === "outdated" ? <span className="text-micro font-medium text-signal">Outdated</span> : null}
+                {item.recordedBy ? <span className="text-micro text-faint">recorded by {item.recordedBy}</span> : null}
               </div>
-              <p className="break-words text-sm font-medium">{item.title}</p>
-              <p className="line-clamp-3 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-muted">{item.content}</p>
-              <ul aria-label={`Why “${item.title}” was selected`} className="flex flex-wrap gap-x-4 gap-y-0.5 text-[12px] text-muted">
+              <p className="break-words text-ui font-medium">{item.title}</p>
+              <p className="line-clamp-3 whitespace-pre-wrap break-words text-meta leading-relaxed text-muted">{item.content}</p>
+              <ul aria-label={`Why “${item.title}” was selected`} className="flex flex-wrap gap-x-4 gap-y-0.5 text-micro text-muted">
                 {item.why.map((w) => (
                   <li key={w}>{w}</li>
                 ))}
@@ -141,20 +141,20 @@ function PackView({ pack }: { pack: ContextPack }) {
 
       {pack.relatedFiles.length > 0 ? (
         <div>
-          <h3 className="text-[13px] font-medium text-muted">Files that look related</h3>
+          <h3 className="text-meta font-medium text-muted">Files that look related</h3>
           <ul className="mt-1.5 space-y-1">
             {pack.relatedFiles.map((f) => (
-              <li key={f.path} className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
+              <li key={f.path} className="flex flex-wrap items-baseline gap-x-2 text-meta">
                 <FileCode2 aria-hidden className="size-3.5 translate-y-0.5 text-faint" />
                 <span className="font-mono">{f.path}</span>
-                <span className="text-xs text-faint">{f.why}</span>
+                <span className="text-micro text-faint">{f.why}</span>
               </li>
             ))}
           </ul>
         </div>
       ) : null}
 
-      <ul className="space-y-1 text-[13px] text-muted">
+      <ul className="space-y-1 text-meta text-muted">
         {pack.otherRestrictions > 0 ? <li>{plural(pack.otherRestrictions, "other restriction")} exist{pack.otherRestrictions === 1 ? "s" : ""} but didn't look relevant to this task.</li> : null}
         {pack.omitted > 0 ? <li>{plural(pack.omitted, "more relevant note")} left out to keep the context short.</li> : null}
         {pack.unreviewedHidden > 0 ? (

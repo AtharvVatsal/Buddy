@@ -103,6 +103,30 @@ describe("checking a model's claims", () => {
     expect(out.claims[0]!.confidenceReason).toMatch(/^High confidence, but its evidence doesn't mention "refunds"\./);
   });
 
+  it("lowers high confidence in an inference to medium when its evidence doesn't mention what it says", () => {
+    const out = validateClaims(
+      [
+        claim({ text: "Payments moved from PayPal to Stripe.", label: "inferred", evidence: ["E1", "E2"] }),
+        claim({ text: "Stripe handles payments.", label: "inferred", evidence: ["E1", "E2"] }),
+      ],
+      SUPPLIED,
+      everythingExists,
+    );
+    expect(out.claims.map((c) => [c.label, c.validation, c.confidence])).toEqual([
+      ["inferred", "downgraded", "medium"],
+      ["inferred", "valid", "high"],
+    ]);
+    expect(out.claims[0]!.confidenceReason).toMatch(/^High confidence, but its evidence doesn't mention "moved" or "paypal"\./);
+  });
+
+  it("labels a claim resting on Buddy's own counts observed: a count is worked out from the history, not written by anyone", () => {
+    const supplied: EvidenceItem[] = [
+      { id: "E1", ref: { type: "fact", name: "contributors" }, heading: "facts · people by commits", fields: [{ category: "commitMessages", label: "people by commits", text: "Ada Lovelace: 40 commits, 2024-03-01 to 2025-01-12" }] },
+    ];
+    const out = validateClaims([claim({ text: "Ada Lovelace made 40 commits.", label: "documented", evidence: ["E1"] })], supplied, everythingExists);
+    expect(out.claims.map((c) => [c.label, c.validation])).toEqual([["observed", "relabelled"]]);
+  });
+
   it("doesn't count the project's own name as a word the evidence has to repeat", () => {
     const text = "Shopkeeper handles payments with Stripe.";
     expect(validateClaims([claim({ text })], SUPPLIED, everythingExists, { ignoreWords: ["Shopkeeper"] }).claims.map((c) => [c.label, c.validation])).toEqual([["documented", "valid"]]);

@@ -91,7 +91,8 @@ export interface ClaimCheck {
 /** What a piece of evidence can support: something stated (text someone wrote) and/or something seen (structure). */
 function supports(item: EvidenceItem): { states: boolean; shows: boolean } {
   const sent = new Set(item.fields.map((f) => f.category));
-  const states = sent.has("commitMessages") || sent.has("docText") || sent.has("noteText");
+  // Buddy's own counts carry names (sent as commit messages are) but nobody wrote them: they show, they don't state
+  const states = item.ref.type !== "fact" && (sent.has("commitMessages") || sent.has("docText") || sent.has("noteText"));
   const shows = item.ref.type === "commit" || item.ref.type === "file" || item.ref.type === "milestone" || item.ref.type === "branch_line" || item.ref.type === "fact";
   return { states, shows };
 }
@@ -110,10 +111,10 @@ const quoteList = (words: readonly string[]) => {
  * Checks each claim against what was actually supplied (§ provenance rules):
  * 1. every cited id must be one Buddy put in the request, and its evidence must still exist;
  * 2. the label must fit the kind of evidence — documented rests on something stated (a commit message, doc or note
- *    that was sent), observed on a commit, file or structure fact; a claim citing the other kind is relabelled, and
- *    one citing neither is lowered to hypothetical;
+ *    that was sent), observed on a commit, file or structure fact (Buddy's own counts included); a claim citing the
+ *    other kind is relabelled, and one citing neither is lowered to hypothetical;
  * 3. a documented or observed claim's evidence must mention most of what it says (its key words), or it is lowered to
- *    inferred with low confidence; high confidence needs nearly all of them;
+ *    inferred with low confidence; high confidence, whatever the label, needs nearly all of them;
  * 4. inferred rests on two pieces (with one it keeps the label at low confidence); hypothetical must say what it is an
  *    alternative to.
  * A claim with no valid evidence is dropped. Every change says why in the confidence reason: nothing is kept silently.
@@ -187,12 +188,14 @@ export function validateClaims(
       keep("inferred", "low", c.confidence === "low" ? "valid" : "downgraded", c.confidence === "low" ? null : "Marked inferred, but it rests on one piece of evidence.");
       continue;
     }
-    if (label === "documented" || label === "observed") {
+    const firm = label === "documented" || label === "observed";
+    if (firm || c.confidence === "high") {
       const words = wordCoverage(c.text, valid.map(sentText), opts.ignoreWords ?? []);
-      if (words.share < FIRM_WORDS) {
+      if (firm && words.share < FIRM_WORDS) {
         keep("inferred", "low", "downgraded", `Marked ${c.label}, but its evidence doesn't mention ${quoteList(words.missing)}.`);
         continue;
       }
+      // an inference may go beyond its evidence, but not with high confidence
       if (c.confidence === "high" && words.share < HIGH_CONFIDENCE_WORDS) {
         keep(label, "medium", "downgraded", [relabelled, `High confidence, but its evidence doesn't mention ${quoteList(words.missing)}.`].filter(Boolean).join(" "));
         continue;

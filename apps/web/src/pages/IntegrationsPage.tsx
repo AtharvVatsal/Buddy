@@ -1,4 +1,4 @@
-import { Loader2, PlugZap, ServerCrash } from "lucide-react";
+import { AlertTriangle, Loader2, PlugZap, ServerCrash } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { HooksState, IntegrationStatus, Verification } from "@buddy/shared";
@@ -50,17 +50,17 @@ function Content({ projectId, projectName }: { projectId: string; projectName: s
   const order = codexFirst ? [AGENTS.codex, AGENTS.claude] : [AGENTS.claude, AGENTS.codex];
   return (
     <>
-      <PageHeader title="Integrations" description={`Connect Buddy to your coding agents for ${projectName}.`} />
-      <div className="max-w-3xl space-y-10 px-6 py-8 lg:px-10">
-        {order.map((agent, i) => (
-          <AgentCard key={agent.agent} projectId={projectId} agent={agent} divider={i > 0} />
+      <PageHeader title="Integrations" description={`Connect Buddy to your coding agents for ${projectName}.`} className="max-w-4xl" />
+      <div className="max-w-4xl space-y-5 px-4 pb-16 pt-1 sm:px-6 lg:px-10">
+        {order.map((agent) => (
+          <AgentCard key={agent.agent} projectId={projectId} agent={agent} />
         ))}
       </div>
     </>
   );
 }
 
-function AgentCard({ projectId, agent, divider = false }: { projectId: string; agent: AgentUi; divider?: boolean }) {
+function AgentCard({ projectId, agent }: { projectId: string; agent: AgentUi }) {
   const status = useAgentStatus(projectId, agent.agent);
   const verify = useAgentVerify(projectId, agent.agent);
   const [dialog, setDialog] = useState<"connect" | "disconnect" | null>(null);
@@ -76,18 +76,30 @@ function AgentCard({ projectId, agent, divider = false }: { projectId: string; a
   const lead = needsRepair(s);
 
   return (
-    <section aria-labelledby={headingId} className={cn(divider && "border-t border-line pt-8")}>
-      {lead ? <p className="mb-2.5 text-[14px] font-bold text-signal">Needs your attention</p> : null}
+    <section
+      aria-labelledby={headingId}
+      className={cn("rounded-panel border p-5 shadow-panel sm:p-6", lead ? "border-signal/30 bg-signal-soft" : "border-line bg-surface")}
+    >
+      {lead ? (
+        <p className="mb-2 flex items-center gap-2 text-meta font-semibold text-signal">
+          <AlertTriangle aria-hidden className="size-4" strokeWidth={2} />
+          Needs your attention
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div className={cn("flex items-baseline gap-3", lead && "flex-col items-start gap-2")}>
-          <h2 id={headingId} className={lead ? LEAD_TITLE : "text-[17px] font-semibold tracking-tight"}>
+        <div className={cn("flex flex-wrap items-baseline gap-x-3 gap-y-1", lead && "flex-col items-start gap-2")}>
+          <h2 id={headingId} className={lead ? LEAD_TITLE : "text-lead font-semibold"}>
             {agent.name}
           </h2>
-          {head ? <span className={cn("font-medium", lead ? "text-[17px]" : "text-sm", TONE[head.tone])}>{head.text}</span> : null}
+          {head ? (
+            <span data-headline className={cn("font-medium", lead ? "text-section" : "text-ui", TONE[head.tone])}>
+              {head.text}
+            </span>
+          ) : null}
         </div>
-        {s?.version ? <span className="font-mono text-xs text-faint">{s.version}</span> : null}
+        {s?.version ? <span className="font-mono text-micro text-faint">{s.version}</span> : null}
       </div>
-      <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-muted">{agent.blurb}</p>
+      <p className="mt-1.5 max-w-[64ch] text-ui leading-relaxed text-muted">{agent.blurb}</p>
 
       {status.isPending ? (
         <div aria-busy="true" aria-label={`Checking ${agent.name}`} className="mt-5 space-y-3">
@@ -113,14 +125,14 @@ function AgentCard({ projectId, agent, divider = false }: { projectId: string; a
         </div>
       ) : s ? (
         <>
-          <dl className="mt-5 divide-y divide-line/70 border-y border-line/70 text-sm">
+          <dl className="mt-5 divide-y divide-line border-y border-line text-ui">
             <Row label={`${agent.name} command`}>
               {s.installed ? <span>Found</span> : <span className="text-signal">Not found on this computer. Hooks can still be set up; the MCP server needs it.</span>}
             </Row>
             <Row label="Activity hooks">
               <HooksLine label="This project" state={s.hooks.project.state} />
               <HooksLine label="All projects" state={s.hooks.user.state} />
-              {agent.hooksNote && s.overall !== "not_connected" ? <p className="pt-1 text-[13px] text-muted">{agent.hooksNote}</p> : null}
+              {agent.hooksNote && s.overall !== "not_connected" ? <p className="pt-1 text-meta text-muted">{agent.hooksNote}</p> : null}
             </Row>
             <Row label="MCP server">
               {s.mcp.state === "connected" ? <span className="text-ok">Connected{scopeText(s.mcp.scope)}</span> : null}
@@ -133,7 +145,7 @@ function AgentCard({ projectId, agent, divider = false }: { projectId: string; a
               {s.lastSession ? (
                 <span>
                   {s.lastSession.state === "active" ? <span className="font-medium text-ok">Working now</span> : <>Last active {timeAgo(s.lastSession.lastEventAt)}</>}{" "}
-                  <Link to="/sessions" className="text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
+                  <Link to="/sessions" className="text-fg underline decoration-line-strong hover:decoration-fg underline-offset-2">
                     View sessions
                   </Link>
                 </span>
@@ -169,7 +181,7 @@ function AgentCard({ projectId, agent, divider = false }: { projectId: string; a
           </div>
           {verify.data ? <VerifyResult v={verify.data} name={agent.name} /> : null}
           {verify.isError ? (
-            <p role="alert" className="mt-3 text-[13px] text-danger">
+            <p role="alert" className="mt-3 text-meta text-danger">
               Couldn't run the check.
             </p>
           ) : null}
@@ -207,7 +219,7 @@ function HooksLine({ label, state }: { label: string; state: HooksState }) {
 
 function VerifyResult({ v, name }: { v: Verification; name: string }) {
   return (
-    <ul aria-label={`${name} connection check`} className="mt-4 space-y-1.5 text-[13px]">
+    <ul aria-label={`${name} connection check`} className="mt-4 space-y-1.5 text-meta">
       {[
         ["Hooks", v.hooks],
         ["MCP server", v.mcp],

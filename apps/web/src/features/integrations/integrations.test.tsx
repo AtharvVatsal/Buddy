@@ -20,12 +20,12 @@ describe("the integrations page: where Claude Code stands", () => {
   it("distinguishes installed, connected and working right now", async () => {
     fakeApi([project], {}, [], { claude: connectedStatus() });
     const first = renderApp("/integrations");
-    expect(await screen.findByText("Connected", { selector: "span.text-sm" })).toBeInTheDocument();
+    expect(await screen.findByText("Connected", { selector: "span[data-headline]" })).toBeInTheDocument();
     first.unmount();
 
     fakeApi([project], {}, [], { claude: { ...connectedStatus(), lastSession: { state: "active", lastEventAt: new Date().toISOString() } } });
     renderApp("/integrations");
-    expect(await screen.findByText("Working now", { selector: "span.text-sm" })).toBeInTheDocument();
+    expect(await screen.findByText("Working now", { selector: "span[data-headline]" })).toBeInTheDocument();
   });
 
   it("describes each part in plain words", async () => {
@@ -128,7 +128,7 @@ describe("the connect wizard", () => {
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     // the page behind it now shows the new state without a refetch dance
-    expect(await screen.findByText("Connected", { selector: "span.text-sm" })).toBeInTheDocument();
+    expect(await screen.findByText("Connected", { selector: "span[data-headline]" })).toBeInTheDocument();
   });
 
   it("reports honestly when something didn't work", async () => {
@@ -267,7 +267,7 @@ describe("the Codex card", () => {
     expect(posts(calls, "connect", "codex")[0]!.body).toEqual({ scope: "project", confirm: true });
     expect(within(dialog).getByText("One more thing:")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
-    expect(await (await card("Codex")).findByText("Connected", { selector: "span.text-sm" })).toBeInTheDocument();
+    expect(await (await card("Codex")).findByText("Connected", { selector: "span[data-headline]" })).toBeInTheDocument();
     expect((await card("Claude Code")).getByText("Not connected")).toBeInTheDocument(); // the other agent is unaffected
   });
 

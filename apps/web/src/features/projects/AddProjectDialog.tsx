@@ -7,7 +7,7 @@ import { useUi } from "@/store/ui";
 import { useCreateProject } from "./queries";
 
 const FIELD =
-  "h-9 w-full rounded-control border border-line-strong bg-canvas px-3 text-sm text-fg placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
+  "h-9 w-full rounded-control border border-line-strong bg-canvas px-3 text-ui text-fg placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
 
 const IS_WINDOWS = navigator.userAgent.includes("Windows");
 const EXAMPLE_PATH = IS_WINDOWS ? "D:\\Projects\\my-application" : "/home/you/projects/my-application";
@@ -48,7 +48,7 @@ function AddProjectForm({ onDone }: { onDone: () => void }) {
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="space-y-1.5">
-        <label htmlFor="project-path" className="text-[13px] font-medium">
+        <label htmlFor="project-path" className="text-meta font-medium">
           Project folder
         </label>
         <input
@@ -61,15 +61,15 @@ function AddProjectForm({ onDone }: { onDone: () => void }) {
           placeholder={EXAMPLE_PATH}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? "project-error" : undefined}
-          className={`${FIELD} font-mono text-[13px]`}
+          className={`${FIELD} font-mono text-meta`}
         />
         {IS_WINDOWS ? (
-          <p className="text-xs text-faint">Tip: in File Explorer, hold Shift, right-click the folder and choose “Copy as path”.</p>
+          <p className="text-micro text-faint">Tip: in File Explorer, hold Shift, right-click the folder and choose “Copy as path”.</p>
         ) : null}
       </div>
 
       <div className="space-y-1.5">
-        <label htmlFor="project-name" className="text-[13px] font-medium">
+        <label htmlFor="project-name" className="text-meta font-medium">
           Display name <span className="font-normal text-faint">(optional)</span>
         </label>
         <input
@@ -83,7 +83,7 @@ function AddProjectForm({ onDone }: { onDone: () => void }) {
       </div>
 
       {error ? (
-        <p id="project-error" role="alert" className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-[13px] text-danger">
+        <p id="project-error" role="alert" className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-meta text-danger">
           {error}
         </p>
       ) : null}

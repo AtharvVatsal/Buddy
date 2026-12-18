@@ -28,7 +28,7 @@ export function RemoveProjectButton({ project }: { project: Project }) {
           </Button>
         </div>
         {remove.isError ? (
-          <p role="alert" className="mt-3 text-[13px] text-danger">
+          <p role="alert" className="mt-3 text-meta text-danger">
             Couldn't remove the project. Try again.
           </p>
         ) : null}

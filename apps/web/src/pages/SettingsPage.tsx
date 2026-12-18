@@ -32,10 +32,10 @@ function formatUptime(seconds: number): string {
 export function SettingsPage() {
   return (
     <>
-      <PageHeader title="Settings" description="What Buddy records, what it tells agents, what it keeps, and how to copy it." className="max-w-[1100px]" />
-      <div className="grid max-w-[1100px] items-start gap-8 px-4 pb-16 pt-1 sm:px-6 lg:px-10 xl:grid-cols-[11rem_minmax(0,1fr)]">
+      <PageHeader title="Settings" description="What Buddy records, what it tells agents, what it keeps, and how to copy it." className="max-w-[1180px]" />
+      <div className="grid max-w-[1180px] items-start gap-12 px-4 pb-16 pt-1 sm:px-6 lg:px-10 xl:grid-cols-[12rem_minmax(0,1fr)] 2xl:px-12">
         <SectionIndex />
-        <div className="min-w-0 max-w-3xl space-y-5">
+        <div className="min-w-0 max-w-3xl space-y-14">
           <Privacy />
           <Agents />
           <AiReasoningSettings />
@@ -63,7 +63,7 @@ const SECTIONS = [
 /** Links to each section, beside them on wide screens. Moves focus with the scroll, so the keyboard lands there too. */
 function SectionIndex() {
   return (
-    <nav aria-label="Settings sections" className="sticky top-6 hidden xl:block">
+    <nav aria-label="Settings sections" className="sticky top-6 hidden border-r border-line pr-4 xl:block">
       <p className="px-2.5 text-micro font-semibold text-faint">On this page</p>
       <ul className="mt-2 space-y-0.5">
         {SECTIONS.map(([id, label]) => (
@@ -96,7 +96,7 @@ function Privacy() {
   const s = settings.data;
 
   return (
-    <section aria-labelledby="privacy-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
+    <section aria-labelledby="privacy-heading" className="scroll-mt-6 [overflow-wrap:anywhere]">
       <h2 id="privacy-heading" className="text-section font-semibold">
         Privacy
       </h2>
@@ -174,7 +174,7 @@ function Agents() {
   const s = settings.data;
 
   return (
-    <section aria-labelledby="agents-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
+    <section aria-labelledby="agents-heading" className="scroll-mt-6 [overflow-wrap:anywhere]">
       <h2 id="agents-heading" className="text-section font-semibold">
         Agents
       </h2>
@@ -216,7 +216,7 @@ function Indexing() {
   const s = settings.data;
 
   return (
-    <section aria-labelledby="indexing-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
+    <section aria-labelledby="indexing-heading" className="scroll-mt-6 [overflow-wrap:anywhere]">
       <h2 id="indexing-heading" className="text-section font-semibold">
         Indexing
       </h2>
@@ -301,7 +301,7 @@ function Storage() {
   const s = storage.data;
 
   return (
-    <section aria-labelledby="storage-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
+    <section aria-labelledby="storage-heading" className="scroll-mt-6 [overflow-wrap:anywhere]">
       <h2 id="storage-heading" className="text-section font-semibold">
         Storage and backups
       </h2>
@@ -376,7 +376,7 @@ function summaryText(s: StorageSummary): string {
 function Service() {
   const { data, isPending, isError } = useHealth();
   return (
-    <section aria-labelledby="service-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
+    <section aria-labelledby="service-heading" className="scroll-mt-6 [overflow-wrap:anywhere]">
       <h2 id="service-heading" className="text-section font-semibold">
         Local service
       </h2>

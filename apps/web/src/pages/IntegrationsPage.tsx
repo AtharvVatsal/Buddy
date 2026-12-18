@@ -50,8 +50,8 @@ function Content({ projectId, projectName }: { projectId: string; projectName: s
   const order = codexFirst ? [AGENTS.codex, AGENTS.claude] : [AGENTS.claude, AGENTS.codex];
   return (
     <>
-      <PageHeader title="Integrations" description={`Connect Buddy to your coding agents for ${projectName}.`} className="max-w-4xl" />
-      <div className="max-w-4xl space-y-5 px-4 pb-16 pt-1 sm:px-6 lg:px-10">
+      <PageHeader title="Integrations" description={`Connect Buddy to your coding agents for ${projectName}.`} className="max-w-[1560px]" />
+      <div className="grid max-w-[1560px] items-start gap-x-16 gap-y-12 px-4 pb-16 pt-1 sm:px-6 lg:px-10 xl:grid-cols-2 2xl:px-12">
         {order.map((agent) => (
           <AgentCard key={agent.agent} projectId={projectId} agent={agent} />
         ))}
@@ -78,7 +78,7 @@ function AgentCard({ projectId, agent }: { projectId: string; agent: AgentUi }) 
   return (
     <section
       aria-labelledby={headingId}
-      className={cn("rounded-panel border p-5 shadow-panel sm:p-6", lead ? "border-signal/30 bg-signal-soft" : "border-line bg-surface")}
+      className={cn("min-w-0", lead && "rounded-r-panel border-l-2 border-signal bg-signal-soft py-5 pl-5 pr-5 sm:pl-6")}
     >
       {lead ? (
         <p className="mb-2 flex items-center gap-2 text-meta font-semibold text-signal">

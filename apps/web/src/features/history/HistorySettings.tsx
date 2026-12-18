@@ -45,7 +45,7 @@ export function AiReasoningSettings() {
   const settings = useModelSettings();
   const s = settings.data;
   return (
-    <section aria-labelledby="ai-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
+    <section aria-labelledby="ai-heading" className="scroll-mt-6 [overflow-wrap:anywhere]">
       <h2 id="ai-heading" className="text-section font-semibold">
         AI reasoning
       </h2>
@@ -154,7 +154,7 @@ function ModelForm({ s }: { s: ModelSettings }) {
       </form>
 
       {s.endpoint ? (
-        <div className="rounded-panel border border-line bg-surface px-4 py-3">
+        <div className="rounded-r-panel border-l-2 border-line-strong bg-surface px-4 py-3">
           <p className="text-meta">
             {`Requests go to ${hostOf(s.endpoint)}${check.data ? (check.data.local ? ", which is on this computer." : ", which is another machine, so each project's cloud rules apply to it.") : ". Check the endpoint to confirm whether that is this computer."}`}
           </p>
@@ -219,7 +219,7 @@ function CheckResult({ c, model }: { c: ModelCheck; model: string | null }) {
 export function ProjectHistorySettings() {
   const { project } = useCurrentProject();
   return (
-    <section aria-labelledby="project-history-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
+    <section aria-labelledby="project-history-heading" className="scroll-mt-6 [overflow-wrap:anywhere]">
       <h2 id="project-history-heading" className="text-section font-semibold">
         Project history
       </h2>

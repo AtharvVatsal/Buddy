@@ -165,5 +165,7 @@ describe("who is who", () => {
     expect(db().select().from(kbPeople).where(eq(kbPeople.projectId, id)).all()).toHaveLength(2502);
     const suggested = db().select().from(kbIdentityLinks).where(eq(kbIdentityLinks.source, "suggested")).all();
     expect(suggested).toHaveLength(1);
-  });
+    // building 2,500 commits with git is the slow part, and slower still when every test file runs at once; the
+    // guarantee is the gap above, not the setup time
+  }, 60_000);
 });

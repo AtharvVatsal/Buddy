@@ -1,4 +1,5 @@
 import { AlertTriangle, FolderX, GitBranch, GitFork, Loader2, ServerCrash } from "lucide-react";
+import { Link } from "react-router-dom";
 import type { Project } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { LoadingNote } from "@/components/ui/loading-note";
@@ -17,34 +18,28 @@ import { cn } from "@/lib/cn";
 import { timeAgo } from "@/lib/format";
 
 /**
- * The project at a glance: who it is, what needs you, what happened lately, and what Buddy knows. The order is the
- * order of importance; the one atmospheric touch is behind the project's name.
+ * The project at a glance: who it is, what needs you, what happened lately, and what Buddy knows. An open page rather
+ * than a stack of boxes: the identity is a header, the working column (attention, then the commits) takes two thirds,
+ * and what Buddy knows sits in a quieter column beside it, divided by hairlines.
  */
 export function OverviewPage() {
   const { project } = useCurrentProject();
   if (!project) return null;
 
   return (
-    <div className="w-full max-w-[1280px] px-4 pb-24 pt-5 sm:px-6 sm:pt-6 lg:px-10 lg:pt-8">
+    <div className="w-full max-w-[1560px] px-4 pb-24 pt-6 sm:px-6 sm:pt-8 lg:px-10 2xl:px-12">
       <ProjectIdentity project={project} />
       {project.pathStatus === "missing" ? <MissingFolderBanner /> : null}
 
-      <div className="mt-6">
-        <AttentionSection project={project} />
-      </div>
-
-      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-6 min-[1180px]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <RepositorySection project={project} />
-        <div className="divide-y divide-line rounded-panel border border-line bg-surface shadow-panel">
-          <div className="p-5 lg:p-6">
-            <CodebaseSection project={project} />
-          </div>
-          <div className="p-5 lg:p-6">
-            <MemorySection project={project} />
-          </div>
-          <div className="p-5 lg:p-6">
-            <AgentSection project={project} />
-          </div>
+      <div className="mt-8 grid grid-cols-[minmax(0,1fr)] items-start gap-x-12 gap-y-12 xl:grid-cols-12">
+        <div className="min-w-0 space-y-12 xl:col-span-8">
+          <AttentionSection project={project} />
+          <RepositorySection project={project} />
+        </div>
+        <div className="min-w-0 divide-y divide-line xl:col-span-4 xl:border-l xl:border-line xl:pl-10 [&>*]:py-7 [&>*:first-child]:pt-0">
+          <CodebaseSection project={project} />
+          <MemorySection project={project} />
+          <AgentSection project={project} />
         </div>
       </div>
     </div>
@@ -53,11 +48,11 @@ export function OverviewPage() {
 
 function ProjectIdentity({ project }: { project: Project }) {
   return (
-    <header className="aurora-glow rounded-panel border border-line px-5 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
+    <header className="border-b border-line pb-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h1 className="truncate text-display font-bold">{project.name}</h1>
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta text-muted">
+          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta text-muted">
             <span className="min-w-0 truncate font-mono text-faint" title={project.rootPath}>
               {project.rootPath}
             </span>
@@ -67,7 +62,7 @@ function ProjectIdentity({ project }: { project: Project }) {
         </div>
         <RemoveProjectButton project={project} />
       </div>
-      <div className="mt-6 border-t border-line/70 pt-5">
+      <div className="mt-6">
         <AboutSection project={project} />
       </div>
     </header>
@@ -111,7 +106,7 @@ function IndexFact({ project }: { project: Project }) {
 
 function MissingFolderBanner() {
   return (
-    <div role="alert" className="mt-4 flex items-start gap-3 rounded-panel border border-signal/25 bg-signal-soft px-5 py-3 text-ui">
+    <div role="alert" className="mt-6 flex items-start gap-3 rounded-r-panel border-l-2 border-signal bg-signal-soft px-5 py-3 text-ui">
       <FolderX aria-hidden className="mt-0.5 size-4 shrink-0 text-signal" />
       <p className="text-signal">
         This folder can no longer be found. It may have been moved or deleted. Restore it, or remove this project and add it again from its new location.
@@ -125,12 +120,19 @@ function RepositorySection({ project }: { project: Project }) {
   const { data: git, isPending, isError, refetch, isFetching } = useProjectGit(project.id);
 
   return (
-    <section aria-labelledby="repo-heading" className="min-w-0 rounded-panel border border-line bg-surface p-5 shadow-panel lg:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+    <section aria-labelledby="repo-heading" className="min-w-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
         <h2 id="repo-heading" className="text-section font-semibold">
           Recent development
         </h2>
-        {git?.state === "ok" && git.recentCommits.length > 0 ? <span className="text-meta text-faint">Newest commits on {git.branch ?? "this checkout"}</span> : null}
+        {git?.state === "ok" && git.recentCommits.length > 0 ? (
+          <span className="flex items-baseline gap-4 text-meta text-faint">
+            Newest commits on {git.branch ?? "this checkout"}
+            <Link to="/history" className="font-medium text-accent underline-offset-2 hover:underline">
+              The whole history
+            </Link>
+          </span>
+        ) : null}
       </div>
 
       <div className="mt-4">

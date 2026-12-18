@@ -32,32 +32,79 @@ export function RepositoryHeader({ git }: { git: OkSummary }) {
   );
 }
 
-/** Newest first, on a rail: the subject reads first, then who and when, with the hash for reference. */
+/** "feat(web)!: subject" → its parts, when the project writes Conventional Commits; anything else is left whole. */
+const CONVENTIONAL = /^([a-z]+)(?:\(([^)]+)\))?(!)?:\s+(.+)$/i;
+export function splitSubject(subject: string): { kind: string | null; scope: string | null; text: string } {
+  const m = CONVENTIONAL.exec(subject);
+  return m ? { kind: m[1]!.toLowerCase(), scope: m[2] ?? null, text: m[4]! } : { kind: null, scope: null, text: subject };
+}
+
+/** The local calendar day a commit belongs to, named the way people say it. */
+function dayLabel(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(now) - start(d)) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+}
+
+/**
+ * Newest first, gathered under the day they were made, on one rail. A Conventional Commit's kind and scope are set
+ * apart in mono so the subject itself reads first; the hash stays for reference on the right.
+ */
 export function CommitRail({ commits }: { commits: GitCommit[] }) {
+  const days: { label: string; commits: GitCommit[] }[] = [];
+  for (const c of commits) {
+    const label = dayLabel(c.date);
+    const last = days[days.length - 1];
+    if (last && last.label === label) last.commits.push(c);
+    else days.push({ label, commits: [c] });
+  }
+  let index = 0;
   return (
-    <ol className="relative">
-      <span aria-hidden className="absolute bottom-4 left-[5px] top-4 w-px bg-line-strong" />
-      {commits.map((c, i) => (
-        <li key={c.hash} className="group relative flex gap-4 rounded-control py-2.5">
-          <span
-            aria-hidden
-            className={cn(
-              "relative z-10 mt-[6px] size-[11px] shrink-0 rounded-full border-2",
-              i === 0 ? "border-accent bg-accent" : "border-edge bg-surface group-hover:border-muted",
-            )}
-          />
-          <div className="min-w-0 flex-1">
-            <p className={cn("line-clamp-2 break-words text-ui leading-snug", i === 0 ? "font-medium text-fg" : "text-fg/90")}>{c.subject || "(no message)"}</p>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-meta text-faint">
-              <code className="font-mono text-micro text-muted" title={c.hash}>
-                {c.shortHash}
-              </code>
-              <span>{c.author}</span>
-              <time dateTime={c.date} title={new Date(c.date).toLocaleString()}>
-                {timeAgo(c.date)}
-              </time>
-            </p>
-          </div>
+    <ol className="space-y-5">
+      {days.map((day) => (
+        <li key={day.label}>
+          <p className="mb-1 flex items-center gap-3 text-micro font-medium text-faint">
+            {day.label}
+            <span aria-hidden className="h-px flex-1 bg-line" />
+          </p>
+          <ol className="relative">
+            <span aria-hidden className="absolute bottom-3 left-[4px] top-3 w-px bg-line-strong" />
+            {day.commits.map((c) => {
+              const first = index++ === 0;
+              const { kind, scope, text } = splitSubject(c.subject || "(no message)");
+              return (
+                <li key={c.hash} className="group relative grid grid-cols-[9px_minmax(0,1fr)_auto] items-baseline gap-x-4 rounded-control py-2">
+                  <span
+                    aria-hidden
+                    className={cn("relative z-10 size-[9px] translate-y-[1px] rounded-full border-2", first ? "border-accent bg-accent" : "border-edge bg-canvas group-hover:border-muted")}
+                  />
+                  <div className="min-w-0">
+                    <p className="break-words text-ui leading-snug">
+                      {kind ? (
+                        <span className="mr-2 font-mono text-micro text-faint">
+                          {kind}
+                          {scope ? <span className="text-faint/80">({scope})</span> : null}
+                        </span>
+                      ) : null}
+                      <span className={first ? "font-medium text-fg" : "text-fg/90"}>{text}</span>
+                    </p>
+                    <p className="mt-0.5 text-meta text-faint">
+                      {c.author} ·{" "}
+                      <time dateTime={c.date} title={new Date(c.date).toLocaleString()}>
+                        {timeAgo(c.date)}
+                      </time>
+                    </p>
+                  </div>
+                  <code className="font-mono text-micro text-faint transition-colors group-hover:text-muted" title={c.hash}>
+                    {c.shortHash}
+                  </code>
+                </li>
+              );
+            })}
+          </ol>
         </li>
       ))}
     </ol>

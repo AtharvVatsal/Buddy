@@ -77,7 +77,7 @@ export function MemorySection({ project }: { project: Project }) {
                   <li key={m.id}>
                     <Link to={`/memory?m=${m.id}`} className="flex items-baseline justify-between gap-4 rounded-control px-2 py-2 transition-colors hover:bg-raised">
                       <span className="min-w-0">
-                        <span className="block truncate text-ui font-medium">{m.title}</span>
+                        <span className="line-clamp-2 text-ui font-medium">{m.title}</span>
                         <CategoryBadge category={m.category} />
                       </span>
                       <span className="shrink-0 text-micro text-faint">{timeAgo(m.updatedAt)}</span>

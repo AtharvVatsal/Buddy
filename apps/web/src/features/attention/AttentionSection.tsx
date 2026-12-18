@@ -21,8 +21,8 @@ export function useAttention(projectId: string) {
 }
 
 const TONE = {
-  danger: { label: "Failed", className: "text-danger", mark: "border-danger/30 bg-danger-soft text-danger", dot: "bg-danger", icon: CircleAlert },
-  warn: { label: "Worth a look", className: "text-signal", mark: "border-signal/25 bg-signal-soft text-signal", dot: "bg-signal", icon: AlertTriangle },
+  danger: { label: "Failed", className: "text-danger", band: "border-danger bg-danger-soft", dot: "bg-danger", icon: CircleAlert },
+  warn: { label: "Worth a look", className: "text-signal", band: "border-signal bg-signal-soft", dot: "bg-signal", icon: AlertTriangle },
 } as const;
 
 /** Dismissing asks why: the reasons are kept as feedback on the list. */
@@ -45,14 +45,14 @@ export function AttentionSection({ project }: { project: Project }) {
   const first = items[0];
 
   return (
-    <section aria-labelledby="attention-heading" className="min-w-0 rounded-panel border border-line bg-surface shadow-panel">
-      <div className="flex items-center gap-2.5 border-b border-line px-5 py-3 lg:px-6">
+    <section aria-labelledby="attention-heading" className="min-w-0">
+      <div className="flex items-center gap-2.5 border-b border-line pb-3">
         <span aria-hidden className={cn("size-2 rounded-full", first ? TONE[first.tone].dot : q.isSuccess && unavailable.length === 0 ? "bg-ok" : "bg-faint")} />
         <h2 id="attention-heading" className="text-section font-semibold">
           Needs your attention{items.length > 0 ? ` (${items.length})` : ""}
         </h2>
       </div>
-      <div className="px-5 py-1 lg:px-6">
+      <div>
         {q.isPending ? (
           <div aria-busy="true" aria-label="Checking what needs attention" className="space-y-2 py-4">
             <LoadingNote>Checking what needs your attention…</LoadingNote>
@@ -132,21 +132,16 @@ function Details({ item, projectId }: { item: AttentionItem; projectId: string }
   return item.kind === "unreviewed_notes" ? <SuggestedNoteRows projectId={projectId} fallback={<Evidence item={item} />} /> : <Evidence item={item} />;
 }
 
-/** The tone as a mark beside the item: its icon in its colour. The word is in the tone line. */
-function ToneMark({ item, large }: { item: AttentionItem; large?: boolean }) {
+/** The tone as a mark beside a row: its icon in its colour. The word is in the tone line. */
+function ToneMark({ item }: { item: AttentionItem }) {
   const tone = TONE[item.tone];
   const Icon = tone.icon;
-  return (
-    <span aria-hidden className={cn("hidden shrink-0 place-items-center rounded-panel border sm:grid", tone.mark, large ? "size-10" : "size-8")}>
-      <Icon className={large ? "size-[18px]" : "size-4"} strokeWidth={2} />
-    </span>
-  );
+  return <Icon aria-hidden className={cn("mt-1 hidden size-4 shrink-0 sm:block", tone.className)} strokeWidth={2} />;
 }
 
 function LeadRow({ item, projectId }: { item: AttentionItem; projectId: string }) {
   return (
-    <li className="flex gap-4 py-5">
-      <ToneMark item={item} large />
+    <li className={cn("my-4 flex gap-4 rounded-r-panel border-l-2 py-5 pl-5 pr-5 sm:pl-6", TONE[item.tone].band)}>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
@@ -157,7 +152,7 @@ function LeadRow({ item, projectId }: { item: AttentionItem; projectId: string }
           </div>
           <div className="flex shrink-0 items-center gap-3">
             <DismissButton item={item} projectId={projectId} />
-            <Link to={item.action.to} className={buttonStyles({ variant: "secondary", size: "md" })}>
+            <Link to={item.action.to} className={buttonStyles({ variant: "primary", size: "md" })}>
               {item.action.label}
               <ArrowRight aria-hidden className="size-4" />
             </Link>
@@ -176,7 +171,7 @@ function Row({ item, projectId }: { item: AttentionItem; projectId: string }) {
       <ToneMark item={item} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <h3 className="text-[15px] font-semibold">{item.title}</h3>
+          <h3 className="text-body font-semibold">{item.title}</h3>
           <ToneLine item={item} />
         </div>
         <p className="mt-1 text-ui text-muted">{item.detail}</p>
@@ -306,7 +301,7 @@ export function SuggestedNoteRows({ projectId, fallback }: { projectId: string; 
   const more = notes.length - SHOWN_NOTES;
   return (
     <div className="mt-4 max-w-[760px]">
-      <ul aria-label="Suggested notes" className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-canvas/40">
+      <ul aria-label="Suggested notes" className="divide-y divide-line border-y border-line">
         {notes.slice(0, SHOWN_NOTES).map((m) => (
           <NoteRow key={m.id} note={m} projectId={projectId} />
         ))}
@@ -332,10 +327,10 @@ function NoteRow({ note, projectId }: { note: Memory; projectId: string }) {
     );
   };
   return (
-    <li className="px-4 py-3">
+    <li className="py-3">
       <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3">
         <span className="min-w-0">
-          <span className="block truncate text-[15px] font-semibold text-fg">{note.title}</span>
+          <span className="block truncate text-body font-semibold text-fg">{note.title}</span>
           <span className="block text-meta text-faint">
             {CATEGORY_META[note.category].label}, suggested {timeAgo(note.createdAt)}
           </span>

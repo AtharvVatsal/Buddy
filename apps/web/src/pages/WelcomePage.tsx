@@ -17,8 +17,6 @@ export function WelcomePage() {
 
   return (
     <main className="relative grid min-h-screen place-items-center overflow-hidden px-6 py-16">
-      {/* the app's one atmospheric touch, as on a project's Overview */}
-      <div aria-hidden className="aurora-glow pointer-events-none absolute inset-0 opacity-80" />
       {/* A single faint commit-rail motif beside the text. */}
       <svg aria-hidden className="pointer-events-none absolute inset-y-0 left-[max(2rem,calc(50%-36rem))] hidden h-full w-8 md:block" preserveAspectRatio="none">
         <line x1="16" y1="0" x2="16" y2="100%" stroke="var(--color-line)" strokeWidth="1.5" />
@@ -44,14 +42,13 @@ export function WelcomePage() {
           <span className="text-ui text-faint">Buddy reads your repository and never changes it.</span>
         </div>
 
-        <ul aria-label="What you get for each project" className="mt-12 grid gap-px overflow-hidden rounded-panel border border-line bg-line sm:grid-cols-2">
+        {/* the screens a project gets, with the sidebar's own icons so they are recognised there later */}
+        <ul aria-label="What you get for each project" className="mt-12 divide-y divide-line border-y border-line">
           {SCREENS.map(({ icon: Icon, name, text }) => (
-            <li key={name} className="flex gap-3 bg-surface/85 px-4 py-3.5 backdrop-blur-sm last:sm:col-span-2">
-              <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-accent" />
-              <span>
-                <span className="block text-ui font-semibold text-fg">{name}</span>
-                <span className="mt-0.5 block text-meta leading-relaxed text-muted">{text}</span>
-              </span>
+            <li key={name} className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 py-3 sm:grid-cols-[1rem_7rem_minmax(0,1fr)]">
+              <Icon aria-hidden className="mt-[3px] size-4 text-faint" strokeWidth={1.75} />
+              <span className="text-ui font-semibold text-fg">{name}</span>
+              <span className="col-start-2 text-meta leading-relaxed text-muted sm:col-start-3 sm:text-ui">{text}</span>
             </li>
           ))}
         </ul>

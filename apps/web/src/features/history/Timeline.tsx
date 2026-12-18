@@ -135,7 +135,7 @@ function Stretch({
             <span className="font-mono text-micro text-faint">{`#${m.index}`}</span>
             <span className="font-medium">{when}</span>
             <span className="text-muted">{plural(m.commits, "commit")}</span>
-            {m.ongoing ? <span className="rounded-full border border-ok/40 px-1.5 text-micro leading-4 text-ok">ongoing</span> : null}
+            {m.ongoing ? <span className="text-micro font-medium text-ok">ongoing</span> : null}
           </button>
 
           {m.modules.length > 0 ? (

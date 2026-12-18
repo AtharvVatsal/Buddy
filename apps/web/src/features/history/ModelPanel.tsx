@@ -36,7 +36,7 @@ export function ModelPanel({ tab, onTab, ...shared }: Shared & { tab: ModelTab; 
     { id: "questions", label: count > 0 ? `Questions (${count})` : "Questions" },
   ];
   return (
-    <section aria-labelledby="model-heading" className="overflow-hidden rounded-panel border border-interp/30 bg-surface shadow-panel">
+    <section aria-labelledby="model-heading" className="overflow-hidden rounded-r-panel border-l-2 border-interp bg-surface">
       <header className="border-b border-interp/20 bg-interp-soft px-5 pb-0 pt-4">
         <h2 id="model-heading" className="flex items-center gap-2 text-section font-semibold">
           <Sparkles aria-hidden className="size-4 text-interp" />

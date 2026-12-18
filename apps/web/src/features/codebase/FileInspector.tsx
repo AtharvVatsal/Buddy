@@ -29,11 +29,11 @@ function Body({ projectId, path }: { projectId: string; path: string }) {
   const q = useFileDetail(projectId, path);
   if (q.isPending)
     return (
-      <p aria-busy="true" className="flex items-center gap-2 text-sm text-muted">
+      <p aria-busy="true" className="flex items-center gap-2 text-ui text-muted">
         <Loader2 className="size-4 animate-spin" /> Reading…
       </p>
     );
-  if (q.isError) return <p role="alert" className="text-sm text-danger">Couldn't load this file. It may have been deleted since the last index.</p>;
+  if (q.isError) return <p role="alert" className="text-ui text-danger">Couldn't load this file. It may have been deleted since the last index.</p>;
 
   const f = q.data;
   const internal = f.imports.filter((i) => i.to);
@@ -42,26 +42,26 @@ function Body({ projectId, path }: { projectId: string; path: string }) {
   const note = STATE_TEXT[f.state];
 
   return (
-    <div className="space-y-5 text-sm">
-      <p className="text-[13px] text-muted">
+    <div className="space-y-5 text-ui">
+      <p className="text-meta text-muted">
         {f.language ?? "Unknown language"}
         {f.lines !== null ? `, ${plural(f.lines, "line")}` : ""}
         {f.isTest ? ", a test file" : ""}
       </p>
-      {note ? <p className="rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-[13px] text-signal">{note}</p> : null}
+      {note ? <p className="rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-meta text-signal">{note}</p> : null}
 
       {f.symbols.length > 0 ? (
         <Section title={`Defines (${f.symbols.length})`}>
           <ul className="space-y-0.5">
             {f.symbols.slice(0, 40).map((s) => (
               <li key={`${s.container}.${s.name}.${s.line}`} className="flex items-baseline gap-2">
-                <span className="w-16 shrink-0 text-[12px] text-faint">{s.kind}</span>
-                <span className={cn("min-w-0 truncate font-mono text-[13px]", !s.exported && "text-muted")}>{s.container ? `${s.container}.` : ""}{s.name}</span>
-                <span className="ml-auto shrink-0 text-[12px] tabular-nums text-faint">line {s.line}</span>
+                <span className="w-16 shrink-0 text-micro text-faint">{s.kind}</span>
+                <span className={cn("min-w-0 truncate font-mono text-meta", !s.exported && "text-muted")}>{s.container ? `${s.container}.` : ""}{s.name}</span>
+                <span className="ml-auto shrink-0 text-micro tabular-nums text-faint">line {s.line}</span>
               </li>
             ))}
           </ul>
-          {f.symbols.length > 40 ? <p className="mt-1 text-[12px] text-faint">and {f.symbols.length - 40} more</p> : null}
+          {f.symbols.length > 40 ? <p className="mt-1 text-micro text-faint">and {f.symbols.length - 40} more</p> : null}
         </Section>
       ) : null}
 
@@ -77,14 +77,14 @@ function Body({ projectId, path }: { projectId: string; path: string }) {
 
       {external.length > 0 ? (
         <Section title={`External packages (${external.length})`}>
-          <p className="font-mono text-[13px] text-muted">{external.join(", ")}</p>
+          <p className="font-mono text-meta text-muted">{external.join(", ")}</p>
         </Section>
       ) : null}
       {broken.length > 0 ? (
         <Section title={`Imports Buddy could not match to a file (${broken.length})`}>
           <ul className="space-y-0.5">
             {broken.map((i) => (
-              <li key={`${i.specifier}.${i.line}`} className="flex gap-2 font-mono text-[13px] text-signal">
+              <li key={`${i.specifier}.${i.line}`} className="flex gap-2 font-mono text-meta text-signal">
                 {i.specifier}
                 <span className="text-faint">line {i.line}</span>
               </li>
@@ -107,8 +107,8 @@ function Body({ projectId, path }: { projectId: string; path: string }) {
 function Section({ title, empty, children }: { title: string; empty?: string; children?: React.ReactNode }) {
   return (
     <section>
-      <h3 className="text-[13px] font-medium">{title}</h3>
-      <div className="mt-1.5">{children ?? (empty ? <p className="text-[13px] text-muted">{empty}</p> : null)}</div>
+      <h3 className="text-meta font-medium">{title}</h3>
+      <div className="mt-1.5">{children ?? (empty ? <p className="text-meta text-muted">{empty}</p> : null)}</div>
     </section>
   );
 }
@@ -116,7 +116,7 @@ function Section({ title, empty, children }: { title: string; empty?: string; ch
 function Path({ path, tag }: { path: string; tag: "detected" | "inferred" }) {
   return (
     <li className="flex items-baseline gap-2">
-      <span className="min-w-0 truncate font-mono text-[13px]">{path}</span>
+      <span className="min-w-0 truncate font-mono text-meta">{path}</span>
       <OriginTag origin={tag} />
     </li>
   );
@@ -128,13 +128,13 @@ function RelatedList({ items }: { items: RelatedFile[] }) {
       {items.slice(0, 40).map((r) => (
         <li key={`${r.path}.${r.origin}`}>
           <div className="flex items-baseline gap-2">
-            <span className="min-w-0 truncate font-mono text-[13px]">{r.path}</span>
+            <span className="min-w-0 truncate font-mono text-meta">{r.path}</span>
             <OriginTag origin={r.origin} />
           </div>
-          {r.origin === "inferred" ? <p className="text-[12px] text-faint">{r.reason}</p> : null}
+          {r.origin === "inferred" ? <p className="text-micro text-faint">{r.reason}</p> : null}
         </li>
       ))}
-      {items.length > 40 ? <li className="text-[12px] text-faint">and {items.length - 40} more</li> : null}
+      {items.length > 40 ? <li className="text-micro text-faint">and {items.length - 40} more</li> : null}
     </ul>
   );
 }
@@ -144,7 +144,7 @@ export function OriginTag({ origin }: { origin: "detected" | "inferred" }) {
   return (
     <span
       title={origin === "detected" ? "Found in the code (an import statement)" : "Guessed from file names; not found in the code"}
-      className={cn("shrink-0 rounded-full border px-1.5 text-[11px]", origin === "detected" ? "border-ok/40 text-ok" : "border-signal/40 text-signal")}
+      className={cn("shrink-0 rounded-full border px-1.5 text-micro", origin === "detected" ? "border-ok/40 text-ok" : "border-dashed border-interp/50 text-interp")}
     >
       {origin}
     </span>

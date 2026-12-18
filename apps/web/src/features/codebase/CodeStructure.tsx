@@ -23,11 +23,11 @@ export function CodeStructure({ projectId, missing }: { projectId: string; missi
     <section aria-labelledby="structure-heading" className="space-y-6 border-t border-line pt-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="structure-heading" className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+          <h2 id="structure-heading" className="flex items-center gap-2 text-section font-semibold">
             <Network className="size-4 text-faint" strokeWidth={1.7} />
             Code structure
           </h2>
-          <p className="mt-1 max-w-xl text-sm text-muted">Which parts of the project depend on which. Read from the source code's imports; nothing is guessed unless it is labelled “inferred”.</p>
+          <p className="mt-1 max-w-xl text-ui text-muted">Which parts of the project depend on which. Read from the source code's imports; nothing is guessed unless it is labelled “inferred”.</p>
         </div>
         {s && !summary.isError ? (
           <Button size="sm" onClick={() => analyze.mutate()} disabled={running || analyze.isPending || missing}>
@@ -60,7 +60,7 @@ export function CodeStructure({ projectId, missing }: { projectId: string; missi
           Buddy reads TypeScript, JavaScript and Python to see which files import which. It starts by itself after each index; press “Analyse code” to start now.
         </State>
       ) : s.analysis.status === "running" ? (
-        <p role="status" aria-busy="true" className="flex items-center gap-2 text-sm text-muted">
+        <p role="status" aria-busy="true" className="flex items-center gap-2 text-ui text-muted">
           <Loader2 className="size-4 animate-spin" />
           {s.analysis.phase === "linking" ? "Connecting imports to files…" : `Reading code… ${formatNumber(s.analysis.filesParsed + s.analysis.filesUnchanged)} of ${formatNumber(s.analysis.filesTotal)} files`}
         </p>
@@ -82,7 +82,7 @@ export function CodeStructure({ projectId, missing }: { projectId: string; missi
       )}
 
       {analyze.isError ? (
-        <p role="alert" className="text-[13px] text-danger">
+        <p role="alert" className="text-meta text-danger">
           Couldn't start the analysis.
         </p>
       ) : null}
@@ -100,7 +100,7 @@ function Result({ projectId, summary, analysedAt, onInspect }: { projectId: stri
 
   return (
     <div className="space-y-8">
-      <p className="text-[13px] leading-relaxed text-muted">
+      <p className="text-meta leading-relaxed text-muted">
         {summary.analysis?.finishedAt ? `Read ${timeAgo(summary.analysis.finishedAt)}. ` : ""}
         {plural(summary.languages.reduce((n, l) => n + l.files, 0), "file")} ({summary.languages.map((l) => l.language).join(", ") || "none"}), {plural(summary.symbols, "definition")},{" "}
         {formatNumber(i.internal)} imports between project files, {formatNumber(i.external)} from outside packages
@@ -114,11 +114,11 @@ function Result({ projectId, summary, analysedAt, onInspect }: { projectId: stri
       {modules.isPending ? (
         <Skeleton aria-label="Loading modules" className="h-48 w-full" />
       ) : modules.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-ui text-danger">
           Couldn't load the module map.
         </p>
       ) : modules.data.modules.filter((m) => m.codeFiles > 0).length === 0 ? (
-        <p className="text-sm text-muted">No analysed source files, so there is nothing to map yet.</p>
+        <p className="text-ui text-muted">No analysed source files, so there is nothing to map yet.</p>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
           <ModuleGraph modules={modules.data.modules.filter((m) => m.codeFiles > 0)} selected={selected} onSelect={setSelected} />
@@ -134,7 +134,7 @@ function Result({ projectId, summary, analysedAt, onInspect }: { projectId: stri
 function ModulePanel({ module: m, total, truncated, onSelect }: { module: CodeModule | null; total: number; truncated: boolean; onSelect: (n: string) => void }) {
   if (!m)
     return (
-      <aside aria-label="Module details" className="text-[13px] leading-relaxed text-muted">
+      <aside aria-label="Module details" className="text-meta leading-relaxed text-muted">
         <p>Select a module to see what it depends on and what depends on it. Arrows point from a module to the modules it imports from, so the foundations sit at the bottom.</p>
         {truncated ? <p className="mt-2">Only the largest of {total}+ modules are shown.</p> : null}
         <p className="mt-2">Only imports found in the code are drawn.</p>
@@ -147,18 +147,18 @@ function ModulePanel({ module: m, total, truncated, onSelect }: { module: CodeMo
       <ul className="space-y-0.5">
         {items.map((d) => (
           <li key={d.module} className="flex items-baseline justify-between gap-3">
-            <button type="button" onClick={() => onSelect(d.module)} className="min-w-0 truncate text-left font-mono text-[13px] text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
+            <button type="button" onClick={() => onSelect(d.module)} className="min-w-0 truncate text-left font-mono text-meta text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
               {d.module}
             </button>
-            <span className="shrink-0 text-[12px] tabular-nums text-faint">{plural(d.imports, "import")}</span>
+            <span className="shrink-0 text-micro tabular-nums text-faint">{plural(d.imports, "import")}</span>
           </li>
         ))}
       </ul>
     );
   return (
-    <aside aria-label="Module details" className="space-y-4 text-[13px]">
+    <aside aria-label="Module details" className="space-y-4 text-meta">
       <div>
-        <h3 className="font-mono text-sm font-semibold">{m.name}</h3>
+        <h3 className="font-mono text-ui font-semibold">{m.name}</h3>
         <p className="mt-0.5 text-muted">
           {plural(m.codeFiles, "source file")}, {plural(m.lines, "line")}, {plural(m.symbols, "definition")}{m.testFiles > 0 ? `, ${plural(m.testFiles, "test file")}` : ""}
         </p>
@@ -174,7 +174,7 @@ function ModulePanel({ module: m, total, truncated, onSelect }: { module: CodeMo
       {m.packages.length > 0 ? (
         <div>
           <h4 className="font-medium">Main outside packages</h4>
-          <p className="mt-1 font-mono text-[12px] text-muted">{m.packages.map((p) => p.name).join(", ")}</p>
+          <p className="mt-1 font-mono text-micro text-muted">{m.packages.map((p) => p.name).join(", ")}</p>
         </div>
       ) : null}
     </aside>
@@ -188,7 +188,7 @@ function SymbolSearch({ projectId, onInspect }: { projectId: string; onInspect: 
 
   return (
     <div>
-      <h3 className="flex items-center gap-2 text-[14px] font-semibold tracking-tight">
+      <h3 className="flex items-center gap-2 text-ui font-semibold">
         <Search className="size-4 text-faint" strokeWidth={1.7} />
         Find a definition
       </h3>
@@ -198,10 +198,10 @@ function SymbolSearch({ projectId, onInspect }: { projectId: string; onInspect: 
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Part of a function, class or type name"
-          className="h-9 w-full max-w-sm rounded-control border border-line-strong bg-raised px-3 text-sm placeholder:text-faint focus:border-accent focus:outline-none"
+          className="h-9 w-full max-w-sm rounded-control border border-edge bg-canvas px-3 text-ui placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
         />
       </label>
-      <div aria-live="polite" className="mt-3 text-sm">
+      <div aria-live="polite" className="mt-3 text-ui">
         {term.length < 2 ? null : q.isPending ? (
           <p className="text-muted">Searching…</p>
         ) : q.isError ? (
@@ -213,15 +213,15 @@ function SymbolSearch({ projectId, onInspect }: { projectId: string; onInspect: 
             {q.data.symbols.map((s) => (
               <li key={`${s.path}.${s.container}.${s.name}.${s.line}`}>
                 <button type="button" onClick={() => onInspect(s.path)} className="flex w-full items-baseline gap-3 rounded-control px-1 py-1.5 text-left transition-colors hover:bg-raised">
-                  <span className="w-16 shrink-0 text-[12px] text-faint">{s.kind}</span>
-                  <span className={cn("shrink-0 font-mono text-[13px]", !s.exported && "text-muted")}>{s.container ? `${s.container}.` : ""}{s.name}</span>
-                  <span className="min-w-0 truncate font-mono text-[12px] text-faint">
+                  <span className="w-16 shrink-0 text-micro text-faint">{s.kind}</span>
+                  <span className={cn("shrink-0 font-mono text-meta", !s.exported && "text-muted")}>{s.container ? `${s.container}.` : ""}{s.name}</span>
+                  <span className="min-w-0 truncate font-mono text-micro text-faint">
                     {s.path}:{s.line}
                   </span>
                 </button>
               </li>
             ))}
-            {q.data.truncated ? <li className="px-1 py-1.5 text-[12px] text-faint">More matches exist; use a longer name.</li> : null}
+            {q.data.truncated ? <li className="px-1 py-1.5 text-micro text-faint">More matches exist; use a longer name.</li> : null}
           </ul>
         )}
       </div>

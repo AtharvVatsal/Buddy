@@ -96,7 +96,7 @@ function Privacy() {
               value={s.privacy.sessionRetentionDays ?? ""}
               disabled={update.isPending}
               onChange={(e) => update.mutate({ privacy: { sessionRetentionDays: e.target.value === "" ? null : Number(e.target.value) } })}
-              className="h-9 shrink-0 rounded-control border border-line-strong bg-raised px-2 text-sm focus:border-accent focus:outline-none"
+              className="h-9 shrink-0 rounded-control border border-edge bg-canvas px-2 text-sm focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
             >
               <option value="">Until I delete them</option>
               {RETENTION_CHOICES.map((d) => (

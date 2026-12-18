@@ -36,7 +36,7 @@ function Section({ title, children }: { title: React.ReactNode; children: React.
 export function Profile({ projectId, path, label, description, byModel, onOpenFile }: Props) {
   const q = useComponentProfile(projectId, path);
   const file = (p: string) => (
-    <button type="button" onClick={() => onOpenFile(p)} className="text-left font-mono text-[12px] text-fg underline decoration-faint hover:decoration-fg underline-offset-2 [overflow-wrap:anywhere]">
+    <button type="button" onClick={() => onOpenFile(p)} className="text-left font-mono text-micro text-fg underline decoration-faint hover:decoration-fg underline-offset-2 [overflow-wrap:anywhere]">
       {p}
     </button>
   );
@@ -90,7 +90,7 @@ function Facts({ p, file }: { p: ComponentProfile; file: (path: string) => React
             {p.keyFiles.map((k) => (
               <li key={k.path}>
                 {file(k.path)}
-                <p className="text-[12px] text-faint">{k.importedBy === 0 ? "not imported from outside it" : `imported by ${plural(k.importedBy, "file")} outside it`}</p>
+                <p className="text-micro text-faint">{k.importedBy === 0 ? "not imported from outside it" : `imported by ${plural(k.importedBy, "file")} outside it`}</p>
               </li>
             ))}
             {more(p.more.keyFiles)}
@@ -102,7 +102,7 @@ function Facts({ p, file }: { p: ComponentProfile; file: (path: string) => React
         <Section
           title={
             <>
-              Likely entry points <span className="text-[12px] font-normal text-faint">inferred from imports</span>
+              Likely entry points <span className="text-micro font-normal text-faint">inferred from imports</span>
             </>
           }
         >
@@ -110,7 +110,7 @@ function Facts({ p, file }: { p: ComponentProfile; file: (path: string) => React
             {p.entryPoints.map((e) => (
               <li key={e.path}>
                 {file(e.path)}
-                <p className="text-[12px] text-faint">{e.reason}</p>
+                <p className="text-micro text-faint">{e.reason}</p>
               </li>
             ))}
             {more(p.more.entryPoints)}
@@ -120,7 +120,7 @@ function Facts({ p, file }: { p: ComponentProfile; file: (path: string) => React
 
       {p.exports.length > 0 ? (
         <Section title="Exports">
-          <p className="font-mono text-[12px] text-muted">{exportsText}</p>
+          <p className="font-mono text-micro text-muted">{exportsText}</p>
         </Section>
       ) : null}
 
@@ -129,8 +129,8 @@ function Facts({ p, file }: { p: ComponentProfile; file: (path: string) => React
           <ul aria-label="Packages" className="space-y-0.5">
             {p.packages.map((x) => (
               <li key={x.name} className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-mono text-[12px] text-fg">{x.name}</span>
-                <span className="text-[12px] text-faint">{plural(x.files, "file")}</span>
+                <span className="font-mono text-micro text-fg">{x.name}</span>
+                <span className="text-micro text-faint">{plural(x.files, "file")}</span>
               </li>
             ))}
             {more(p.more.packages)}
@@ -175,7 +175,7 @@ function Facts({ p, file }: { p: ComponentProfile; file: (path: string) => React
             {p.notes.map((n) => (
               <li key={n.id}>
                 <p className="text-fg">{n.title}</p>
-                <p className="flex flex-wrap items-center gap-x-2.5 text-[12px] text-faint">
+                <p className="flex flex-wrap items-center gap-x-2.5 text-micro text-faint">
                   <CategoryBadge category={n.category} />
                   {n.status === "outdated" ? <span className="text-signal">Marked out of date</span> : null}
                   <span>{n.reviewed ? "Reviewed" : "Not reviewed yet"}</span>

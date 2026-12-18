@@ -30,10 +30,10 @@ function Changes({ title, items }: { title: string; items: string[] }) {
   const id = `changes-${title.replace(/\s+/g, "-").toLowerCase()}`;
   return (
     <div>
-      <h4 id={id} className="text-[12px] font-medium text-muted">
+      <h4 id={id} className="text-micro font-medium text-muted">
         {title}
       </h4>
-      <ul aria-labelledby={id} className="mt-1 space-y-0.5 text-[13px]">
+      <ul aria-labelledby={id} className="mt-1 space-y-0.5 text-meta">
         {items.map((item) => (
           <li key={item}>{item}</li>
         ))}
@@ -50,11 +50,11 @@ export function WhatChanged({ diagram, diff }: { diagram: ArchitectureDiagram; d
   const none = diff.added.length + diff.removed.length + diff.renamed.length + diff.gained.length + diff.lost.length === 0;
   return (
     <section aria-labelledby="what-changed" className="space-y-3 rounded-panel border border-line bg-surface p-4">
-      <h3 id="what-changed" className="text-sm font-semibold">
+      <h3 id="what-changed" className="text-ui font-semibold">
         What changed
       </h3>
       {none ? (
-        <p className="text-[13px] text-muted">No changes in components or in dependencies found in the code.</p>
+        <p className="text-meta text-muted">No changes in components or in dependencies found in the code.</p>
       ) : (
         <>
           <Changes title="Added" items={diff.added.map(name)} />
@@ -64,7 +64,7 @@ export function WhatChanged({ diagram, diff }: { diagram: ArchitectureDiagram; d
           <Changes title="Dependencies lost" items={diff.lost.map(arrow)} />
         </>
       )}
-      <p className="text-[12px] text-faint">Components are matched by folder or file, the rest by name. Only dependencies the imports showed are compared.</p>
+      <p className="text-micro text-faint">Components are matched by folder or file, the rest by name. Only dependencies the imports showed are compared.</p>
     </section>
   );
 }

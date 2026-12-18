@@ -180,7 +180,7 @@ function Questions(shared: Shared) {
               setSelected(e.target.value || null);
               ask.reset();
             }}
-            className="min-w-0 flex-1 truncate rounded-control border border-line-strong bg-raised px-2 py-1 text-[13px] focus:border-accent focus:outline-none"
+            className="min-w-0 flex-1 truncate rounded-control border border-edge bg-canvas px-2 py-1 text-[13px] focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
           >
             <option value="">New conversation</option>
             {list.map((c) => (
@@ -225,7 +225,7 @@ function Questions(shared: Shared) {
           disabled={!on}
           maxLength={2000}
           placeholder={selected ? "Ask a follow-up…" : "Why did we choose…?"}
-          className="h-20 w-full rounded-control border border-line-strong bg-raised px-3 py-2 text-sm placeholder:text-faint focus:border-accent focus:outline-none disabled:opacity-60"
+          className="h-20 w-full rounded-control border border-edge bg-canvas px-3 py-2 text-sm placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 disabled:opacity-60"
         />
         <div className="flex items-center gap-3">
           <Button type="submit" variant="primary" size="sm" disabled={!on || ask.isPending || question.trim() === ""}>

@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { toMermaid } from "@buddy/shared";
 import { architectureState, makeArchitectureDiagram, makeFakeArchitecture, makeStoreLevel, makeStoreProfile, makeTrace, traceState, viewSummary } from "@/test/fakeArchitecture";
 import { completedRun, fakeApi, project, renderApp } from "@/test/fakeApi";
@@ -483,5 +483,93 @@ describe("tracing a flow", () => {
     expect(within(panel).getByRole("list", { name: "Left out" })).toHaveTextContent(`"Payments" isn't a component of this diagram`);
     expect(within(panel).getByText("What the diagram can't show: The diagram doesn't show retries.")).toBeInTheDocument();
     expect(within(panel).getByText("Its diagram is out of date: HTTP API no longer imports Order store.")).toBeInTheDocument();
+  });
+});
+
+describe("exploring the diagram", () => {
+  const edgeOf = (d: HTMLElement, key: string) => d.querySelector(`[data-edge="${key}"]`)!;
+
+  it("previews a component's arrows, and says what it is, while it is pointed at", async () => {
+    const user = userEvent.setup();
+    open();
+    const canvas = await diagram();
+    const store = within(canvas).getByRole("button", { name: /^Order store/ });
+    await user.hover(store);
+    expect(edgeOf(canvas, "api>store")).toHaveAttribute("opacity", "1");
+    expect(edgeOf(canvas, "web>api")).toHaveAttribute("opacity", "0.28");
+    expect(screen.getByText("Uses 0, used by 1")).toBeInTheDocument();
+    // a preview changes nothing: no selection, and the panel still describes the diagram
+    expect(store).toHaveAttribute("aria-pressed", "false");
+    expect(within(details()).getByText("In the model's words")).toBeInTheDocument();
+
+    await user.unhover(store);
+    expect(edgeOf(canvas, "web>api")).toHaveAttribute("opacity", "1");
+    expect(screen.queryByText("Uses 0, used by 1")).not.toBeInTheDocument();
+  });
+
+  it("inspects an arrow the code shows: the imports behind it, and its two ends lit", async () => {
+    const user = userEvent.setup();
+    open();
+    const canvas = await diagram();
+    await user.click(edgeOf(canvas, "api>store").querySelector('path[stroke="transparent"]')!);
+
+    const panel = details();
+    expect(within(panel).getByRole("heading", { name: "HTTP API uses Order store" })).toBeInTheDocument();
+    expect(within(panel).getByText("Found in the code: 2 imports")).toBeInTheDocument();
+    expect(within(panel).getByText(/a fact about the code, not a guess/)).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "api/routes.ts" })).toBeInTheDocument();
+    expect(edgeOf(canvas, "api>store").querySelector("path")).toHaveAttribute("stroke", "var(--color-accent-strong)");
+    expect(edgeOf(canvas, "web>api")).toHaveAttribute("opacity", "0.18");
+    expect(canvas.querySelector('[data-node="store"]')).toHaveAttribute("opacity", "1");
+    expect(canvas.querySelector('[data-node="stripe"]')).toHaveAttribute("opacity", "0.45");
+
+    await user.keyboard("{Escape}");
+    expect(within(details()).getByText("In the model's words")).toBeInTheDocument();
+    expect(canvas.querySelector('[data-node="stripe"]')).toHaveAttribute("opacity", "1");
+  });
+
+  it("doesn't start a drag when an arrow is pressed, so the browser gives the click to the arrow", async () => {
+    open();
+    const canvas = await diagram();
+    const capture = vi.fn();
+    const box = canvas.closest("svg")!.parentElement!;
+    box.setPointerCapture = capture;
+    fireEvent.pointerDown(edgeOf(canvas, "api>store").querySelector('path[stroke="transparent"]')!, { button: 0, pointerId: 1 });
+    expect(capture).not.toHaveBeenCalled();
+    // the background still drags
+    fireEvent.pointerDown(box, { button: 0, pointerId: 1 });
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it("inspects an inferred arrow from a component's list, and says no import shows it", async () => {
+    const user = userEvent.setup();
+    open();
+    const canvas = await diagram();
+    await user.click(within(canvas).getByRole("button", { name: /^HTTP API:/ }));
+    await user.click(within(details()).getByRole("button", { name: "Inspect the arrow from Web page to HTTP API" }));
+
+    const panel = details();
+    expect(within(panel).getByRole("heading", { name: "Web page uses HTTP API" })).toBeInTheDocument();
+    expect(within(panel).getByText("Inferred, not in the code")).toBeInTheDocument();
+    expect(within(panel).getByText(/Only the model drew this arrow: no import in the indexed code shows it\./)).toBeInTheDocument();
+    expect(within(panel).getByText("calls over HTTP")).toBeInTheDocument();
+    expect(within(canvas).getByRole("button", { name: /^HTTP API:/ })).toHaveAttribute("aria-pressed", "false");
+
+    // either end of the arrow can be chosen from here
+    await user.click(within(panel).getByRole("button", { name: "Web page" }));
+    expect(within(details()).getByRole("heading", { name: "Web page" })).toBeInTheDocument();
+  });
+
+  it("finds a component by name and selects it", async () => {
+    const user = userEvent.setup();
+    open();
+    const canvas = await diagram();
+    await user.type(screen.getByRole("searchbox", { name: "Find a component" }), "stor");
+    await user.click(within(screen.getByRole("list", { name: "Matching components" })).getByRole("button", { name: /Order store/ }));
+    expect(within(canvas).getByRole("button", { name: /^Order store/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(details()).getByRole("heading", { name: "Order store" })).toBeInTheDocument();
+
+    await user.type(screen.getByRole("searchbox", { name: "Find a component" }), "zzz");
+    expect(screen.getByText("No component matches.")).toBeInTheDocument();
   });
 });

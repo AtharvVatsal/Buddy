@@ -1,6 +1,8 @@
 import { Box as BoxIcon, Database, Globe, Layers, PlugZap, User, type LucideIcon } from "lucide-react";
 import type { ArchitectureDiagram, ArchitectureKind, ArchitectureNode } from "@buddy/shared";
+import { plural } from "@/lib/format";
 import type { CompareMarks, NodeMark } from "./Compare";
+import type { ToScreen } from "./Viewport";
 import { NODE_H, NODE_TEXT_INSET, OPEN_MARK_W, smoothPath, textWidth, whereText, type ArchitectureLayout, type Box } from "./layout";
 
 export const KIND_WORDS: Record<ArchitectureKind, string> = {
@@ -94,16 +96,27 @@ interface Props {
   marks?: CompareMarks;
   /** A traced flow: the components it passes through, and the arrows it follows with their step numbers. */
   lit?: { nodes: Set<string>; edges: Map<string, number[]> };
+  /** The component under the pointer or keyboard focus: its arrows are previewed while nothing is selected. */
+  hovered?: string | null;
+  onHover?: (id: string | null) => void;
+  /** The arrow being inspected, as "from>to". */
+  selectedEdge?: string | null;
+  onSelectEdge?: (key: string | null) => void;
 }
 
 /**
- * The diagram as SVG in the app's own colours. Arrows the imports show are solid teal; arrows only the model drew are
- * dashed and grey. Selecting a component lights its arrows and dims the rest.
+ * The diagram as SVG in the app's own colours. Arrows the imports show are solid green; arrows only the model drew are
+ * dashed periwinkle, the colour of the model's reading. Selecting a component (or pointing at one, while nothing is
+ * selected) lights its arrows and dims the rest; selecting an arrow lights it and its two ends.
  */
-export function ArchitectureCanvas({ diagram, layout, selected, onSelect, interactive = true, onOpen, onUp, marks, lit }: Props) {
+export function ArchitectureCanvas({ diagram, layout, selected, onSelect, interactive = true, onOpen, onUp, marks, lit, hovered = null, onHover, selectedEdge = null, onSelectEdge }: Props) {
   const groupLabel = new Map(diagram.groups.map((g) => [g.id, g.label]));
   const groupIndex = new Map(diagram.groups.map((g, i) => [g.id, i]));
-  const touches = (from: string, to: string) => selected !== null && (from === selected || to === selected);
+  // a preview by pointing only while nothing is chosen, so the picture doesn't jump under a selection
+  const preview = selected === null && selectedEdge === null && lit === undefined ? hovered : null;
+  const focus = selected ?? preview;
+  const touches = (from: string, to: string) => focus !== null && (from === focus || to === focus);
+  const [edgeFrom, edgeTo] = selectedEdge ? selectedEdge.split(">") : [null, null];
   const byEdge = new Map(diagram.edges.map((e) => [`${e.from}>${e.to}`, e]));
   // components in reading order, so Tab moves through them top to bottom, left to right
   const order = [...diagram.nodes].sort((a, b) => {
@@ -118,7 +131,7 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
         {(
           [
             ["detected", "var(--color-ok)"],
-            ["inferred", "var(--color-faint)"],
+            ["inferred", "var(--color-interp)"],
             ["active", "var(--color-accent-strong)"],
             ["lost", "var(--color-danger)"],
           ] as const
@@ -148,26 +161,45 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
         {layout.edges.map((l) => {
           const e = byEdge.get(`${l.from}>${l.to}`);
           if (!e || l.points.length < 2) return null;
-          const steps = lit?.edges.get(`${l.from}>${l.to}`);
-          const active = touches(l.from, l.to) || steps !== undefined;
-          const dim = (selected !== null || lit !== undefined) && !active;
-          const mark = marks?.edges.get(`${l.from}>${l.to}`);
+          const key = `${l.from}>${l.to}`;
+          const steps = lit?.edges.get(key);
+          const chosen = key === selectedEdge;
+          const active = touches(l.from, l.to) || steps !== undefined || chosen;
+          const dim = (selected !== null || lit !== undefined || selectedEdge !== null || preview !== null) && !active;
+          const mark = marks?.edges.get(key);
           const kind = active ? "active" : mark === "lost" ? "lost" : e.origin;
-          const stroke = active ? "var(--color-accent-strong)" : mark === "lost" ? "var(--color-danger)" : e.origin === "detected" ? "var(--color-ok)" : "var(--color-faint)";
+          const stroke = active ? "var(--color-accent-strong)" : mark === "lost" ? "var(--color-danger)" : e.origin === "detected" ? "var(--color-ok)" : "var(--color-interp)";
           // the step numbers sit where the arrow's label would, or halfway along it
           const badgeAt = l.labelAt ?? l.points[Math.floor(l.points.length / 2)]!;
           const badge = steps?.join(", ");
           return (
-            <g key={`${l.from}>${l.to}`} data-edge={`${l.from}>${l.to}`} opacity={dim ? 0.18 : 1}>
+            <g key={key} data-edge={key} opacity={dim ? (preview !== null ? 0.28 : 0.18) : 1} className="transition-opacity duration-150">
               <path
                 d={smoothPath(l.points)}
                 fill="none"
+                pointerEvents="none"
                 stroke={stroke}
-                strokeWidth={mark === "gained" ? 2.6 : e.origin === "detected" ? Math.min(2.6, 1.3 + Math.log2(Math.max(1, e.imports)) / 3) : 1.3}
+                strokeWidth={chosen || mark === "gained" ? 2.6 : e.origin === "detected" ? Math.min(2.6, 1.3 + Math.log2(Math.max(1, e.imports)) / 3) : 1.4}
                 strokeDasharray={mark === "lost" ? "4 3" : e.origin === "inferred" ? "5 4" : undefined}
                 opacity={active || mark ? 1 : e.origin === "detected" ? 0.75 : 0.85}
                 markerEnd={`url(#arch-arrow-${kind})`}
               />
+              {interactive && onSelectEdge ? (
+                // a wide, invisible line over the arrow (after it, so on top), so it is easy to point at
+                <path
+                  d={smoothPath(l.points)}
+                  fill="none"
+                  data-hit
+                  stroke="transparent"
+                  strokeWidth={14}
+                  pointerEvents="stroke"
+                  className="cursor-pointer"
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    onSelectEdge(chosen ? null : key);
+                  }}
+                />
+              ) : null}
               {badge ? (
                 <g>
                   <rect x={badgeAt.x - (textWidth(badge, 11) + 12) / 2} y={badgeAt.y - 10} width={textWidth(badge, 11) + 12} height={20} rx={10} fill="var(--color-accent-strong)" />
@@ -192,8 +224,9 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
         const b = layout.nodes.get(n.id)!;
         const isSelected = selected === n.id;
         const Icon = KIND_ICONS[n.kind];
+        const linked = n.id === focus || diagram.edges.some((e) => touches(e.from, e.to) && (e.from === n.id || e.to === n.id));
         const dim =
-          (selected !== null && !isSelected && !diagram.edges.some((e) => touches(e.from, e.to) && (e.from === n.id || e.to === n.id))) || (lit !== undefined && !isSelected && !lit.nodes.has(n.id));
+          (focus !== null && !linked) || (lit !== undefined && !isSelected && !lit.nodes.has(n.id)) || (selectedEdge !== null && n.id !== edgeFrom && n.id !== edgeTo);
         const neighbour = n.role === "neighbour";
         const hue = !neighbour && n.group !== null && groupIndex.has(n.group) ? groupHue(groupIndex.get(n.group)!) : null;
         const mark = marks?.nodes.get(n.id);
@@ -226,10 +259,14 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
                       select();
                     }
                   },
+                  onPointerEnter: () => onHover?.(n.id),
+                  onPointerLeave: () => onHover?.(null),
+                  onFocus: () => onHover?.(n.id),
+                  onBlur: () => onHover?.(null),
                   className: "arch-node cursor-pointer outline-none",
                 }
               : {})}
-            opacity={dim ? 0.45 : neighbour ? 0.75 : ghost ? 0.55 : 1}
+            opacity={dim ? (selected === null && preview !== null ? 0.6 : 0.45) : neighbour ? 0.75 : ghost ? 0.55 : 1}
           >
             <Shape kind={n.kind} b={b} selected={isSelected} hue={hue} neighbour={neighbour} mark={mark} />
             <Icon
@@ -256,5 +293,67 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
         );
       })}
     </>
+  );
+}
+
+/** The diagram reduced to its boxes, for the map in the corner. */
+export function MinimapShapes({ diagram, layout }: { diagram: Pick<ArchitectureDiagram, "groups" | "nodes">; layout: ArchitectureLayout }) {
+  const groupIndex = new Map(diagram.groups.map((g, i) => [g.id, i]));
+  return (
+    <>
+      {layout.groups.map((g) => {
+        const i = groupIndex.get(g.id) ?? 0;
+        return <rect key={g.id} x={g.x} y={g.y} width={g.width} height={g.height} rx={12} fill={groupFill(i)} stroke={groupHue(i)} strokeOpacity={0.5} strokeWidth={2} />;
+      })}
+      {diagram.nodes.map((n) => {
+        const b = layout.nodes.get(n.id);
+        if (!b) return null;
+        const hue = n.group !== null && groupIndex.has(n.group) ? groupHue(groupIndex.get(n.group)!) : "var(--color-edge)";
+        return <rect key={n.id} x={b.x} y={b.y} width={b.width} height={b.height} rx={8} fill="var(--color-raised)" stroke={hue} strokeWidth={2} />;
+      })}
+    </>
+  );
+}
+
+/**
+ * What a component is, shown beside it while it is pointed at or focused: its kind, where it lives, and how many arrows
+ * meet it, split by whether the code shows them. Visual only; the component's own name says the same to a screen reader.
+ */
+export function NodeTooltip({ diagram, layout, id, toScreen, boxWidth }: { diagram: Pick<ArchitectureDiagram, "groups" | "nodes" | "edges">; layout: ArchitectureLayout; id: string; toScreen: ToScreen; boxWidth: number }) {
+  const n = diagram.nodes.find((x) => x.id === id);
+  const b = layout.nodes.get(id);
+  if (!n || !b) return null;
+  const group = n.group ? diagram.groups.find((g) => g.id === n.group) : undefined;
+  const out = diagram.edges.filter((e) => e.from === id);
+  const into = diagram.edges.filter((e) => e.to === id);
+  const inferred = [...out, ...into].filter((e) => e.origin === "inferred").length;
+  const top = toScreen(b.x + b.width / 2, b.y);
+  const bottom = toScreen(b.x + b.width / 2, b.y + b.height);
+  const above = top.y > 150;
+  const x = Math.min(Math.max(top.x, 150), Math.max(150, boxWidth - 150));
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute z-10 w-max max-w-[18rem] rounded-control border border-line-strong bg-raised px-3 py-2.5 text-meta shadow-pop animate-[fade-in_120ms_ease-out]"
+      style={{ left: x, top: above ? top.y - 10 : bottom.y + 10, transform: `translate(-50%, ${above ? "-100%" : "0"})` }}
+    >
+      <p className="font-semibold text-fg">{n.label}</p>
+      <p className="text-muted">
+        {n.role === "neighbour" ? "Around this folder" : `${KIND_WORDS[n.kind].charAt(0).toUpperCase()}${KIND_WORDS[n.kind].slice(1)}${group ? ` in ${group.label}` : ""}`}
+      </p>
+      <p className="mt-1 font-mono text-micro text-faint [overflow-wrap:anywhere]">
+        {whereText(n)}
+        {n.pathKind === "folder" ? `, ${plural(n.files, "code file")}` : ""}
+      </p>
+      {n.role === "part" ? (
+        <p className="mt-1.5 text-muted">
+          Uses {out.length}, used by {into.length}
+          {inferred > 0 ? <span className="text-interp">, {inferred} inferred</span> : null}
+        </p>
+      ) : null}
+      <p className="mt-1.5 text-micro text-faint">
+        {n.role === "neighbour" ? "Choose it to go up a level." : n.inside !== null ? "Click to select. Double-click to go inside." : "Click to select."}
+      </p>
+    </div>
   );
 }

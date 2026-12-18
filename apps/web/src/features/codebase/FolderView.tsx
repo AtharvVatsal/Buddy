@@ -23,7 +23,7 @@ export function FolderView({ projectId, path, onShowAll }: { projectId: string; 
   return (
     <section aria-labelledby="folder-heading" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="folder-heading" className="font-mono text-[15px] font-semibold tracking-tight [overflow-wrap:anywhere]">
+        <h2 id="folder-heading" className="font-mono text-section font-semibold [overflow-wrap:anywhere]">
           {path}/
         </h2>
         {q.isError ? null : showAll}
@@ -44,8 +44,8 @@ export function FolderView({ projectId, path, onShowAll }: { projectId: string; 
         </State>
       ) : (
         <>
-          <table className="w-full text-left text-[13px]">
-            <thead className="text-[12px] text-faint">
+          <table className="w-full text-left text-meta">
+            <thead className="text-micro text-faint">
               <tr className="border-b border-line">
                 <th className="py-1.5 pr-3 font-medium">File</th>
                 <th className="py-1.5 pr-3 font-medium">Language</th>
@@ -56,10 +56,10 @@ export function FolderView({ projectId, path, onShowAll }: { projectId: string; 
               {q.data.files.map((f) => (
                 <tr key={f.path} className="border-b border-line/60">
                   <td className="py-1.5 pr-3">
-                    <button type="button" onClick={() => setInspect(f.path)} className="text-left font-mono text-[12.5px] text-fg underline decoration-faint hover:decoration-fg underline-offset-2 [overflow-wrap:anywhere]">
+                    <button type="button" onClick={() => setInspect(f.path)} className="text-left font-mono text-[12.5px] text-fg underline decoration-line-strong hover:decoration-fg underline-offset-2 [overflow-wrap:anywhere]">
                       {f.path}
                     </button>
-                    {f.isTest ? <span className="ml-2 rounded border border-line-strong px-1.5 py-px text-[11px] text-muted">Test</span> : null}
+                    {f.isTest ? <span className="ml-2 rounded-control border border-line-strong px-1.5 py-px text-micro text-muted">Test</span> : null}
                   </td>
                   <td className="py-1.5 pr-3 text-muted">{f.language}</td>
                   <td className="py-1.5 text-right tabular-nums text-muted">{f.lines === null ? <span title="Not counted">–</span> : formatNumber(f.lines)}</td>
@@ -68,7 +68,7 @@ export function FolderView({ projectId, path, onShowAll }: { projectId: string; 
             </tbody>
           </table>
           {q.data.truncated ? (
-            <p className="text-[13px] text-faint">
+            <p className="text-meta text-faint">
               Showing {formatNumber(q.data.files.length)} of {formatNumber(q.data.total)} files.
             </p>
           ) : null}

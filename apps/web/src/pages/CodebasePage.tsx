@@ -53,8 +53,8 @@ function Tabs({ view, onChange }: { view: ViewId; onChange: (v: ViewId) => void 
           onKeyDown={(ev) => onKey(ev, i)}
           className={
             view === v.id
-              ? "-mb-px border-b-2 border-accent px-3 pb-2 pt-1 text-sm font-medium text-fg"
-              : "-mb-px border-b-2 border-transparent px-3 pb-2 pt-1 text-sm text-muted transition-colors hover:text-fg"
+              ? "-mb-px border-b-2 border-accent px-3.5 pb-2.5 pt-1 text-ui font-semibold text-fg"
+              : "-mb-px border-b-2 border-transparent px-3.5 pb-2.5 pt-1 text-ui text-muted transition-colors duration-[120ms] hover:border-line-strong hover:text-fg"
           }
         >
           {v.label}
@@ -79,8 +79,9 @@ function CodebaseContent({ projectId, projectName, missing }: { projectId: strin
         title="Codebase"
         description="What is in this project, and how its parts depend on each other."
         actions={run ? <ReindexButton onStart={() => start.mutate()} disabled={isRunning || start.isPending || missing} /> : null}
+        className={view === "architecture" ? "max-w-[1600px]" : "max-w-5xl"}
       />
-      <div className={view === "architecture" ? "px-6 py-6 lg:px-10" : "max-w-5xl px-6 py-6 lg:px-10"}>
+      <div className={view === "architecture" ? "max-w-[1600px] px-4 pb-16 pt-1 sm:px-6 lg:px-10" : "max-w-5xl px-4 pb-16 pt-1 sm:px-6 lg:px-10"}>
         <IndexGate index={index}>
           {({ run, summary }) => (
             <div className="space-y-6">
@@ -109,20 +110,20 @@ function Breakdown({ summary, run, autoReindex }: { summary: IndexSummary; run: 
   return (
     <div className="space-y-10">
       <section aria-labelledby="languages-heading">
-        <h2 id="languages-heading" className="text-[15px] font-semibold tracking-tight">
+        <h2 id="languages-heading" className="text-section font-semibold">
           Languages
         </h2>
         {summary.languages.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">No source code recognised. Buddy knows common programming and markup languages.</p>
+          <p className="mt-3 text-ui text-muted">No source code recognised. Buddy knows common programming and markup languages.</p>
         ) : (
           <>
             <div className="mt-4">
               <LanguageBar languages={summary.languages} legend={false} />
             </div>
-            <table className="mt-4 w-full max-w-xl text-sm">
+            <table className="mt-4 w-full max-w-xl text-ui">
               <caption className="sr-only">Source languages by lines of code</caption>
               <thead>
-                <tr className="border-b border-line text-left text-[13px] text-muted">
+                <tr className="border-b border-line text-left text-meta text-muted">
                   <th scope="col" className="py-2 pr-4 font-medium">Language</th>
                   <th scope="col" className="py-2 pr-4 text-right font-medium">Files</th>
                   <th scope="col" className="py-2 pr-4 text-right font-medium">Lines</th>
@@ -151,17 +152,17 @@ function Breakdown({ summary, run, autoReindex }: { summary: IndexSummary; run: 
 
       <div className="grid gap-10 md:grid-cols-2">
         <section aria-labelledby="folders-heading">
-          <h2 id="folders-heading" className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+          <h2 id="folders-heading" className="flex items-center gap-2 text-section font-semibold">
             <FolderTree className="size-4 text-faint" strokeWidth={1.7} />
             Top-level folders
           </h2>
           {summary.topFolders.length === 0 ? (
-            <p className="mt-3 text-sm text-muted">All files sit at the project root.</p>
+            <p className="mt-3 text-ui text-muted">All files sit at the project root.</p>
           ) : (
-            <ul className="mt-3 divide-y divide-line/60 text-sm">
+            <ul className="mt-3 divide-y divide-line/60 text-ui">
               {summary.topFolders.map((f) => (
                 <li key={f.name} className="flex items-baseline justify-between gap-4 py-2">
-                  <span className="min-w-0 truncate font-mono text-[13px]">{f.name}/</span>
+                  <span className="min-w-0 truncate font-mono text-meta">{f.name}/</span>
                   <span className="shrink-0 tabular-nums text-muted">{formatNumber(f.files)} files</span>
                 </li>
               ))}
@@ -170,17 +171,17 @@ function Breakdown({ summary, run, autoReindex }: { summary: IndexSummary; run: 
         </section>
 
         <section aria-labelledby="notable-heading">
-          <h2 id="notable-heading" className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+          <h2 id="notable-heading" className="flex items-center gap-2 text-section font-semibold">
             <FileCode2 className="size-4 text-faint" strokeWidth={1.7} />
             Notable files
           </h2>
           {summary.notableFiles.length === 0 ? (
-            <p className="mt-3 text-sm text-muted">No readme, manifest or CI files found at the project root.</p>
+            <p className="mt-3 text-ui text-muted">No readme, manifest or CI files found at the project root.</p>
           ) : (
-            <ul className="mt-3 divide-y divide-line/60 text-sm">
+            <ul className="mt-3 divide-y divide-line/60 text-ui">
               {summary.notableFiles.map((f) => (
                 <li key={f.path} className="flex items-baseline justify-between gap-4 py-2">
-                  <span className="min-w-0 truncate font-mono text-[13px]">{f.path}</span>
+                  <span className="min-w-0 truncate font-mono text-meta">{f.path}</span>
                   <span className="shrink-0 text-muted">{f.label}</span>
                 </li>
               ))}

@@ -1,5 +1,5 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Check, ChevronRight, Copy, Download, GitCompareArrows, Loader2, Network, ServerCrash, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronRight, Copy, Download, GitCompareArrows, Loader2, Network, Search, ServerCrash, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toMermaid, type ArchitectureDiagram, type ArchitectureNode, type ArchitectureState, type ArchitectureTrace, type ArchitectureViewSummary } from "@buddy/shared";
@@ -10,12 +10,13 @@ import { Lead } from "@/components/ui/lead";
 import { State } from "@/components/ui/state";
 import { FileInspector } from "@/features/codebase/FileInspector";
 import { ApiClientError } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { timeAgo } from "@/lib/format";
-import { ArchitectureCanvas } from "./ArchitectureCanvas";
+import { ArchitectureCanvas, MinimapShapes, NodeTooltip } from "./ArchitectureCanvas";
 import { compareMarks, WhatChanged } from "./Compare";
 import { Details } from "./Details";
 import { download, exportName, standaloneSvg, svgToPng } from "./export";
-import { layoutArchitecture } from "./layout";
+import { layoutArchitecture, type ArchitectureLayout } from "./layout";
 import { useArchitecture, useComparison, useDeleteArchitectureView, useGenerateArchitecture, useTraces } from "./queries";
 import { Traces } from "./Traces";
 import { TraceSteps } from "./TraceSteps";
@@ -141,7 +142,7 @@ export function ArchitectureView({ projectId, projectName, missing, onShowStruct
 function Trail({ trail }: { trail: ArchitectureState["trail"] }) {
   return (
     <nav aria-label="Architecture levels">
-      <ol className="flex flex-wrap items-center gap-1 text-[13px]">
+      <ol className="flex flex-wrap items-center gap-1 text-meta">
         {trail.map((t, i) => {
           const last = i === trail.length - 1;
           return (
@@ -181,7 +182,7 @@ function NoDiagram({ state: s, projectId, missing, onShowStructure }: { state: A
         actions={
           <>
             {/Settings/.test(s.blocked) ? (
-              <Link to="/settings" className="inline-flex h-9 items-center rounded-control bg-primary px-4 text-[15px] font-medium text-canvas hover:bg-primary-strong">
+              <Link to="/settings" className="inline-flex h-9 items-center rounded-control bg-primary px-4 text-ui font-semibold text-accent-ink transition-colors hover:bg-primary-strong">
                 Open Settings
               </Link>
             ) : null}
@@ -243,7 +244,7 @@ function DrawFromFiles({ scope, place, projectId }: { scope: string; place: stri
       </State>
     );
   return (
-    <p role="status" className="flex items-center gap-2.5 rounded-panel border border-line bg-surface px-4 py-3 text-sm text-muted">
+    <p role="status" className="flex items-center gap-2.5 rounded-panel border border-line bg-surface px-4 py-3 text-ui text-muted">
       <Loader2 className="size-4 shrink-0 animate-spin text-muted" />
       Drawing the files in {scope}/ and the imports between them.
     </p>
@@ -252,7 +253,7 @@ function DrawFromFiles({ scope, place, projectId }: { scope: string; place: stri
 
 function Generating({ startedAt }: { startedAt: string }) {
   return (
-    <p role="status" className="flex items-start gap-2.5 rounded-panel border border-line bg-surface px-4 py-3 text-sm text-muted">
+    <p role="status" className="flex items-start gap-2.5 rounded-panel border border-line bg-surface px-4 py-3 text-ui text-muted">
       <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-muted" />
       <span>
         Making the diagram, started {timeAgo(startedAt)}. A model on this computer can take a few minutes; you can leave this page and come back.
@@ -263,7 +264,7 @@ function Generating({ startedAt }: { startedAt: string }) {
 
 function Failure({ message, again }: { message: string; again: boolean }) {
   return (
-    <p role="alert" className="flex items-start gap-2.5 rounded-panel border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
+    <p role="alert" className="flex items-start gap-2.5 rounded-panel border border-danger/30 bg-danger-soft px-4 py-3 text-ui text-danger">
       <TriangleAlert className="mt-0.5 size-4 shrink-0" />
       <span>
         The last attempt to make {again ? "a new" : "a"} diagram failed: {message}
@@ -307,19 +308,19 @@ function Generate({
       </div>
       {instructions && open ? (
         <label className={compact ? "block w-80 text-left" : "block"}>
-          <span className="text-[13px] text-muted">Instructions for the model (optional)</span>
+          <span className="text-meta text-muted">Instructions for the model (optional)</span>
           <textarea
             value={text}
             maxLength={500}
             rows={2}
             onChange={(e) => setText(e.target.value)}
             placeholder="For example: focus on how a payment flows through the system."
-            className="mt-1 w-full resize-y rounded-control border border-line-strong bg-raised px-2.5 py-2 text-sm placeholder:text-faint focus:border-accent focus:outline-none"
+            className="mt-1 w-full resize-y rounded-control border border-edge bg-canvas px-2.5 py-2 text-ui placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
           />
         </label>
       ) : null}
       {generate.isError ? (
-        <p role="alert" className="text-[13px] text-danger">
+        <p role="alert" className="text-meta text-danger">
           {errorText(generate.error)}
         </p>
       ) : null}
@@ -329,7 +330,7 @@ function Generate({
 
 function Legend({ comparing }: { comparing: boolean }) {
   return (
-    <div className="flex flex-col gap-1 rounded-control border border-line bg-surface/90 px-2.5 py-1.5 text-[11.5px] text-muted">
+    <div className="flex flex-col gap-1 rounded-control border border-line-strong bg-surface/90 px-2.5 py-1.5 text-micro text-muted shadow-pop backdrop-blur-sm">
       <span className="flex items-center gap-2">
         <svg aria-hidden width="22" height="6">
           <line x1="0" y1="3" x2="22" y2="3" stroke="var(--color-ok)" strokeWidth="2" />
@@ -338,7 +339,7 @@ function Legend({ comparing }: { comparing: boolean }) {
       </span>
       <span className="flex items-center gap-2">
         <svg aria-hidden width="22" height="6">
-          <line x1="0" y1="3" x2="22" y2="3" stroke="var(--color-faint)" strokeWidth="1.5" strokeDasharray="5 4" />
+          <line x1="0" y1="3" x2="22" y2="3" stroke="var(--color-interp)" strokeWidth="1.5" strokeDasharray="5 4" />
         </svg>
         Inferred, not in the code
       </span>
@@ -376,7 +377,7 @@ function Picker({ views, shown, onPick }: { views: ArchitectureViewSummary[]; sh
       aria-label="Diagram shown"
       value={shown}
       onChange={(e) => onPick(e.target.value === views[0]!.id ? null : e.target.value)}
-      className="h-8 max-w-[20rem] rounded-control border border-line-strong bg-raised px-2 text-[13px] text-fg focus:border-accent focus:outline-none"
+      className="h-8 max-w-[20rem] rounded-control border border-edge bg-canvas px-2 text-meta text-fg transition-colors hover:border-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
     >
       {views.map((v, i) => (
         <option key={v.id} value={v.id}>
@@ -396,7 +397,7 @@ function ComparePicker({ older, value, onPick }: { older: ArchitectureViewSummar
       aria-label="Compare with an older diagram"
       value={value ?? ""}
       onChange={(e) => onPick(e.target.value || null)}
-      className="h-8 max-w-[20rem] rounded-control border border-line-strong bg-raised px-2 text-[13px] text-fg focus:border-accent focus:outline-none"
+      className="h-8 max-w-[20rem] rounded-control border border-edge bg-canvas px-2 text-meta text-fg transition-colors hover:border-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
     >
       <option value="">Compare with…</option>
       {older.map((v) => (
@@ -426,7 +427,7 @@ function DeleteDiagram({ projectId, diagram, onDeleted }: { projectId: string; d
       </Button>
       <DialogContent title="Delete this diagram?" description={`The diagram made ${timeAgo(diagram.createdAt)} and the flows traced on it are deleted for good. The code isn't touched. This can't be undone.`}>
         {remove.isError ? (
-          <p role="alert" className="mb-3 text-[13px] text-danger">
+          <p role="alert" className="mb-3 text-meta text-danger">
             {errorText(remove.error)}
           </p>
         ) : null}
@@ -488,13 +489,70 @@ function Exports({ diagram, projectName, layout }: { diagram: ArchitectureDiagra
         Download PNG
       </Button>
       {problem ? (
-        <span role="alert" className="text-[12px] text-danger">
+        <span role="alert" className="text-micro text-danger">
           {problem}
         </span>
       ) : null}
     </div>
   );
 }
+
+/**
+ * Finds a component by name or path, then selects it and brings it into view. Enter takes the first match; the list
+ * is buttons, so Tab reaches each match.
+ */
+function FindComponent({ diagram, onPick }: { diagram: ArchitectureDiagram; onPick: (id: string) => void }) {
+  const [text, setText] = useState("");
+  const q = text.trim().toLowerCase();
+  const matches = q ? diagram.nodes.filter((n) => n.role === "part" && (n.label.toLowerCase().includes(q) || (n.path ?? "").toLowerCase().includes(q))).slice(0, 8) : [];
+  const pick = (id: string) => {
+    onPick(id);
+    setText("");
+  };
+  return (
+    <div className="relative w-full max-w-[17rem]">
+      <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
+      <input
+        type="search"
+        aria-label="Find a component"
+        placeholder="Find a component"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && matches[0]) {
+            e.preventDefault();
+            pick(matches[0].id);
+          }
+        }}
+        className="h-8 w-full rounded-control border border-edge bg-canvas pl-8 pr-2.5 text-meta text-fg placeholder:text-faint transition-colors hover:border-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 [&::-webkit-search-cancel-button]:hidden"
+      />
+      {q ? (
+        <div className="absolute left-0 right-0 top-full z-20 mt-1 rounded-panel border border-line-strong bg-raised p-1 shadow-pop">
+          {matches.length === 0 ? (
+            <p className="px-2.5 py-1.5 text-meta text-faint">No component matches.</p>
+          ) : (
+            <ul aria-label="Matching components">
+              {matches.map((n) => (
+                <li key={n.id}>
+                  <button type="button" onClick={() => pick(n.id)} className="block w-full rounded-control px-2.5 py-1.5 text-left hover:bg-hover focus-visible:bg-hover">
+                    <span className="block truncate text-meta font-medium text-fg">{n.label}</span>
+                    {n.path ? <span className="block truncate font-mono text-micro text-faint">{n.path}</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A box of the drawing to centre on, keyed so the same box can be chosen twice. */
+const focusOn = (layout: ArchitectureLayout, id: string) => {
+  const b = layout.nodes.get(id);
+  return b ? { x: b.x, y: b.y, width: b.width, height: b.height, key: Date.now() } : null;
+};
 
 function WithDiagram({
   state: s,
@@ -520,7 +578,19 @@ function WithDiagram({
   const comparison = useComparison(projectId, compareWith, diagram.id);
   const compared = useMemo(() => (compareWith !== null && comparison.data ? compareMarks(diagram, comparison.data) : null), [compareWith, comparison.data, diagram]);
   const drawn = useMemo(() => (compared ? { diagram: compared.diagram, layout: layoutArchitecture(compared.diagram) } : { diagram, layout }), [compared, diagram, layout]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelectedNode] = useState<string | null>(null);
+  const [edge, setEdge] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [focus, setFocus] = useState<ReturnType<typeof focusOn>>(null);
+  // choosing a component and inspecting an arrow are one selection: either replaces the other
+  const setSelected = (id: string | null) => {
+    setSelectedNode(id);
+    if (id !== null) setEdge(null);
+  };
+  const selectEdge = (key: string | null) => {
+    setEdge(key);
+    if (key !== null) setSelectedNode(null);
+  };
   const [inspect, setInspect] = useState<string | null>(null);
   const [full, setFull] = useState(false);
   const [flow, setFlow] = useState<string | null>(null);
@@ -528,21 +598,51 @@ function WithDiagram({
   const chosen = flow !== null ? flows.data?.traces.find((t) => t.id === flow) : undefined;
   const lit = useMemo(() => (chosen ? litOf(chosen, drawn.diagram) : undefined), [chosen, drawn.diagram]);
   const valid = selected !== null && diagram.nodes.some((n) => n.id === selected) ? selected : null;
+  const validEdge = edge !== null && diagram.edges.some((e) => `${e.from}>${e.to}` === edge) ? edge : null;
+  const shownHover = hovered !== null && drawn.diagram.nodes.some((n) => n.id === hovered) ? hovered : null;
 
   // Escape clears the selection, then closes the flow, unless a dialog is open (it closes the dialog instead)
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape" || full || inspect !== null || document.querySelector('[role="dialog"]')) return;
-      if (valid !== null) setSelected(null);
+      if (valid !== null) setSelectedNode(null);
+      else if (validEdge !== null) setEdge(null);
       else setFlow(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [full, inspect, valid]);
+  }, [full, inspect, valid, validEdge]);
 
   const view = (className: string, fullScreen: boolean) => (
-    <Viewport width={drawn.layout.width} height={drawn.layout.height} label="Architecture diagram" onBackground={() => setSelected(null)} onFullScreen={fullScreen ? undefined : () => setFull(true)} className={className} legend={<Legend comparing={compared !== null} />}>
-      <ArchitectureCanvas diagram={drawn.diagram} layout={drawn.layout} selected={valid} onSelect={setSelected} onOpen={levels.open} onUp={levels.up} {...(compared ? { marks: compared.marks } : {})} {...(lit ? { lit } : {})} />
+    <Viewport
+      width={drawn.layout.width}
+      height={drawn.layout.height}
+      label="Architecture diagram"
+      onBackground={() => {
+        setSelectedNode(null);
+        setEdge(null);
+      }}
+      onFullScreen={fullScreen ? undefined : () => setFull(true)}
+      className={className}
+      legend={<Legend comparing={compared !== null} />}
+      focus={focus}
+      minimap={<MinimapShapes diagram={drawn.diagram} layout={drawn.layout} />}
+      overlay={(toScreen, boxWidth) => (shownHover ? <NodeTooltip diagram={drawn.diagram} layout={drawn.layout} id={shownHover} toScreen={toScreen} boxWidth={boxWidth} /> : null)}
+    >
+      <ArchitectureCanvas
+        diagram={drawn.diagram}
+        layout={drawn.layout}
+        selected={valid}
+        onSelect={setSelected}
+        onOpen={levels.open}
+        onUp={levels.up}
+        hovered={shownHover}
+        onHover={setHovered}
+        selectedEdge={validEdge}
+        onSelectEdge={selectEdge}
+        {...(compared ? { marks: compared.marks } : {})}
+        {...(lit ? { lit } : {})}
+      />
     </Viewport>
   );
   const navigate = useNavigate();
@@ -562,6 +662,8 @@ function WithDiagram({
         onOpenFile={setInspect}
         onOpen={levels.open}
         onOpenCode={openCode}
+        selectedEdge={validEdge}
+        onSelectEdge={selectEdge}
         instead={chosen ? <TraceSteps trace={chosen} diagram={diagram} onOpenFile={setInspect} onSelect={setSelected} onClose={() => setFlow(null)} /> : undefined}
       />
     </div>
@@ -572,9 +674,9 @@ function WithDiagram({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-[13px] text-muted">
+          <p className="text-meta text-muted">
             Made {timeAgo(diagram.createdAt)} {diagram.model === null ? "by Buddy from the files" : `with ${diagram.model}`}
           </p>
           <Picker views={s.views} shown={diagram.id} onPick={kept.show} />
@@ -597,7 +699,7 @@ function WithDiagram({
       </div>
 
       {olderShown ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-2.5 text-sm text-muted">
+        <div className="flex flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-2.5 text-ui text-muted">
           <span>An older diagram, made {timeAgo(diagram.createdAt)}.</span>
           <Button size="sm" variant="secondary" onClick={() => kept.show(null)}>
             Show the newest
@@ -605,7 +707,7 @@ function WithDiagram({
         </div>
       ) : null}
       {compareWith !== null ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-panel border border-line-strong bg-surface px-4 py-2.5 text-sm">
+        <div className="flex flex-wrap items-center gap-3 rounded-panel border border-line-strong bg-surface px-4 py-2.5 text-ui">
           <GitCompareArrows aria-hidden className="size-4 shrink-0 text-muted" />
           <span>Comparing with the diagram made {comparedMade ? timeAgo(comparedMade) : "earlier"}.</span>
           {comparison.isPending ? (
@@ -626,7 +728,7 @@ function WithDiagram({
       {s.generating ? <Generating startedAt={s.generating.startedAt} /> : null}
       {s.failure && !s.generating ? <Failure message={s.failure.message} again /> : null}
       {diagram.stale ? (
-        <p className="flex items-start gap-2.5 rounded-panel border border-signal/30 bg-signal-soft px-4 py-3 text-sm text-signal">
+        <p className="flex items-start gap-2.5 rounded-panel border border-signal/30 bg-signal-soft px-4 py-3 text-ui text-signal">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" />
           <span>
             Out of date: {diagram.stale} {s.drawnBy === "buddy" ? "Draw it again to match the code." : "Make a new diagram to match the code."}
@@ -634,9 +736,21 @@ function WithDiagram({
         </p>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
-        {view("h-[38rem]", false)}
-        {details}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <FindComponent
+              diagram={drawn.diagram}
+              onPick={(id) => {
+                setSelected(id);
+                setFocus(focusOn(drawn.layout, id));
+              }}
+            />
+            <p className="text-micro text-faint">Drag to move. Ctrl or ⌘ with the wheel zooms. Double-click a component with ▸ to go inside.</p>
+          </div>
+          {view("h-[40rem]", false)}
+        </div>
+        <div className={cn("min-w-0 rounded-panel border border-line bg-surface p-5 shadow-panel lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto")}>{details}</div>
       </div>
 
       <Traces projectId={projectId} viewId={diagram.id} state={flows.data} loadError={flows.error} chosen={chosen ? chosen.id : null} onChoose={setFlow} />
@@ -645,16 +759,16 @@ function WithDiagram({
 
       <DialogPrimitive.Root open={full} onOpenChange={setFull}>
         <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-canvas/85 backdrop-blur-[2px]" />
-          <DialogPrimitive.Content className="fixed inset-3 z-50 flex flex-col rounded-panel border border-line-strong bg-surface p-4 shadow-2xl shadow-black/50 focus:outline-none">
+          <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-bar/80 backdrop-blur-[3px]" />
+          <DialogPrimitive.Content className="fixed inset-3 z-[60] flex flex-col rounded-panel border border-line-strong bg-surface p-4 shadow-pop focus:outline-none">
             <div className="flex items-center justify-between gap-3 pb-3">
-              <DialogPrimitive.Title className="text-sm font-semibold">Architecture diagram</DialogPrimitive.Title>
+              <DialogPrimitive.Title className="text-section font-semibold">Architecture diagram</DialogPrimitive.Title>
               <DialogPrimitive.Description className="sr-only">The diagram at full size. Escape closes it.</DialogPrimitive.Description>
               <DialogPrimitive.Close aria-label="Close" className="grid size-8 place-items-center rounded-control text-faint transition-colors hover:bg-raised hover:text-fg">
                 <X className="size-4" />
               </DialogPrimitive.Close>
             </div>
-            <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_19rem]">
+            <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
               {view("h-full min-h-[20rem]", true)}
               <div className="min-h-0 overflow-y-auto">{details}</div>
             </div>

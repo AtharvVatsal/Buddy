@@ -1,4 +1,4 @@
-import { ChevronRight, FileCode2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, ChevronRight, FileCode2, Sparkles } from "lucide-react";
 import type { ArchitectureDiagram, ArchitectureEdge, ArchitectureNode, DataCategory } from "@buddy/shared";
 import { CATEGORY_LABELS } from "@/features/history/HistorySettings";
 import { cn } from "@/lib/cn";
@@ -18,6 +18,9 @@ interface Props {
   onOpenCode?: (node: ArchitectureNode) => void;
   /** Shown instead of what the diagram is about while nothing is selected: a traced flow. */
   instead?: React.ReactNode;
+  /** The arrow being inspected, as "from>to", and how to choose one. */
+  selectedEdge?: string | null;
+  onSelectEdge?: (key: string | null) => void;
 }
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -31,12 +34,98 @@ export function originText(e: ArchitectureEdge): string {
 }
 
 /** The panel beside the diagram: what it is and how it was made, or the selected component and its arrows. */
-export function Details({ projectId, diagram, selected, onSelect, onOpenFile, onOpen, onOpenCode, instead }: Props) {
+export function Details({ projectId, diagram, selected, onSelect, onOpenFile, onOpen, onOpenCode, instead, selectedEdge = null, onSelectEdge }: Props) {
   const node = selected ? diagram.nodes.find((n) => n.id === selected) : undefined;
+  const edge = !node && selectedEdge ? diagram.edges.find((e) => `${e.from}>${e.to}` === selectedEdge) : undefined;
   return (
-    <aside aria-label="Diagram details" className="min-w-0 space-y-5 text-[14px] leading-relaxed [overflow-wrap:anywhere]">
-      {node ? <Component projectId={projectId} diagram={diagram} id={node.id} onSelect={onSelect} onOpenFile={onOpenFile} onOpen={onOpen} onOpenCode={onOpenCode} /> : (instead ?? <About diagram={diagram} />)}
+    <aside aria-label="Diagram details" className="min-w-0 space-y-5 text-ui leading-relaxed [overflow-wrap:anywhere]">
+      {node ? (
+        <Component projectId={projectId} diagram={diagram} id={node.id} onSelect={onSelect} onOpenFile={onOpenFile} onOpen={onOpen} onOpenCode={onOpenCode} onSelectEdge={onSelectEdge} />
+      ) : edge ? (
+        <Arrow diagram={diagram} edge={edge} onSelect={onSelect} onOpenFile={onOpenFile} />
+      ) : (
+        (instead ?? <About diagram={diagram} />)
+      )}
     </aside>
+  );
+}
+
+/** A project file named in the evidence, opened in the inspector. */
+function FileButton({ path, onOpenFile }: { path: string; onOpenFile: (path: string) => void }) {
+  return (
+    <button type="button" onClick={() => onOpenFile(path)} className="text-left font-mono text-micro text-fg underline decoration-line-strong underline-offset-2 transition-colors hover:text-accent hover:decoration-accent [overflow-wrap:anywhere]">
+      {path}
+    </button>
+  );
+}
+
+/** The imports behind an arrow, each opening its file. */
+function Evidence({ edge: e, onOpenFile }: { edge: ArchitectureEdge; onOpenFile: (path: string) => void }) {
+  if (e.evidence.length === 0) return null;
+  return (
+    <ul className="mt-1.5 space-y-1.5 text-micro text-faint">
+      {e.evidence.map((x) => (
+        <li key={`${x.from}>${x.to}`}>
+          <div>
+            <FileButton path={x.from} onOpenFile={onOpenFile} />
+          </div>
+          <div className="pl-3">
+            imports {x.package ? <span className="font-mono text-muted">{x.to}</span> : <FileButton path={x.to} onOpenFile={onOpenFile} />}
+          </div>
+        </li>
+      ))}
+      {e.imports > e.evidence.length && !e.evidence.every((x) => x.package) ? <li>and {plural(e.imports - e.evidence.length, "more import")}</li> : null}
+    </ul>
+  );
+}
+
+/** One arrow: whether the code shows it, in words, with the imports behind it or the reason there are none. */
+function Arrow({ diagram: d, edge: e, onSelect, onOpenFile }: { diagram: ArchitectureDiagram; edge: ArchitectureEdge; onSelect: (id: string | null) => void; onOpenFile: (path: string) => void }) {
+  const label = (id: string) => d.nodes.find((n) => n.id === id)?.label ?? id;
+  const end = (id: string) => (
+    <button type="button" onClick={() => onSelect(id)} className="font-semibold text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+      {label(id)}
+    </button>
+  );
+  const detected = e.origin === "detected";
+  return (
+    <>
+      <div>
+        <p className="text-micro font-semibold text-muted">Arrow</p>
+        <h3 className="mt-1 text-section font-semibold text-fg">
+          {label(e.from)} uses {label(e.to)}
+        </h3>
+        <p className="mt-1.5 flex flex-wrap items-center gap-2 text-meta">
+          {end(e.from)}
+          <ArrowRight aria-hidden className="size-3.5 text-faint" />
+          {end(e.to)}
+        </p>
+      </div>
+      <section aria-label="Where this arrow comes from" className={cn("rounded-control border px-3.5 py-3", detected ? "border-ok/30 bg-ok-soft" : "border-dashed border-interp/45 bg-interp-soft")}>
+        <p className={cn("flex items-center gap-2 text-meta font-semibold", detected ? "text-ok" : "text-interp")}>
+          {detected ? <CheckCircle2 aria-hidden className="size-4" /> : <Sparkles aria-hidden className="size-4" />}
+          {originText(e)}
+        </p>
+        <p className="mt-1.5 text-meta text-muted">
+          {detected
+            ? "Buddy found these imports in the indexed code, so this arrow is a fact about the code, not a guess."
+            : "Only the model drew this arrow: no import in the indexed code shows it. Imports don't show every dependency (network calls, events, configuration), so it may still be right; check before relying on it."}
+          {e.addedByBuddy ? " The model left it out; Buddy added it because the imports show it." : ""}
+        </p>
+      </section>
+      {e.label ? (
+        <section>
+          <h4 className="text-meta font-semibold text-fg">{d.model !== null ? "The model's label" : "Label"}</h4>
+          <p className={cn("mt-0.5", d.model !== null ? "text-interp" : "text-muted")}>{e.label}</p>
+        </section>
+      ) : null}
+      {e.evidence.length > 0 ? (
+        <section>
+          <h4 className="text-meta font-semibold text-fg">The imports behind it</h4>
+          <Evidence edge={e} onOpenFile={onOpenFile} />
+        </section>
+      ) : null}
+    </>
   );
 }
 
@@ -46,19 +135,19 @@ function About({ diagram: d }: { diagram: ArchitectureDiagram }) {
     <>
       {d.madeBy === "buddy" ? (
         <section>
-          <h3 className="text-[13px] font-semibold text-fg">How it was made</h3>
+          <h3 className="text-meta font-semibold text-fg">How it was made</h3>
           <p className="mt-1 text-muted">{d.explanation}</p>
         </section>
       ) : (
         <section>
-          <h3 className="text-[13px] font-semibold text-fg">In the model's words</h3>
+          <h3 className="text-meta font-semibold text-fg">In the model's words</h3>
           {d.explanation ? <p className="mt-1 text-muted">{d.explanation}</p> : <p className="mt-1 text-faint">The model gave no overview.</p>}
           {d.instructions ? <p className="mt-2 text-faint">You asked: {d.instructions}</p> : null}
         </section>
       )}
 
       <section>
-        <h3 className="text-[13px] font-semibold text-fg">Checked against the code</h3>
+        <h3 className="text-meta font-semibold text-fg">Checked against the code</h3>
         <p className="mt-1 text-muted">
           {detected} of {plural(d.edges.length, "arrow")} {detected === 1 ? "is" : "are"} shown by imports in the code.{" "}
           {d.model === null
@@ -72,7 +161,7 @@ function About({ diagram: d }: { diagram: ArchitectureDiagram }) {
 
       {d.adjustments.length > 0 ? (
         <section>
-          <h3 className="text-[13px] font-semibold text-fg">What Buddy changed</h3>
+          <h3 className="text-meta font-semibold text-fg">What Buddy changed</h3>
           <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted marker:text-faint">
             {d.adjustments.map((a) => (
               <li key={a}>{a}</li>
@@ -90,7 +179,7 @@ function Sent({ context: c }: { context: ArchitectureDiagram["context"] }) {
   if (!c) {
     return (
       <section className="text-faint">
-        <h3 className="text-[13px] font-semibold text-fg">What was sent</h3>
+        <h3 className="text-meta font-semibold text-fg">What was sent</h3>
         <p className="mt-1">Nothing was sent to a model: Buddy drew it from the file index and the imports it found.</p>
       </section>
     );
@@ -98,7 +187,7 @@ function Sent({ context: c }: { context: ArchitectureDiagram["context"] }) {
   const sent = [`${plural(c.folders, "folder description")}`, ...(c.readme ? ["the README's opening"] : []), ...(c.codeNames ? ["exported and package names"] : [])];
   return (
     <section className="text-faint">
-      <h3 className="text-[13px] font-semibold text-fg">What was sent</h3>
+      <h3 className="text-meta font-semibold text-fg">What was sent</h3>
       <p className="mt-1">
         Sent to {c.local ? "a model on this computer" : "a cloud model"}: {sent.join(", ")}.
         {c.withheld.length > 0 ? ` Kept back by the data controls: ${listed(c.withheld.map((w: DataCategory) => CATEGORY_LABELS[w].toLowerCase()))}.` : ""}
@@ -120,6 +209,7 @@ function Component({
   onOpenFile,
   onOpen,
   onOpenCode,
+  onSelectEdge,
 }: {
   projectId: string;
   diagram: ArchitectureDiagram;
@@ -128,17 +218,14 @@ function Component({
   onOpenFile: (path: string) => void;
   onOpen?: (node: ArchitectureNode) => void;
   onOpenCode?: (node: ArchitectureNode) => void;
+  onSelectEdge?: (key: string | null) => void;
 }) {
   const n = d.nodes.find((x) => x.id === id)!;
   const label = new Map(d.nodes.map((x) => [x.id, x.label]));
   const group = n.group ? d.groups.find((g) => g.id === n.group) : undefined;
   const out = d.edges.filter((e) => e.from === id);
   const into = d.edges.filter((e) => e.to === id);
-  const fileButton = (path: string) => (
-    <button type="button" onClick={() => onOpenFile(path)} className="text-left font-mono text-[12px] text-fg underline decoration-faint hover:decoration-fg underline-offset-2 [overflow-wrap:anywhere]">
-      {path}
-    </button>
-  );
+  const fileButton = (path: string) => <FileButton path={path} onOpenFile={onOpenFile} />;
 
   const arrows = (title: string, edges: ArchitectureEdge[], other: (e: ArchitectureEdge) => string, empty: string) => (
     <section>
@@ -148,27 +235,28 @@ function Component({
       ) : (
         <ul aria-label={title} className="mt-1.5 space-y-3">
           {edges.map((e) => (
-            <li key={`${e.from}>${e.to}`} className={cn("border-l-2 pl-3", e.origin === "detected" ? "border-ok/70" : "border-dashed border-line-strong")}>
+            <li key={`${e.from}>${e.to}`} className={cn("border-l-2 pl-3", e.origin === "detected" ? "border-ok/70" : "border-dashed border-interp/60")}>
               <div className="flex flex-wrap items-baseline gap-x-2">
                 <button type="button" onClick={() => onSelect(other(e))} className="font-medium text-fg underline-offset-2 hover:underline">
                   {label.get(other(e))}
                 </button>
                 {e.label ? <span className="text-muted">{e.label}</span> : null}
+                {onSelectEdge ? (
+                  <button
+                    type="button"
+                    aria-label={`Inspect the arrow from ${label.get(e.from)} to ${label.get(e.to)}`}
+                    onClick={() => {
+                      onSelect(null);
+                      onSelectEdge(`${e.from}>${e.to}`);
+                    }}
+                    className="ml-auto text-micro text-faint underline-offset-2 transition-colors hover:text-fg hover:underline"
+                  >
+                    Inspect
+                  </button>
+                ) : null}
               </div>
-              <p className={cn("text-[12px]", e.origin === "detected" ? "text-ok" : "text-faint")}>{originText(e)}</p>
-              {e.evidence.length > 0 ? (
-                <ul className="mt-1.5 space-y-1.5 text-[12px] text-faint">
-                  {e.evidence.map((x) => (
-                    <li key={`${x.from}>${x.to}`}>
-                      <div>{fileButton(x.from)}</div>
-                      <div className="pl-3">
-                        imports {x.package ? <span className="font-mono text-muted">{x.to}</span> : fileButton(x.to)}
-                      </div>
-                    </li>
-                  ))}
-                  {e.imports > e.evidence.length && !e.evidence.every((x) => x.package) ? <li>and {plural(e.imports - e.evidence.length, "more import")}</li> : null}
-                </ul>
-              ) : null}
+              <p className={cn("text-micro", e.origin === "detected" ? "text-ok" : "text-interp")}>{originText(e)}</p>
+              <Evidence edge={e} onOpenFile={onOpenFile} />
             </li>
           ))}
         </ul>
@@ -179,7 +267,7 @@ function Component({
   return (
     <>
       <div>
-        <h3 className="text-sm font-semibold text-fg">{n.label}</h3>
+        <h3 className="text-section font-semibold text-fg">{n.label}</h3>
         <p className="text-muted">
           {sentence(KIND_WORDS[n.kind])}
           {group ? ` in ${group.label}` : ""}
@@ -187,7 +275,7 @@ function Component({
         {/* a component in the project has a profile, which shows the description labelled with who wrote it */}
         {n.description && n.path === null ? <p className="mt-1.5 text-fg/90">{n.description}</p> : null}
         <p className="mt-1.5 text-faint">
-          {n.path && n.pathKind === "file" ? fileButton(n.path) : <span className="font-mono text-[12px]">{whereText(n)}</span>}
+          {n.path && n.pathKind === "file" ? fileButton(n.path) : <span className="font-mono text-micro">{whereText(n)}</span>}
           {n.pathKind === "folder" ? `, ${plural(n.files, "code file")}` : ""}
         </p>
         <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -196,7 +284,7 @@ function Component({
               type="button"
               aria-label={`Open the code of ${n.label}`}
               onClick={() => onOpenCode(n)}
-              className="inline-flex h-7 items-center gap-1.5 rounded-control border border-line-strong bg-raised px-2.5 text-[12.5px] font-medium text-fg transition-colors hover:border-faint hover:text-fg"
+              className="inline-flex h-7 items-center gap-1.5 rounded-control border border-line-strong bg-raised px-2.5 text-micro font-medium text-fg transition-colors hover:border-edge hover:bg-hover"
             >
               <FileCode2 className="size-3.5" />
               Open the code
@@ -207,15 +295,15 @@ function Component({
               type="button"
               aria-label={`Go inside ${n.label}`}
               onClick={() => onOpen(n)}
-              className="inline-flex h-7 items-center gap-1 rounded-control border border-line-strong bg-raised px-2.5 text-[12.5px] font-medium text-fg transition-colors hover:border-faint hover:text-fg"
+              className="inline-flex h-7 items-center gap-1 rounded-control border border-line-strong bg-raised px-2.5 text-micro font-medium text-fg transition-colors hover:border-edge hover:bg-hover"
             >
               Go inside
               <ChevronRight className="size-3.5" />
             </button>
           ) : null}
         </div>
-        {n.inside === "model" && n.role === "part" ? <p className="mt-1.5 text-[12px] text-faint">Its parts are named by the model, then checked against the code.</p> : null}
-        {n.inside === "buddy" && n.role === "part" ? <p className="mt-1.5 text-[12px] text-faint">Buddy draws its files and the imports between them; no model is needed.</p> : null}
+        {n.inside === "model" && n.role === "part" ? <p className="mt-1.5 text-micro text-faint">Its parts are named by the model, then checked against the code.</p> : null}
+        {n.inside === "buddy" && n.role === "part" ? <p className="mt-1.5 text-micro text-faint">Buddy draws its files and the imports between them; no model is needed.</p> : null}
       </div>
       {n.path !== null ? <Profile projectId={projectId} path={n.path} label={n.label} description={n.description} byModel={d.model !== null} onOpenFile={onOpenFile} /> : null}
       {arrows("Uses", out, (e) => e.to, "Nothing, as far as the diagram shows.")}

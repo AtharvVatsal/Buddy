@@ -34,11 +34,11 @@ export function Traces({ projectId, viewId, state, loadError, chosen, onChoose }
   return (
     <section aria-labelledby="trace-a-flow" className="space-y-3 rounded-panel border border-line bg-surface p-4">
       <div>
-        <h3 id="trace-a-flow" className="flex items-center gap-2 text-sm font-semibold">
+        <h3 id="trace-a-flow" className="flex items-center gap-2 text-ui font-semibold">
           <Route aria-hidden className="size-4 text-muted" />
           Trace a flow
         </h3>
-        <p className="mt-0.5 text-[13px] text-muted">The model names the steps between this diagram's components; Buddy checks each one against the imports.</p>
+        <p className="mt-0.5 text-meta text-muted">The model names the steps between this diagram's components; Buddy checks each one against the imports.</p>
       </div>
       <form
         className="flex flex-wrap items-center gap-2"
@@ -53,21 +53,21 @@ export function Traces({ projectId, viewId, state, loadError, chosen, onChoose }
           maxLength={TRACE_LIMITS.question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="How does an order get saved?"
-          className="h-8 min-w-0 flex-1 rounded-control border border-line-strong bg-raised px-2.5 text-sm placeholder:text-faint focus:border-accent focus:outline-none"
+          className="h-8 min-w-0 flex-1 rounded-control border border-edge bg-canvas px-2.5 text-ui placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
         />
         <Button type="submit" size="sm" disabled={blocked !== null || running !== null || trace.isPending || question.trim() === ""}>
           {trace.isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
           Trace
         </Button>
       </form>
-      {blocked ? <p className="text-[13px] text-muted">{blocked}</p> : null}
+      {blocked ? <p className="text-meta text-muted">{blocked}</p> : null}
       {trace.isError ? (
-        <p role="alert" className="text-[13px] text-danger">
+        <p role="alert" className="text-meta text-danger">
           {errorText(trace.error)}
         </p>
       ) : null}
       {running ? (
-        <p role="status" className="flex items-start gap-2 text-[13px] text-muted">
+        <p role="status" className="flex items-start gap-2 text-meta text-muted">
           <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin text-muted" />
           <span>
             Tracing "{running.question}", started {timeAgo(running.startedAt)}. A model on this computer can take a few minutes.
@@ -75,13 +75,13 @@ export function Traces({ projectId, viewId, state, loadError, chosen, onChoose }
         </p>
       ) : null}
       {state?.failure && !running ? (
-        <p role="alert" className="flex items-start gap-2 text-[13px] text-danger">
+        <p role="alert" className="flex items-start gap-2 text-meta text-danger">
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
           <span>The last attempt to trace a flow failed: {state.failure.message}</span>
         </p>
       ) : null}
       {loadError ? (
-        <p role="alert" className="text-[13px] text-danger">
+        <p role="alert" className="text-meta text-danger">
           Couldn't load the traced flows: {errorText(loadError)}
         </p>
       ) : null}
@@ -105,11 +105,11 @@ function TraceRow({ projectId, viewId, trace: t, chosen, onChoose }: { projectId
         type="button"
         aria-pressed={chosen}
         onClick={() => onChoose(chosen ? null : t.id)}
-        className={cn("min-w-0 flex-1 truncate rounded-control px-2 py-1 text-left text-[13px] hover:bg-raised", chosen ? "bg-accent-soft text-fg" : "text-muted")}
+        className={cn("min-w-0 flex-1 truncate rounded-control px-2 py-1 text-left text-meta hover:bg-raised", chosen ? "bg-accent-soft text-fg" : "text-muted")}
       >
         {t.question}
       </button>
-      <span className="shrink-0 text-[12px] text-faint">{timeAgo(t.createdAt)}</span>
+      <span className="shrink-0 text-micro text-faint">{timeAgo(t.createdAt)}</span>
       <Dialog
         open={open}
         onOpenChange={(next) => {
@@ -127,7 +127,7 @@ function TraceRow({ projectId, viewId, trace: t, chosen, onChoose }: { projectId
         </button>
         <DialogContent title="Delete this traced flow?" description="The question and its steps are deleted for good. This can't be undone.">
           {remove.isError ? (
-            <p role="alert" className="mb-3 text-[13px] text-danger">
+            <p role="alert" className="mb-3 text-meta text-danger">
               {errorText(remove.error)}
             </p>
           ) : null}

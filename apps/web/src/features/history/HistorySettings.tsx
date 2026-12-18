@@ -30,7 +30,7 @@ export const CATEGORY_LABELS: Record<DataCategory, string> = {
 };
 
 const errorText = (err: unknown, fallback: string) => (err instanceof ApiClientError && err.code !== "network" && err.code !== "bad_response" ? err.message : fallback);
-const input = "h-9 w-full rounded-control border border-line-strong bg-raised px-2.5 text-sm placeholder:text-faint focus:border-accent focus:outline-none";
+const input = "h-9 w-full rounded-control border border-edge bg-canvas px-2.5 text-sm placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35";
 
 function hostOf(endpoint: string): string {
   try {

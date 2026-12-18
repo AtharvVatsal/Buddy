@@ -37,13 +37,13 @@ export function LanguageBar({ languages, legend = true }: { languages: LanguageS
   const summary = slices.map((s) => `${s.label} ${formatShare(s.share)}`).join(", ");
   return (
     <div>
-      <div role="img" aria-label={`Language share by lines: ${summary}`} className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full">
+      <div role="img" aria-label={`Language share by lines: ${summary}`} className="flex h-2.5 w-full gap-[2px] overflow-hidden rounded-full">
         {slices.map((s) => (
           <span key={s.label} style={{ width: `${Math.max(s.share * 100, 0.8)}%`, background: s.color }} className="h-full first:rounded-l-full last:rounded-r-full" />
         ))}
       </div>
       {legend ? (
-        <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px]">
+        <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-meta">
           {slices.map((s) => (
             <li key={s.label} className="flex items-center gap-2" title={`${formatNumber(s.files)} files, ${formatNumber(s.lines)} lines`}>
               <span aria-hidden className="size-2 rounded-full" style={{ background: s.color }} />

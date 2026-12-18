@@ -169,8 +169,8 @@
   /* The one atmospheric touch: a faint aurora behind the Overview's project identity. */
   .aurora-glow {
     background:
-      radial-gradient(70% 140% at 0% 0%, #60d6c114 0%, transparent 60%),
-      radial-gradient(55% 120% at 100% 0%, #93a9ff10 0%, transparent 62%);
+      radial-gradient(70% 140% at 0% 0%, #60d6c11c 0%, transparent 60%),
+      radial-gradient(55% 120% at 100% 0%, #93a9ff14 0%, transparent 62%);
   }
   /* The architecture canvas: a quiet dot grid. */
   .canvas-grid {

@@ -11,7 +11,7 @@ import { formatNumber } from "@/lib/format";
 import { useBriefingPreview, useReadmeDraft, useUpdateProject } from "./queries";
 
 const FIELD =
-  "w-full rounded-control border border-line-strong bg-canvas px-3 text-sm text-fg placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
+  "w-full rounded-control border border-edge bg-canvas px-3 text-ui text-fg placeholder:text-faint transition-colors hover:border-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35";
 
 /**
  * What the project is, in the developer's words. It opens the briefing Buddy hands an agent when a session starts,
@@ -23,25 +23,25 @@ export function AboutSection({ project }: { project: Project }) {
   return (
     <section aria-labelledby="about-heading" className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 id="about-heading" className="whitespace-nowrap text-[15px] font-semibold tracking-tight">
+        <h2 id="about-heading" className="whitespace-nowrap text-meta font-semibold text-muted">
           About this project
         </h2>
         <BriefingPreviewButton projectId={project.id} />
       </div>
 
-      <div className="mt-3">
+      <div className="mt-2">
         {editing ? (
           <DescriptionEditor project={project} onDone={() => setEditing(false)} />
         ) : project.description ? (
-          <div className="max-w-2xl">
-            <p className="whitespace-pre-line text-sm leading-relaxed text-fg">{project.description}</p>
-            <Button size="sm" variant="ghost" className="-ml-3 mt-1" onClick={() => setEditing(true)}>
+          <div className="max-w-[75ch]">
+            <p className="whitespace-pre-line text-body leading-relaxed text-fg/90">{project.description}</p>
+            <Button size="sm" variant="ghost" className="-ml-3 mt-1.5" onClick={() => setEditing(true)}>
               <Pencil className="size-3.5" /> Edit description
             </Button>
           </div>
         ) : (
-          <div className="max-w-lg">
-            <p className="text-sm leading-relaxed text-muted">
+          <div className="max-w-[64ch]">
+            <p className="text-ui leading-relaxed text-muted">
               Agents start each session knowing nothing about this project. Describe what it is and who it's for in a few sentences, and Buddy will tell Claude Code and Codex when a session starts.
             </p>
             <Button size="sm" className="mt-3" onClick={() => setEditing(true)}>
@@ -92,7 +92,7 @@ function DescriptionEditor({ project, onDone }: { project: Project; onDone: () =
         className={cn(FIELD, "resize-y py-2 leading-relaxed")}
       />
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="text-[12px] text-faint" aria-live="polite">
+        <p className="text-meta text-faint" aria-live="polite">
           {filledFrom ? `Filled in from ${filledFrom}. Edit it before saving. ` : noDraft ? "No README with an introduction was found. " : ""}
           {formatNumber(text.length)} / {formatNumber(PROJECT_DESCRIPTION_MAX)}
         </p>
@@ -111,12 +111,12 @@ function DescriptionEditor({ project, onDone }: { project: Project; onDone: () =
         </div>
       </div>
       {save.isError ? (
-        <p role="alert" className="text-[13px] text-danger">
+        <p role="alert" className="text-meta text-danger">
           {save.error instanceof ApiClientError && save.error.code !== "network" ? save.error.message : "That didn't save. Check that Buddy is running and try again."}
         </p>
       ) : null}
       {draft.isError ? (
-        <p role="alert" className="text-[13px] text-danger">
+        <p role="alert" className="text-meta text-danger">
           Couldn't read the README.
         </p>
       ) : null}
@@ -164,7 +164,7 @@ function BriefingPreview({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-3">
       {!data.enabled ? (
-        <p role="status" className="rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-[13px] text-signal">
+        <p role="status" className="rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-meta text-signal">
           Briefings are switched off in Settings, so agents get nothing at session start. This is what they would get.
         </p>
       ) : null}
@@ -172,8 +172,8 @@ function BriefingPreview({ projectId }: { projectId: string }) {
         <p className="text-sm leading-relaxed text-muted">Nothing to send yet. Write a description, or add restrictions or pinned notes on the Memory page.</p>
       ) : (
         <>
-          <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-control border border-line bg-canvas p-3 font-mono text-[12px] leading-relaxed text-fg">{data.text}</pre>
-          <p className="text-[12px] leading-relaxed text-faint">
+          <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-control border border-line bg-canvas p-3.5 font-mono text-[12.5px] leading-relaxed text-fg">{data.text}</pre>
+          <p className="text-meta leading-relaxed text-faint">
             {formatNumber(data.text.length)} characters. Checked with Claude Code; Codex documents the same mechanism but Buddy hasn't yet seen it work there.
           </p>
         </>

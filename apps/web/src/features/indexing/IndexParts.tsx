@@ -14,8 +14,8 @@ export function IndexProgress({ run }: { run: IndexRun }) {
 
   return (
     <div>
-      <div className="flex items-center gap-2 text-sm text-muted">
-        <Loader2 className="size-3.5 animate-spin text-muted" aria-hidden />
+      <div className="flex items-center gap-2 text-ui text-muted">
+        <Loader2 className="size-3.5 animate-spin text-accent" aria-hidden />
         <span>{label}</span>
       </div>
       <div
@@ -27,7 +27,7 @@ export function IndexProgress({ run }: { run: IndexRun }) {
         className="mt-2.5 h-1.5 w-full max-w-md overflow-hidden rounded-full bg-raised"
       >
         <div
-          className={determinate ? "h-full rounded-full bg-muted transition-[width] duration-300" : "h-full w-1/3 animate-shimmer rounded-full bg-muted"}
+          className={determinate ? "h-full rounded-full bg-accent transition-[width] duration-300" : "h-full w-1/3 animate-shimmer rounded-full bg-accent"}
           style={determinate ? { width: `${pct}%` } : undefined}
         />
       </div>
@@ -40,8 +40,8 @@ export function IndexFailure({ run, onRetry, retrying }: { run: IndexRun; onRetr
     <div role="alert" className="flex items-start gap-3 rounded-panel border border-danger/30 bg-danger-soft px-4 py-3">
       <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-danger">Indexing didn't finish</p>
-        <p className="mt-0.5 text-[13px] text-danger/90">{run.error ?? "Something went wrong."}</p>
+        <p className="text-ui font-medium text-danger">Indexing didn't finish</p>
+        <p className="mt-0.5 text-meta text-danger/90">{run.error ?? "Something went wrong."}</p>
       </div>
       <Button size="sm" onClick={onRetry} disabled={retrying}>
         Try again
@@ -78,8 +78,8 @@ export function ReindexButton({ onStart, disabled }: { onStart: () => void; disa
 export function Stat({ value, label }: { value: ReactNode; label: string }) {
   return (
     <div>
-      <dd className="text-[22px] font-semibold leading-none tracking-tight tabular-nums">{value}</dd>
-      <dt className="mt-1.5 text-[13px] text-muted">{label}</dt>
+      <dd className="text-[22px] font-semibold leading-none tracking-[-0.02em] tabular-nums">{value}</dd>
+      <dt className="mt-1.5 text-meta text-muted">{label}</dt>
     </div>
   );
 }
@@ -97,7 +97,7 @@ export function IndexFootnote({ run, summary, autoReindex = null }: { run: Index
   if (run?.truncated) notes.push("This project has more files than Buddy indexes, so the index is partial.");
   if (notes.length === 0 && autoReindex?.state !== "off") return null;
   return (
-    <p className="text-[13px] leading-relaxed text-faint">
+    <p className="text-meta leading-relaxed text-faint">
       {notes.join(" ")}
       {autoReindex?.state === "off" ? (
         <>

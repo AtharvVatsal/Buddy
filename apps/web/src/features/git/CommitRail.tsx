@@ -20,42 +20,39 @@ export function RepositoryHeader({ git }: { git: OkSummary }) {
   const changes = describeChanges(git.changes);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <span className="inline-flex items-center gap-1.5 rounded-control border border-line-strong bg-raised px-2.5 py-1 font-mono text-[13px]">
-        <GitBranch className="size-3.5 text-muted" />
+      <span className="inline-flex items-center gap-1.5 rounded-control border border-line-strong bg-raised px-2.5 py-1 font-mono text-meta">
+        <GitBranch aria-hidden className="size-3.5 text-muted" />
         {git.branch ?? "Detached HEAD"}
       </span>
-      <span className={cn("inline-flex items-center gap-2 text-sm", changes ? "text-signal" : "text-ok")}>
-        <span className={cn("size-1.5 rounded-full", changes ? "bg-signal" : "bg-ok")} />
+      <span className={cn("inline-flex items-center gap-2 text-ui", changes ? "text-signal" : "text-ok")}>
+        <span aria-hidden className={cn("size-1.5 rounded-full", changes ? "bg-signal" : "bg-ok")} />
         {changes ?? "Working tree clean"}
       </span>
     </div>
   );
 }
 
+/** Newest first, on a rail: the subject reads first, then who and when, with the hash for reference. */
 export function CommitRail({ commits }: { commits: GitCommit[] }) {
   return (
     <ol className="relative">
-      {/* the rail */}
-      <span aria-hidden className="absolute bottom-3 left-[7px] top-3 w-px bg-line-strong" />
+      <span aria-hidden className="absolute bottom-4 left-[5px] top-4 w-px bg-line-strong" />
       {commits.map((c, i) => (
-        <li key={c.hash} className="relative flex gap-4 py-2.5 pl-0">
+        <li key={c.hash} className="group relative flex gap-4 rounded-control py-2.5">
           <span
             aria-hidden
             className={cn(
-              "relative z-10 mt-[5px] size-[15px] shrink-0 rounded-full border-2 bg-canvas",
-              i === 0 ? "border-fg" : "border-line-strong",
+              "relative z-10 mt-[6px] size-[11px] shrink-0 rounded-full border-2",
+              i === 0 ? "border-accent bg-accent" : "border-edge bg-surface group-hover:border-muted",
             )}
           />
           <div className="min-w-0 flex-1">
-            <p className={cn("break-words text-sm leading-snug", i === 0 ? "font-medium text-fg" : "text-fg/90")}>
-              <code className="mr-2 font-mono text-xs font-normal text-faint" title={c.hash}>
+            <p className={cn("line-clamp-2 break-words text-ui leading-snug", i === 0 ? "font-medium text-fg" : "text-fg/90")}>{c.subject || "(no message)"}</p>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-meta text-faint">
+              <code className="font-mono text-micro text-muted" title={c.hash}>
                 {c.shortHash}
               </code>
-              {c.subject || "(no message)"}
-            </p>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-faint">
               <span>{c.author}</span>
-              <span aria-hidden>·</span>
               <time dateTime={c.date} title={new Date(c.date).toLocaleString()}>
                 {timeAgo(c.date)}
               </time>
@@ -69,8 +66,8 @@ export function CommitRail({ commits }: { commits: GitCommit[] }) {
 
 export function NoCommitsYet() {
   return (
-    <div className="flex items-center gap-3 text-sm text-muted">
-      <GitCommitHorizontal className="size-4 text-faint" />
+    <div className="flex items-center gap-3 text-ui text-muted">
+      <GitCommitHorizontal aria-hidden className="size-4 text-faint" />
       This repository has no commits yet.
     </div>
   );

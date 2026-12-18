@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, CircleAlert } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, CircleAlert } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AttentionDismissReason, AttentionItem, AttentionKind, DismissedAttention, Memory, Project } from "@buddy/shared";
-import { Button } from "@/components/ui/button";
+import { Button, buttonStyles } from "@/components/ui/button";
 import { LEAD_TITLE } from "@/components/ui/lead";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,8 +21,8 @@ export function useAttention(projectId: string) {
 }
 
 const TONE = {
-  danger: { label: "Failed", className: "text-danger", icon: CircleAlert },
-  warn: { label: "Worth a look", className: "text-signal", icon: AlertTriangle },
+  danger: { label: "Failed", className: "text-danger", mark: "border-danger/30 bg-danger-soft text-danger", dot: "bg-danger", icon: CircleAlert },
+  warn: { label: "Worth a look", className: "text-signal", mark: "border-signal/25 bg-signal-soft text-signal", dot: "bg-signal", icon: AlertTriangle },
 } as const;
 
 /** Dismissing asks why: the reasons are kept as feedback on the list. */
@@ -33,7 +33,10 @@ const DISMISS_CHOICES: { reason: AttentionDismissReason; label: string }[] = [
 ];
 const REASON_LABEL: Record<AttentionDismissReason, string> = { handled: "Dealt with", not_useful: "Not useful", wrong: "Marked wrong" };
 
-/** Overview: one list of what needs the developer, gathered from the other pages. The first item leads, set large. */
+/**
+ * Overview: one list of what needs the developer, gathered from the other pages, in one panel. The first item reads
+ * first (larger, with its explanation); the rest are rows. Nothing waiting is one quiet line.
+ */
 export function AttentionSection({ project }: { project: Project }) {
   const q = useAttention(project.id);
   const items = q.data?.items ?? [];
@@ -42,21 +45,21 @@ export function AttentionSection({ project }: { project: Project }) {
   const first = items[0];
 
   return (
-    <section aria-labelledby="attention-heading" className="min-w-0">
-      <h2
-        id="attention-heading"
-        className={cn(first ? "text-[14px] font-bold" : "text-[15px] font-semibold tracking-tight", first && TONE[first.tone].className)}
-      >
-        Needs your attention{items.length > 0 ? ` (${items.length})` : ""}
-      </h2>
-      <div className={first ? "mt-2.5" : "mt-4"}>
+    <section aria-labelledby="attention-heading" className="min-w-0 rounded-panel border border-line bg-surface shadow-panel">
+      <div className="flex items-center gap-2.5 border-b border-line px-5 py-3 lg:px-6">
+        <span aria-hidden className={cn("size-2 rounded-full", first ? TONE[first.tone].dot : q.isSuccess && unavailable.length === 0 ? "bg-ok" : "bg-faint")} />
+        <h2 id="attention-heading" className="text-section font-semibold">
+          Needs your attention{items.length > 0 ? ` (${items.length})` : ""}
+        </h2>
+      </div>
+      <div className="px-5 py-1 lg:px-6">
         {q.isPending ? (
-          <div aria-busy="true" aria-label="Checking what needs attention" className="space-y-2">
+          <div aria-busy="true" aria-label="Checking what needs attention" className="space-y-2 py-4">
             <LoadingNote>Checking what needs your attention…</LoadingNote>
             <Skeleton className="h-12 w-full max-w-2xl" />
           </div>
         ) : q.isError ? (
-          <div className="flex items-center gap-3 text-sm text-muted">
+          <div className="flex items-center gap-3 py-4 text-ui text-muted">
             <p>Couldn't load what needs your attention.</p>
             <Button size="sm" onClick={() => void q.refetch()} disabled={q.isFetching}>
               Try again
@@ -65,21 +68,21 @@ export function AttentionSection({ project }: { project: Project }) {
         ) : (
           <>
             {first ? (
-              <ul data-attention="items">
+              <ul data-attention="items" className="divide-y divide-line">
                 <LeadRow item={first} projectId={project.id} />
                 {items.slice(1).map((it, i) => (
                   <Row key={`${it.kind}.${i + 1}`} item={it} projectId={project.id} />
                 ))}
               </ul>
             ) : unavailable.length === 0 ? (
-              <p className="flex items-start gap-2 text-sm text-muted">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" />
+              <p className="flex items-start gap-2.5 py-4 text-ui text-muted">
+                <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" />
                 <span>
                   <span className="text-fg">{dismissed.length > 0 ? "Nothing new needs your attention." : "Nothing needs your attention."}</span> Buddy checked recorded test runs, sensitive files, uncommitted changes, notes awaiting review and notes about missing files.
                 </span>
               </p>
             ) : null}
-            {unavailable.length > 0 ? <p className="mt-2 text-[13px] text-signal">Couldn't check: {unavailable.join(", ")}. Items from there may be missing.</p> : null}
+            {unavailable.length > 0 ? <p className="border-t border-line py-3 text-meta text-signal">Couldn't check: {unavailable.join(", ")}. Items from there may be missing.</p> : null}
             {dismissed.length > 0 ? <DismissedList dismissed={dismissed} projectId={project.id} /> : null}
           </>
         )}
@@ -93,7 +96,7 @@ function ToneLine({ item }: { item: AttentionItem }) {
   const tone = TONE[item.tone];
   const Icon = tone.icon;
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px]">
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta">
       <span className={cn("inline-flex items-center gap-1.5", tone.className)}>
         <Icon aria-hidden className="size-3.5 shrink-0" />
         {tone.label}
@@ -107,15 +110,16 @@ function ToneLine({ item }: { item: AttentionItem }) {
 function Evidence({ item }: { item: AttentionItem }) {
   if (item.evidence.length === 0) return null;
   return (
-    <ul className="mt-2 space-y-0.5 text-[13.5px]">
+    <ul className="mt-2.5 space-y-1 text-meta">
       {item.evidence.map((e, i) => (
-        <li key={i} className="min-w-0 truncate text-muted">
+        <li key={i} className="flex min-w-0 items-center gap-2 text-muted">
+          <span aria-hidden className="size-1 shrink-0 rounded-full bg-edge" />
           {e.to ? (
-            <Link to={e.to} className="underline-offset-2 transition-colors hover:text-fg hover:underline">
+            <Link to={e.to} className="truncate text-fg/90 underline decoration-line-strong underline-offset-2 transition-colors hover:text-accent hover:decoration-accent">
               {e.text}
             </Link>
           ) : (
-            e.text
+            <span className="truncate">{e.text}</span>
           )}
         </li>
       ))}
@@ -128,23 +132,39 @@ function Details({ item, projectId }: { item: AttentionItem; projectId: string }
   return item.kind === "unreviewed_notes" ? <SuggestedNoteRows projectId={projectId} fallback={<Evidence item={item} />} /> : <Evidence item={item} />;
 }
 
+/** The tone as a mark beside the item: its icon in its colour. The word is in the tone line. */
+function ToneMark({ item, large }: { item: AttentionItem; large?: boolean }) {
+  const tone = TONE[item.tone];
+  const Icon = tone.icon;
+  return (
+    <span aria-hidden className={cn("hidden shrink-0 place-items-center rounded-panel border sm:grid", tone.mark, large ? "size-10" : "size-8")}>
+      <Icon className={large ? "size-[18px]" : "size-4"} strokeWidth={2} />
+    </span>
+  );
+}
+
 function LeadRow({ item, projectId }: { item: AttentionItem; projectId: string }) {
   return (
-    <li className="pb-10">
-      <h3 className={LEAD_TITLE}>{item.title}</h3>
-      <p className="mt-4">
-        <ToneLine item={item} />
-      </p>
-      <p className="mt-2 max-w-[64ch] text-[15px] text-muted">{item.detail}</p>
-      <Details item={item} projectId={projectId} />
-      <div className="mt-5 flex items-center gap-4">
-        <Link
-          to={item.action.to}
-          className="inline-flex h-9 items-center rounded-control border border-line-strong px-4 text-[15px] font-medium text-fg transition-colors hover:border-faint hover:bg-raised"
-        >
-          {item.action.label}
-        </Link>
-        <DismissButton item={item} projectId={projectId} />
+    <li className="flex gap-4 py-5">
+      <ToneMark item={item} large />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <h3 className={LEAD_TITLE}>{item.title}</h3>
+            <p className="mt-1.5">
+              <ToneLine item={item} />
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
+            <DismissButton item={item} projectId={projectId} />
+            <Link to={item.action.to} className={buttonStyles({ variant: "secondary", size: "md" })}>
+              {item.action.label}
+              <ArrowRight aria-hidden className="size-4" />
+            </Link>
+          </div>
+        </div>
+        <p className="mt-2.5 max-w-[72ch] text-ui leading-relaxed text-muted">{item.detail}</p>
+        <Details item={item} projectId={projectId} />
       </div>
     </li>
   );
@@ -152,17 +172,18 @@ function LeadRow({ item, projectId }: { item: AttentionItem; projectId: string }
 
 function Row({ item, projectId }: { item: AttentionItem; projectId: string }) {
   return (
-    <li className="flex max-w-[960px] gap-4 border-t border-line py-4">
+    <li className="flex gap-4 py-4">
+      <ToneMark item={item} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <span className="text-[15px] font-semibold">{item.title}</span>
+          <h3 className="text-[15px] font-semibold">{item.title}</h3>
           <ToneLine item={item} />
         </div>
-        <p className="mt-0.5 text-[14px] text-muted">{item.detail}</p>
+        <p className="mt-1 text-ui text-muted">{item.detail}</p>
         <Details item={item} projectId={projectId} />
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5 self-start">
-        <Link to={item.action.to} className="text-[14px] font-medium text-fg underline decoration-faint underline-offset-2 hover:decoration-fg">
+        <Link to={item.action.to} className="inline-flex items-center gap-1 text-ui font-medium text-accent underline-offset-2 hover:underline">
           {item.action.label}
         </Link>
         <DismissButton item={item} projectId={projectId} />
@@ -171,7 +192,7 @@ function Row({ item, projectId }: { item: AttentionItem; projectId: string }) {
   );
 }
 
-const QUIET_BUTTON = "rounded-control text-[13px] text-faint underline-offset-2 transition-colors hover:text-fg hover:underline disabled:opacity-50";
+const QUIET_BUTTON = "rounded-control text-meta text-faint underline-offset-2 transition-colors hover:text-fg hover:underline disabled:opacity-50";
 
 function useRefreshAttention(projectId: string) {
   const qc = useQueryClient();
@@ -203,13 +224,13 @@ function DismissButton({ item, projectId }: { item: AttentionItem; projectId: st
         Dismiss
       </button>
       {open ? (
-        <div role="menu" aria-label="Why dismiss it?" className="absolute right-0 z-10 mt-1 min-w-44 rounded-control border border-line-strong bg-raised py-1">
+        <div role="menu" aria-label="Why dismiss it?" className="absolute right-0 z-20 mt-1.5 min-w-48 rounded-panel border border-line-strong bg-raised p-1 shadow-pop animate-[fade-in_120ms_ease-out]">
           {DISMISS_CHOICES.map((c) => (
             <button
               key={c.reason}
               type="button"
               role="menuitem"
-              className="block w-full px-3 py-1.5 text-left text-[13.5px] text-fg hover:bg-surface focus-visible:bg-surface"
+              className="block w-full rounded-control px-3 py-1.5 text-left text-meta text-fg hover:bg-hover focus-visible:bg-hover"
               onClick={() => {
                 setOpen(false);
                 dismiss.mutate(c.reason);
@@ -221,7 +242,7 @@ function DismissButton({ item, projectId }: { item: AttentionItem; projectId: st
         </div>
       ) : null}
       {dismiss.isError ? (
-        <p role="alert" className="mt-1 max-w-64 text-right text-[13px] text-danger">
+        <p role="alert" className="mt-1 max-w-64 text-right text-meta text-danger">
           {dismiss.error.message}
         </p>
       ) : null}
@@ -233,12 +254,12 @@ function DismissButton({ item, projectId }: { item: AttentionItem; projectId: st
 function DismissedList({ dismissed, projectId }: { dismissed: DismissedAttention[]; projectId: string }) {
   const [shown, setShown] = useState(false);
   return (
-    <div className="mt-4 max-w-[960px]">
+    <div className="border-t border-line py-3">
       <button type="button" className={QUIET_BUTTON} aria-expanded={shown} onClick={() => setShown((s) => !s)}>
         {shown ? "Hide dismissed" : `Show dismissed (${dismissed.length})`}
       </button>
       {shown ? (
-        <ul aria-label="Dismissed" className="mt-2 border-t border-line">
+        <ul aria-label="Dismissed" className="mt-2 divide-y divide-line">
           {dismissed.map((d) => (
             <DismissedRow key={d.kind} item={d} projectId={projectId} />
           ))}
@@ -252,14 +273,14 @@ function DismissedRow({ item, projectId }: { item: DismissedAttention; projectId
   const refresh = useRefreshAttention(projectId);
   const restore = useMutation({ mutationFn: (kind: AttentionKind) => api.restoreAttention(projectId, kind), onSettled: refresh });
   return (
-    <li className="flex items-baseline gap-4 border-b border-line py-2.5">
+    <li className="flex items-baseline gap-4 py-2.5">
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] text-muted">{item.title}</span>
-        <span className="block text-[13px] text-faint">
+        <span className="block truncate text-ui text-muted">{item.title}</span>
+        <span className="block text-meta text-faint">
           {REASON_LABEL[item.reason]}, dismissed {timeAgo(item.dismissedAt)}. It comes back if its evidence changes.
         </span>
         {restore.isError ? (
-          <span role="alert" className="block text-[13px] text-danger">
+          <span role="alert" className="block text-meta text-danger">
             {restore.error.message}
           </span>
         ) : null}
@@ -284,14 +305,14 @@ export function SuggestedNoteRows({ projectId, fallback }: { projectId: string; 
   if (notes.length === 0) return <>{fallback}</>;
   const more = notes.length - SHOWN_NOTES;
   return (
-    <div className="mt-6 max-w-[760px]">
-      <ul aria-label="Suggested notes" className="border-t border-line">
+    <div className="mt-4 max-w-[760px]">
+      <ul aria-label="Suggested notes" className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-canvas/40">
         {notes.slice(0, SHOWN_NOTES).map((m) => (
           <NoteRow key={m.id} note={m} projectId={projectId} />
         ))}
       </ul>
       {more > 0 ? (
-        <Link to="/memory?review=1" className="mt-3 inline-block text-[14px] text-fg underline decoration-faint underline-offset-2 hover:decoration-fg">
+        <Link to="/memory?review=1" className="mt-3 inline-block text-ui font-medium text-accent underline-offset-2 hover:underline">
           and {more} more
         </Link>
       ) : null}
@@ -311,18 +332,15 @@ function NoteRow({ note, projectId }: { note: Memory; projectId: string }) {
     );
   };
   return (
-    <li className="border-b border-line py-3.5">
+    <li className="px-4 py-3">
       <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3">
         <span className="min-w-0">
-          <span className="block truncate text-[17px] font-semibold text-fg">{note.title}</span>
-          <span className="block text-[13.5px] text-faint">
+          <span className="block truncate text-[15px] font-semibold text-fg">{note.title}</span>
+          <span className="block text-meta text-faint">
             {CATEGORY_META[note.category].label}, suggested {timeAgo(note.createdAt)}
           </span>
         </span>
-        <Link
-          to={`/memory?m=${note.id}`}
-          className="inline-flex h-8 items-center rounded-control border border-line-strong px-3 text-[13.5px] font-medium text-fg transition-colors hover:border-faint hover:bg-raised"
-        >
+        <Link to={`/memory?m=${note.id}`} className={buttonStyles({ variant: "secondary", size: "sm" })}>
           Read
         </Link>
         <Button variant="signal" size="sm" onClick={verify} disabled={update.isPending}>
@@ -330,7 +348,7 @@ function NoteRow({ note, projectId }: { note: Memory; projectId: string }) {
         </Button>
       </div>
       {update.isError ? (
-        <p role="alert" className="mt-1.5 text-[13px] text-danger">
+        <p role="alert" className="mt-1.5 text-meta text-danger">
           {update.error.message}
         </p>
       ) : null}

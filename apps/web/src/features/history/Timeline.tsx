@@ -2,6 +2,7 @@ import { GitBranch, Tag } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { BranchLine, EvidenceRef, MilestoneCandidate } from "@buddy/shared";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProjectGit } from "@/features/projects/queries";
 import { cn } from "@/lib/cn";
@@ -223,7 +224,10 @@ function Now({ projectId, branches, mainBranch }: { projectId: string; branches:
             Couldn't read the working tree.
           </p>
         ) : !g ? (
-          <Skeleton aria-label="Loading where it stands" className="mt-2 h-10 w-full" />
+          <div className="mt-2 space-y-2">
+            <LoadingNote>Loading where it stands…</LoadingNote>
+            <Skeleton aria-label="Loading where it stands" className="h-10 w-full" />
+          </div>
         ) : g.state !== "ok" ? (
           <p className="mt-1 text-sm text-muted">Git can't describe the working tree right now.</p>
         ) : (

@@ -264,3 +264,27 @@ describe("the Codex card", () => {
     expect(dialog).toHaveTextContent("unregisters its MCP server from Codex");
   });
 });
+
+describe("an integration that needs repair", () => {
+  const partly = () => makeCodexStatus({ overall: "partial", hooks: { project: { file: "C:/work/my-app/.codex/hooks.json", state: "installed" }, user: { file: "C:/Users/dev/.codex/hooks.json", state: "missing" } } });
+
+  it("comes first and says it needs you", async () => {
+    fakeApi([project], {}, [], { claude: connectedStatus(), codex: partly() });
+    renderApp("/integrations");
+    const codex = await card("Codex");
+    expect(await codex.findByText("Partly connected")).toBeInTheDocument();
+    expect(codex.getByText("Needs your attention")).toBeInTheDocument();
+    const names = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(names.indexOf("Codex")).toBeLessThan(names.indexOf("Claude Code"));
+  });
+
+  it("leaves an agent that was never connected in its place, without calling it urgent", async () => {
+    fakeApi([project], {}, [], { claude: connectedStatus() });
+    renderApp("/integrations");
+    expect(await (await card("Codex")).findByText("Not connected")).toBeInTheDocument();
+    expect(screen.queryByText("Needs your attention")).not.toBeInTheDocument();
+    const names = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(names.indexOf("Claude Code")).toBeLessThan(names.indexOf("Codex"));
+  });
+});
+

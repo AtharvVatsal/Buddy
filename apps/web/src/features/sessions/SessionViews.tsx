@@ -1,3 +1,4 @@
+import { Lead } from "@/components/ui/lead";
 import { AlertTriangle, BookOpen, ShieldAlert, StickyNote } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { DeliveryChannel, SessionDetail, SessionEvent, SessionSummary } from "@buddy/shared";
@@ -158,6 +159,20 @@ function GivenContext({ detail }: { detail: SessionDetail }) {
   );
 }
 
+/** A failed test run, or problems the agent reported, lead the session. Informational: nothing to resolve here. */
+function SessionLead({ session: s, test }: { session: SessionDetail["session"]; test: ReturnType<typeof testOutcome> }) {
+  const failedTest = test?.tone === "bad";
+  if (!failedTest && s.counts.failures === 0) return null;
+  return (
+    <Lead id="session-lead" label="Needs your attention" tone="danger" title={failedTest ? `${test!.text}.` : `${plural(s.counts.failures, "problem")} reported`}>
+      <p>
+        {failedTest && s.counts.failures > 0 ? `${plural(s.counts.failures, "problem")} reported in all. ` : ""}
+        Choose Problems below to see {s.counts.failures === 1 ? "it" : "them"} in the timeline.
+      </p>
+    </Lead>
+  );
+}
+
 export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDetail; filter: Filter; onFilter: (f: Filter) => void }) {
   const { session: s } = detail;
   const test = testOutcome(s);
@@ -178,6 +193,8 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
           {s.endReason && s.state === "ended" ? "" : ""}
         </p>
       </header>
+
+      <SessionLead session={s} test={test} />
 
       <dl className="flex flex-wrap gap-x-9 gap-y-4">
         {[

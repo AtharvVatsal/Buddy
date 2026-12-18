@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { HooksState, IntegrationStatus, Verification } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
+import { LEAD_TITLE } from "@/components/ui/lead";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
 import { AGENTS, type AgentUi } from "@/features/integrations/agents";
@@ -37,13 +39,22 @@ export function IntegrationsPage() {
   return <Content key={project.id} projectId={project.id} projectName={project.name} />;
 }
 
+/** Partly connected, or an MCP server the agent couldn't use: set up once, now needs repair. Not connected at all is a choice, not a fault. */
+const needsRepair = (s: IntegrationStatus | undefined) => !!s && (s.overall === "partial" || s.mcp.state === "failed");
+
 function Content({ projectId, projectName }: { projectId: string; projectName: string }) {
+  // The same queries the cards read (shared cache), only to put one that needs repair first.
+  const claude = useAgentStatus(projectId, "claude");
+  const codex = useAgentStatus(projectId, "codex");
+  const codexFirst = needsRepair(codex.data) && !needsRepair(claude.data);
+  const order = codexFirst ? [AGENTS.codex, AGENTS.claude] : [AGENTS.claude, AGENTS.codex];
   return (
     <>
       <PageHeader title="Integrations" description={`Connect Buddy to your coding agents for ${projectName}.`} />
       <div className="max-w-3xl space-y-10 px-6 py-8 lg:px-10">
-        <AgentCard projectId={projectId} agent={AGENTS.claude} />
-        <AgentCard projectId={projectId} agent={AGENTS.codex} divider />
+        {order.map((agent, i) => (
+          <AgentCard key={agent.agent} projectId={projectId} agent={agent} divider={i > 0} />
+        ))}
       </div>
     </>
   );
@@ -62,14 +73,17 @@ function AgentCard({ projectId, agent, divider = false }: { projectId: string; a
   const inProject = !!s && (s.hooks.project.state !== "missing" || s.mcp.scope === "project");
   const installedScope = inUser && !inProject ? "user" : "project";
 
+  const lead = needsRepair(s);
+
   return (
     <section aria-labelledby={headingId} className={cn(divider && "border-t border-line pt-8")}>
+      {lead ? <p className="mb-2.5 text-[14px] font-bold text-signal">Needs your attention</p> : null}
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div className="flex items-baseline gap-3">
-          <h2 id={headingId} className="text-[17px] font-semibold tracking-tight">
+        <div className={cn("flex items-baseline gap-3", lead && "flex-col items-start gap-2")}>
+          <h2 id={headingId} className={lead ? LEAD_TITLE : "text-[17px] font-semibold tracking-tight"}>
             {agent.name}
           </h2>
-          {head ? <span className={cn("text-sm font-medium", TONE[head.tone])}>{head.text}</span> : null}
+          {head ? <span className={cn("font-medium", lead ? "text-[17px]" : "text-sm", TONE[head.tone])}>{head.text}</span> : null}
         </div>
         {s?.version ? <span className="font-mono text-xs text-faint">{s.version}</span> : null}
       </div>
@@ -77,6 +91,7 @@ function AgentCard({ projectId, agent, divider = false }: { projectId: string; a
 
       {status.isPending ? (
         <div aria-busy="true" aria-label={`Checking ${agent.name}`} className="mt-5 space-y-3">
+          <LoadingNote>Checking {agent.name}…</LoadingNote>
           <Skeleton className="h-5 w-72" />
           <Skeleton className="h-5 w-96 max-w-full" />
           <Skeleton className="h-5 w-64" />

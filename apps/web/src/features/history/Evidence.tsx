@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { EvidenceRef, HistoryFacts, MilestoneCandidate } from "@buddy/shared";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber, plural, timeAgo } from "@/lib/format";
 import { day, span } from "./dates";
@@ -47,7 +48,10 @@ function CommitEvidence({ projectId, sha }: { projectId: string; sha: string }) 
   if (!d)
     return (
       <DialogContent title={`Commit ${sha.slice(0, 7)}`}>
-        <Skeleton aria-label="Loading the commit" className="h-24 w-full" />
+        <div className="space-y-2">
+          <LoadingNote>Loading the commit…</LoadingNote>
+          <Skeleton aria-label="Loading the commit" className="h-24 w-full" />
+        </div>
       </DialogContent>
     );
   return (
@@ -76,7 +80,10 @@ function DocEvidence({ projectId, path, blob }: { projectId: string; path: strin
           Couldn't read this version of the doc.
         </p>
       ) : !d ? (
-        <Skeleton aria-label="Loading the doc" className="h-40 w-full" />
+        <div className="space-y-2">
+          <LoadingNote>Loading the doc…</LoadingNote>
+          <Skeleton aria-label="Loading the doc" className="h-40 w-full" />
+        </div>
       ) : (
         <>
           <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-control border border-line bg-canvas p-3 font-mono text-[12px] leading-relaxed">{d.text}</pre>
@@ -97,7 +104,10 @@ function FactEvidence({ projectId, name }: { projectId: string; name: keyof type
           Couldn't work out the counts.
         </p>
       ) : !q.data ? (
-        <Skeleton aria-label="Loading the counts" className="h-24 w-full" />
+        <div className="space-y-2">
+          <LoadingNote>Loading the counts…</LoadingNote>
+          <Skeleton aria-label="Loading the counts" className="h-24 w-full" />
+        </div>
       ) : name === "history" ? (
         <HistoryCounts f={q.data} />
       ) : (

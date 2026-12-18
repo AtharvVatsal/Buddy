@@ -274,3 +274,27 @@ describe("sessions from an agent that does not report outcomes (Codex)", () => {
     expect(await screen.findByText(/Last test command ran, but Codex does not report whether it passed\./)).toBeInTheDocument();
   });
 });
+
+describe("what needs you in a session", () => {
+  it("leads with a failed test run", async () => {
+    withSession(makeSession({ lastTest: { passed: false, exitCode: 2, at: "2026-10-31T09:11:00.000Z" } }));
+    renderApp("/sessions");
+    const lead = await screen.findByRole("region", { name: "Last test command failed (exit 2)." });
+    expect(lead).toHaveTextContent("Needs your attention");
+    expect(lead).toHaveTextContent("1 problem reported in all.");
+  });
+
+  it("leads with reported problems when the tests did not fail", async () => {
+    withSession(makeSession({ lastTest: null, counts: { ...makeSession().counts, failures: 3 } }));
+    renderApp("/sessions");
+    expect(await screen.findByRole("region", { name: "3 problems reported" })).toBeInTheDocument();
+  });
+
+  it("has no lead when nothing went wrong", async () => {
+    withSession(makeSession({ lastTest: { passed: true, exitCode: 0, at: "2026-10-31T09:11:00.000Z" }, counts: { ...makeSession().counts, failures: 0 } }));
+    renderApp("/sessions");
+    await screen.findByRole("heading", { level: 2, name: "Claude Code session" });
+    expect(screen.queryByText("Needs your attention")).not.toBeInTheDocument();
+  });
+});
+

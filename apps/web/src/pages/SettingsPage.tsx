@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { RETENTION_CHOICES, type StorageSummary } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toggle } from "@/components/ui/toggle";
 import { AiReasoningSettings, ProjectHistorySettings } from "@/features/history/HistorySettings";
@@ -65,7 +66,10 @@ function Privacy() {
           Couldn't load the settings.
         </p>
       ) : !s ? (
-        <Skeleton aria-label="Loading settings" className="mt-4 h-24 w-full" />
+        <div className="mt-4 space-y-2">
+          <LoadingNote>Loading settings…</LoadingNote>
+          <Skeleton aria-label="Loading settings" className="h-24 w-full" />
+        </div>
       ) : (
         <div className="mt-4 divide-y divide-line border-y border-line">
           <div className="flex items-start justify-between gap-6 py-4">
@@ -138,7 +142,10 @@ function Agents() {
           Couldn't load the settings.
         </p>
       ) : !s ? (
-        <Skeleton aria-label="Loading agent settings" className="mt-4 h-16 w-full" />
+        <div className="mt-4 space-y-2">
+          <LoadingNote>Loading agent settings…</LoadingNote>
+          <Skeleton aria-label="Loading agent settings" className="h-16 w-full" />
+        </div>
       ) : (
         <div className="mt-4 border-y border-line">
           <div className="flex items-start justify-between gap-6 py-4">
@@ -177,7 +184,10 @@ function Indexing() {
           Couldn't load the settings.
         </p>
       ) : !s ? (
-        <Skeleton aria-label="Loading indexing settings" className="mt-4 h-16 w-full" />
+        <div className="mt-4 space-y-2">
+          <LoadingNote>Loading indexing settings…</LoadingNote>
+          <Skeleton aria-label="Loading indexing settings" className="h-16 w-full" />
+        </div>
       ) : (
         <div className="mt-4 border-y border-line">
           <div className="flex items-start justify-between gap-6 py-4">
@@ -259,7 +269,10 @@ function Storage() {
           Couldn't read the storage details.
         </p>
       ) : !s ? (
-        <Skeleton aria-label="Loading storage" className="mt-4 h-40 w-full" />
+        <div className="mt-4 space-y-2">
+          <LoadingNote>Loading storage…</LoadingNote>
+          <Skeleton aria-label="Loading storage" className="h-40 w-full" />
+        </div>
       ) : (
         <>
           <dl className="mt-4">

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import type { MilestoneCandidate } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -258,7 +259,13 @@ function Thread({ conversationId, onDeleted, ...shared }: Shared & { conversatio
         Couldn't load this conversation.
       </p>
     );
-  if (!c) return <Skeleton aria-label="Loading the conversation" className="h-32 w-full" />;
+  if (!c)
+    return (
+      <div className="space-y-2">
+        <LoadingNote>Loading the conversation…</LoadingNote>
+        <Skeleton aria-label="Loading the conversation" className="h-32 w-full" />
+      </div>
+    );
   return (
     <div className="space-y-6">
       {c.turns.map((t) => (

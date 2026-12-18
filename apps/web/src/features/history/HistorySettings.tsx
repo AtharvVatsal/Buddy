@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { DATA_CATEGORIES, type DataCategory, type DataControls, type ModelCheck, type ModelSettings } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toggle } from "@/components/ui/toggle";
 import { useCurrentProject } from "@/features/projects/queries";
@@ -56,7 +57,10 @@ export function AiReasoningSettings() {
           Couldn't load the model settings.
         </p>
       ) : !s ? (
-        <Skeleton aria-label="Loading model settings" className="mt-4 h-40 w-full" />
+        <div className="mt-4 space-y-2">
+          <LoadingNote>Loading model settings…</LoadingNote>
+          <Skeleton aria-label="Loading model settings" className="h-40 w-full" />
+        </div>
       ) : (
         <ModelForm key={`${s.endpoint}|${s.model}|${s.timeoutSeconds}|${s.contextTokens}`} s={s} />
       )}
@@ -238,7 +242,10 @@ function ProjectHistoryControls({ projectId, projectName }: { projectId: string;
           Couldn't load this project's history settings.
         </p>
       ) : !s ? (
-        <Skeleton aria-label="Loading history settings" className="h-16 w-full" />
+        <div className="space-y-2">
+          <LoadingNote>Loading history settings…</LoadingNote>
+          <Skeleton aria-label="Loading history settings" className="h-16 w-full" />
+        </div>
       ) : (
         <div className="divide-y divide-line border-y border-line">
           <div className="flex items-start justify-between gap-6 py-4">
@@ -282,7 +289,13 @@ function DataControlsForm({ projectId }: { projectId: string }) {
         Couldn't load what may be sent.
       </p>
     );
-  if (!c) return <Skeleton aria-label="Loading what may be sent" className="h-40 w-full" />;
+  if (!c)
+    return (
+      <div className="space-y-2">
+        <LoadingNote>Loading what may be sent…</LoadingNote>
+        <Skeleton aria-label="Loading what may be sent" className="h-40 w-full" />
+      </div>
+    );
   return <DataControlsFields key={c.excludedPaths.join("\n")} projectId={projectId} c={c} />;
 }
 

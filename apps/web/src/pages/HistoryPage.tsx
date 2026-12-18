@@ -2,7 +2,9 @@ import { History, Loader2, ServerCrash } from "lucide-react";
 import { useState } from "react";
 import type { CollectionCoverage, IntelligenceState } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Lead } from "@/components/ui/lead";
 import { State } from "@/components/ui/state";
 import { ActivityChart } from "@/features/history/ActivityChart";
 import { day } from "@/features/history/dates";
@@ -44,6 +46,7 @@ function Content({ projectId }: { projectId: string }) {
           </State>
         ) : !s ? (
           <div aria-busy="true" aria-label="Loading the history" className="space-y-4">
+            <LoadingNote>Loading the history…</LoadingNote>
             <Skeleton className="h-5 w-96" />
             <Skeleton className="h-40 w-full" />
           </div>
@@ -89,24 +92,27 @@ function Collecting({ projectId, s }: { projectId: string; s: IntelligenceState 
   const run = s.collection.lastRun;
   if (s.collectionPaused)
     return (
-      <State icon={History} title="Collection is paused">
-        Resume it in Settings, under Project history.
-      </State>
+      <Lead id="history-paused" label="Needs your attention" title="Collection is paused">
+        <p>Resume it in Settings, under Project history.</p>
+      </Lead>
     );
   if (run?.status === "failed" || run?.status === "interrupted")
     return (
-      <State
-        tone="danger"
-        icon={ServerCrash}
-        title="Reading the history didn't finish"
-        action={
-          <Button size="sm" disabled={collect.isPending} onClick={() => collect.mutate()}>
-            Try again
-          </Button>
-        }
-      >
-        {run.error ?? "It was interrupted before it finished."}
-      </State>
+      <div role="alert">
+        <Lead
+          id="history-failed"
+          label="Needs your attention"
+          tone="danger"
+          title="Reading the history didn't finish"
+          actions={
+            <Button disabled={collect.isPending} onClick={() => collect.mutate()}>
+              Try again
+            </Button>
+          }
+        >
+          <p>{run.error ?? "It was interrupted before it finished."}</p>
+        </Lead>
+      </div>
     );
   return (
     <State icon={History} title="Reading the Git history…">
@@ -157,7 +163,10 @@ function Collected({ projectId, s }: { projectId: string; s: IntelligenceState }
             Couldn't load the commit activity.
           </p>
         ) : !activity.data ? (
-          <Skeleton aria-label="Loading the commit activity" className="h-40 w-full" />
+          <div className="space-y-2">
+            <LoadingNote>Loading the commit activity…</LoadingNote>
+            <Skeleton aria-label="Loading the commit activity" className="h-40 w-full" />
+          </div>
         ) : (
           <ActivityChart activity={activity.data} milestones={list} asOf={c.asOf} selected={selected} onSelect={toggle} />
         )}
@@ -175,7 +184,10 @@ function Collected({ projectId, s }: { projectId: string; s: IntelligenceState }
                 Couldn't load the milestones.
               </p>
             ) : !milestones.data ? (
-              <Skeleton aria-label="Loading milestones" className="h-24 w-full" />
+              <div className="space-y-2">
+                <LoadingNote>Loading milestones…</LoadingNote>
+                <Skeleton aria-label="Loading milestones" className="h-24 w-full" />
+              </div>
             ) : (
               <>
                 {list.length === 0 ? <p className="mb-4 text-sm text-muted">No milestone candidates: there is no main branch with history to cut.</p> : null}

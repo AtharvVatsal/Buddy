@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
 import { AGENTS } from "@/features/integrations/agents";
@@ -68,6 +69,7 @@ function SessionsContent({ projectId }: { projectId: string }) {
           </State>
         ) : sessions.isPending ? (
           <div aria-busy="true" aria-label="Loading sessions" className="max-w-xl space-y-3">
+            <LoadingNote>Loading sessions…</LoadingNote>
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} className="h-20 w-full" />
             ))}
@@ -130,6 +132,7 @@ function Detail({ projectId, sessionId, onBack, onDeleted }: { projectId: string
       </Button>
       {one.isPending ? (
         <div aria-busy="true" aria-label="Loading session" className="space-y-3">
+          <LoadingNote>Loading the session…</LoadingNote>
           <Skeleton className="h-6 w-1/2" />
           <Skeleton className="h-32 w-full" />
         </div>

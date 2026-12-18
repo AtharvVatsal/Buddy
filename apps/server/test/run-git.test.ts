@@ -56,4 +56,19 @@ describe("running git against a project", () => {
     expect(existsSync(marker)).toBe(false);
     rmSync(marker, { force: true });
   });
+
+  it("doesn't run a repository's diff conversion program when Buddy reads patches", async () => {
+    const marker = join(dir, "..", `${Date.now()}-textconv-ran`).replace(/\\/g, "/");
+    writeFiles(dir, { ".gitattributes": "*.bin diff=conv\n", "a.bin": "a\n" });
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "binary");
+    writeFiles(dir, { "a.bin": "b\n" });
+    git(dir, "commit", "-q", "-am", "change it");
+    git(dir, "config", "diff.conv.textconv", `sh -c 'echo ran > "${marker}"; cat "$1"' --`);
+    git(dir, "config", "diff.external", `sh -c 'echo ran > "${marker}"' --`);
+    expect((await runGit(dir, ["log", "--no-walk=unsorted", "--remerge-diff", "-p", "HEAD"])).ok).toBe(true);
+    expect((await runGit(dir, ["diff", "HEAD~1", "HEAD"])).ok).toBe(true);
+    expect(existsSync(marker)).toBe(false);
+    rmSync(marker, { force: true });
+  });
 });

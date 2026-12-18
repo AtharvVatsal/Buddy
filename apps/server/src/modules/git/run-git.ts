@@ -31,6 +31,16 @@ export function refusal(args: readonly string[]): string | null {
   if (sub === "symbolic-ref" && rest.filter((a) => !a.startsWith("-")).length > 1) return "symbolic-ref with two names changes a ref";
   return null;
 }
+/** Commands that can show patches. A repository's diff drivers (textconv, diff.external) name programs to run on them. */
+const PATCHES = new Set(["diff", "log", "show"]);
+
+/** The arguments with patch conversion programs turned off where a patch can be produced. */
+function withoutPrograms(args: readonly string[]): string[] {
+  let i = 0;
+  while (args[i] === "-c" && i + 1 < args.length) i += 2;
+  return PATCHES.has(args[i]!) ? [...args.slice(0, i + 1), "--no-textconv", "--no-ext-diff", ...args.slice(i + 1)] : [...args];
+}
+
 const refused = (why: string): GitFailure => ({ ok: false, reason: "refused", stderr: `Buddy only reads repositories: ${why}` });
 const GIT_ENV = () => ({ ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" });
 
@@ -55,7 +65,7 @@ export function runGit(cwd: string, args: readonly string[], timeoutMs = 10_000,
   return new Promise((resolve) => {
     execFile(
       "git",
-      ["--no-optional-locks", ...ENCODING, ...args],
+      ["--no-optional-locks", ...ENCODING, ...withoutPrograms(args)],
       {
         cwd,
         timeout: timeoutMs,
@@ -79,7 +89,7 @@ export function runGitRaw(cwd: string, args: readonly string[], input: string, t
   return new Promise((resolve) => {
     const child = execFile(
       "git",
-      ["--no-optional-locks", ...ENCODING, ...args],
+      ["--no-optional-locks", ...ENCODING, ...withoutPrograms(args)],
       { cwd, timeout: timeoutMs, maxBuffer, windowsHide: true, encoding: "buffer", env: GIT_ENV() },
       (error, stdout, stderr) => resolve(error ? failure(error, stderr.toString("utf8")) : { ok: true, stdout }),
     );

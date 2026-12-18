@@ -1,10 +1,19 @@
 import { z } from "zod";
+import { wordCoverage } from "./claim-words";
 import type { EvidenceItem, EvidenceRef } from "./outbound";
 
 const LABELS = ["documented", "observed", "inferred", "hypothetical"] as const;
 const CONFIDENCE = ["low", "medium", "high"] as const;
 export const MAX_CLAIMS = 10;
 export const MAX_CANNOT_TELL = 5;
+/**
+ * The share of a claim's key words its evidence must mention for the claim to stay documented or observed, and for
+ * high confidence. Set from 378 hand-judged claims of the answer-quality evaluation: at 3/4, 93% of a 7B model's claims
+ * left documented or observed were right (70% before) and none of its right claims ended up hypothetical; a 1.5B
+ * model's went from 27% to 52%.
+ */
+const FIRM_WORDS = 3 / 4;
+const HIGH_CONFIDENCE_WORDS = 0.85;
 
 /** One statement as the model makes it: its label, confidence with a reason, and the evidence ids it rests on. */
 export const ModelClaimSchema = z.object({
@@ -63,8 +72,11 @@ export interface CheckedClaim {
   label: (typeof LABELS)[number];
   confidence: (typeof CONFIDENCE)[number];
   confidenceReason: string;
-  /** "valid" as made, or "downgraded" to hypothetical because the evidence didn't support its label. */
-  validation: "valid" | "downgraded";
+  /**
+   * "valid" as made; "relabelled" when the label didn't fit the kind of evidence cited (something written is
+   * documented, something the history shows is observed); "downgraded" when Buddy lowered the label or the confidence.
+   */
+  validation: "valid" | "relabelled" | "downgraded";
   alternativeTo: string | null;
   evidence: { id: string; ref: EvidenceRef }[];
 }
@@ -84,16 +96,35 @@ function supports(item: EvidenceItem): { states: boolean; shows: boolean } {
   return { states, shows };
 }
 
+/** Everything of a piece of evidence the model saw, as text: its heading, the text and the paths sent. */
+function sentText(item: EvidenceItem): string {
+  return [item.heading, ...item.fields.flatMap((f) => [f.text ?? "", ...(f.paths ?? [])])].join("\n");
+}
+
+const quoteList = (words: readonly string[]) => {
+  const q = words.map((w) => `"${w}"`);
+  return q.length === 1 ? q[0]! : `${q.slice(0, -1).join(", ")} or ${q[q.length - 1]}`;
+};
+
 /**
  * Checks each claim against what was actually supplied (§ provenance rules):
  * 1. every cited id must be one Buddy put in the request, and its evidence must still exist;
- * 2. the label must fit the evidence — documented needs something stated (a commit message, doc or note that was
- *    sent), observed needs a commit, file or structure fact, inferred needs two pieces, hypothetical must say what it
- *    is an alternative to.
- * A claim with no valid evidence is dropped; one whose label doesn't fit is downgraded to hypothetical with low
- * confidence and the reason. Nothing is kept silently.
+ * 2. the label must fit the kind of evidence — documented rests on something stated (a commit message, doc or note
+ *    that was sent), observed on a commit, file or structure fact; a claim citing the other kind is relabelled, and
+ *    one citing neither is lowered to hypothetical;
+ * 3. a documented or observed claim's evidence must mention most of what it says (its key words), or it is lowered to
+ *    inferred with low confidence; high confidence needs nearly all of them;
+ * 4. inferred rests on two pieces (with one it keeps the label at low confidence); hypothetical must say what it is an
+ *    alternative to.
+ * A claim with no valid evidence is dropped. Every change says why in the confidence reason: nothing is kept silently.
+ * `ignoreWords`: the project's own names, which evidence about it needn't repeat.
  */
-export function validateClaims(claims: readonly ModelClaim[], supplied: readonly EvidenceItem[], kb: { exists(ref: EvidenceRef): boolean }): ClaimCheck {
+export function validateClaims(
+  claims: readonly ModelClaim[],
+  supplied: readonly EvidenceItem[],
+  kb: { exists(ref: EvidenceRef): boolean },
+  opts: { ignoreWords?: readonly string[] } = {},
+): ClaimCheck {
   const byId = new Map(supplied.map((i) => [i.id, i]));
   const out: ClaimCheck = { claims: [], dropped: [], unknownIds: [] };
   const seen = new Set<string>();
@@ -124,21 +155,50 @@ export function validateClaims(claims: readonly ModelClaim[], supplied: readonly
     }
 
     const alternative = c.alternativeTo?.trim() || null;
-    let problem: string | null = null;
-    if (c.label === "documented" && !valid.some((i) => supports(i).states)) problem = "Marked documented, but none of its evidence states anything (a commit message, doc or note).";
-    else if (c.label === "observed" && !valid.some((i) => supports(i).shows)) problem = "Marked observed, but none of its evidence is a commit, file or structure fact.";
-    else if (c.label === "inferred" && valid.length < 2) problem = "Marked inferred, but it cites only one piece of evidence.";
-    else if (c.label === "hypothetical" && !alternative) {
+    if (c.label === "hypothetical" && !alternative) {
       out.dropped.push({ text: c.text, reason: "It's marked hypothetical but doesn't say what it is an alternative to." });
       continue;
     }
-
     const evidence = valid.map((i) => ({ id: i.id, ref: i.ref }));
-    out.claims.push(
-      problem
-        ? { text: c.text, label: "hypothetical", confidence: "low", confidenceReason: `${problem} ${c.confidenceReason}`.trim(), validation: "downgraded", alternativeTo: alternative, evidence }
-        : { text: c.text, label: c.label, confidence: c.confidence, confidenceReason: c.confidenceReason, validation: "valid", alternativeTo: alternative, evidence },
-    );
+    const keep = (label: CheckedClaim["label"], confidence: CheckedClaim["confidence"], validation: CheckedClaim["validation"], why: string | null) =>
+      out.claims.push({ text: c.text, label, confidence, confidenceReason: why ? `${why} ${c.confidenceReason}`.trim() : c.confidenceReason, validation, alternativeTo: alternative, evidence });
+
+    const states = valid.some((i) => supports(i).states);
+    const shows = valid.some((i) => supports(i).shows);
+    let label = c.label;
+    let relabelled: string | null = null;
+    if (label === "documented" && !states) {
+      if (!shows) {
+        keep("hypothetical", "low", "downgraded", "Marked documented, but none of its evidence states anything (a commit message, doc or note).");
+        continue;
+      }
+      label = "observed";
+      relabelled = "Marked documented, but its evidence is the history itself (commits, files or structure), so Buddy labels it observed.";
+    } else if (label === "observed" && !shows) {
+      if (!states) {
+        keep("hypothetical", "low", "downgraded", "Marked observed, but none of its evidence is a commit, file or structure fact.");
+        continue;
+      }
+      label = "documented";
+      relabelled = "Marked observed, but its evidence is what someone wrote (a commit message, doc or note), so Buddy labels it documented.";
+    }
+
+    if (label === "inferred" && valid.length < 2) {
+      keep("inferred", "low", c.confidence === "low" ? "valid" : "downgraded", c.confidence === "low" ? null : "Marked inferred, but it rests on one piece of evidence.");
+      continue;
+    }
+    if (label === "documented" || label === "observed") {
+      const words = wordCoverage(c.text, valid.map(sentText), opts.ignoreWords ?? []);
+      if (words.share < FIRM_WORDS) {
+        keep("inferred", "low", "downgraded", `Marked ${c.label}, but its evidence doesn't mention ${quoteList(words.missing)}.`);
+        continue;
+      }
+      if (c.confidence === "high" && words.share < HIGH_CONFIDENCE_WORDS) {
+        keep(label, "medium", "downgraded", [relabelled, `High confidence, but its evidence doesn't mention ${quoteList(words.missing)}.`].filter(Boolean).join(" "));
+        continue;
+      }
+    }
+    keep(label, c.confidence, relabelled ? "relabelled" : "valid", relabelled);
   }
   return out;
 }

@@ -4,8 +4,8 @@ import type { EvidenceItem } from "../src/modules/intelligence/outbound";
 
 const SHA = "a".repeat(40);
 const SUPPLIED: EvidenceItem[] = [
-  { id: "E1", ref: { type: "commit", sha: SHA }, heading: "commit", fields: [{ category: "commitMessages", label: "message", text: "feat: add Stripe" }] },
-  { id: "E2", ref: { type: "doc", path: "docs/adr/1.md", blobSha: "b".repeat(40) }, heading: "doc", fields: [{ category: "docText", label: "text", text: "We chose Stripe." }] },
+  { id: "E1", ref: { type: "commit", sha: SHA }, heading: "commit", fields: [{ category: "commitMessages", label: "message", text: "feat: add Stripe payments" }] },
+  { id: "E2", ref: { type: "doc", path: "docs/adr/1.md", blobSha: "b".repeat(40) }, heading: "doc", fields: [{ category: "docText", label: "text", text: "We chose Stripe to handle payments." }] },
   { id: "E3", ref: { type: "milestone", nodeId: "m1" }, heading: "milestone", fields: [{ category: "filePaths", label: "busiest modules", paths: ["src"] }] },
   // a commit whose message wasn't allowed out: it can show that something happened, not what anyone said
   { id: "E4", ref: { type: "commit", sha: "c".repeat(40) }, heading: "commit", fields: [{ category: "filePaths", label: "files", paths: ["src/a.ts"] }] },
@@ -54,25 +54,59 @@ describe("checking a model's claims", () => {
     expect(out.dropped[0]!.reason).toBe("Its evidence is no longer in the knowledge base (E1).");
   });
 
-  it("downgrades a label the evidence doesn't support to hypothetical, with low confidence and the reason", () => {
+  it("lowers a claim whose evidence doesn't mention what it says to inferred, low, and names the missing words", () => {
     const out = validateClaims(
       [
-        claim({ text: "The team said X.", label: "documented", evidence: ["E3"] }), // a milestone states nothing
-        claim({ text: "The team said Y.", label: "documented", evidence: ["E4"] }), // the message wasn't sent
-        claim({ text: "Z follows.", label: "inferred", evidence: ["E1"] }), // inferred needs two pieces
-        claim({ text: "W happened.", label: "observed", evidence: ["E5"] }), // a note is said, not seen
+        claim({ text: "Stripe handles payments because PayPal was too expensive.", evidence: ["E2"] }),
+        claim({ text: "Payments were added for invoicing customers.", label: "observed", evidence: ["E1"] }),
       ],
       SUPPLIED,
       everythingExists,
     );
-    expect(out.claims.map((c) => [c.text, c.label, c.validation, c.confidence])).toEqual([
-      ["The team said X.", "hypothetical", "downgraded", "low"],
-      ["The team said Y.", "hypothetical", "downgraded", "low"],
-      ["Z follows.", "hypothetical", "downgraded", "low"],
-      ["W happened.", "hypothetical", "downgraded", "low"],
+    expect(out.claims.map((c) => [c.label, c.validation, c.confidence])).toEqual([
+      ["inferred", "downgraded", "low"],
+      ["inferred", "downgraded", "low"],
     ]);
-    expect(out.claims[0]!.confidenceReason).toBe("Marked documented, but none of its evidence states anything (a commit message, doc or note). The ADR says so.");
-    expect(out.claims[2]!.confidenceReason).toMatch(/^Marked inferred, but it cites only one piece of evidence\./);
+    expect(out.claims[0]!.confidenceReason).toBe('Marked documented, but its evidence doesn\'t mention "paypal", "too" or "expensive". The ADR says so.');
+  });
+
+  it("relabels a claim by the kind of evidence it cites: what someone wrote is documented, what the history shows is observed", () => {
+    const out = validateClaims(
+      [claim({ text: "Payments live in one module.", label: "observed", evidence: ["E5"] })], // a note is said, not seen
+      SUPPLIED,
+      everythingExists,
+    );
+    expect(out.claims.map((c) => [c.label, c.validation, c.confidence])).toEqual([["documented", "relabelled", "high"]]);
+    expect(out.claims[0]!.confidenceReason).toBe("Marked observed, but its evidence is what someone wrote (a commit message, doc or note), so Buddy labels it documented. The ADR says so.");
+  });
+
+  it("keeps the label when a structure fact shows what a claim marked documented says", () => {
+    const supplied: EvidenceItem[] = [{ id: "E1", ref: { type: "milestone", nodeId: "m2" }, heading: "milestone candidate #2 · 40 commits · busiest: src", fields: [] }];
+    const out = validateClaims([claim({ text: "Milestone two had 40 commits in src.", label: "documented", evidence: ["E1"] })], supplied, everythingExists);
+    expect(out.claims.map((c) => [c.label, c.validation])).toEqual([["observed", "relabelled"]]);
+  });
+
+  it("lowers a documented claim with nothing stated or shown behind it to hypothetical, as before", () => {
+    const out = validateClaims([claim({ text: "The team said files change.", label: "documented", evidence: ["E4"] })], [SUPPLIED[3]!].map((i) => ({ ...i, ref: { type: "doc" as const, path: "a.md", blobSha: "d".repeat(40) } })), everythingExists);
+    expect(out.claims.map((c) => [c.label, c.validation, c.confidence])).toEqual([["hypothetical", "downgraded", "low"]]);
+  });
+
+  it("keeps an inference from one piece of evidence as inferred, with low confidence", () => {
+    const out = validateClaims([claim({ text: "Z follows.", label: "inferred", evidence: ["E1"] })], SUPPLIED, everythingExists);
+    expect(out.claims.map((c) => [c.label, c.validation, c.confidence])).toEqual([["inferred", "downgraded", "low"]]);
+    expect(out.claims[0]!.confidenceReason).toMatch(/^Marked inferred, but it rests on one piece of evidence\./);
+  });
+
+  it("lowers high confidence to medium when the evidence mentions most but not all of the claim", () => {
+    const out = validateClaims([claim({ text: "Stripe handles payments and refunds.", evidence: ["E2"] })], SUPPLIED, everythingExists);
+    expect(out.claims.map((c) => [c.label, c.validation, c.confidence])).toEqual([["documented", "downgraded", "medium"]]);
+    expect(out.claims[0]!.confidenceReason).toMatch(/^High confidence, but its evidence doesn't mention "refunds"\./);
+  });
+
+  it("doesn't count the project's own name as a word the evidence has to repeat", () => {
+    const text = "Shopkeeper handles payments with Stripe.";
+    expect(validateClaims([claim({ text })], SUPPLIED, everythingExists, { ignoreWords: ["Shopkeeper"] }).claims.map((c) => [c.label, c.validation])).toEqual([["documented", "valid"]]);
+    expect(validateClaims([claim({ text })], SUPPLIED, everythingExists).claims.map((c) => [c.label, c.validation, c.confidence])).toEqual([["documented", "downgraded", "medium"]]);
   });
 
   it("drops a hypothetical that doesn't say what it is an alternative to", () => {

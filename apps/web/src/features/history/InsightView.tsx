@@ -129,8 +129,13 @@ function ClaimItem({
           {label.text}
         </span>
         {claim.validation === "downgraded" ? (
-          <span title="The model labelled it more firmly, but the evidence it cites didn't support that, so Buddy lowered it." className="text-warn">
+          <span title="The model labelled it more firmly or more confidently than the evidence it cites supports, so Buddy lowered it." className="text-warn">
             Lowered by Buddy
+          </span>
+        ) : null}
+        {claim.validation === "relabelled" ? (
+          <span title="The model gave it a label that doesn't fit the kind of evidence it cites, so Buddy changed the label to match." className="text-muted">
+            Relabelled by Buddy
           </span>
         ) : null}
         <span className="text-muted">{CONFIDENCE[claim.confidence]}</span>

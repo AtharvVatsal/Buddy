@@ -6,15 +6,16 @@ export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 
 /**
  * One checked statement. `label` says how it is known (documented, observed, inferred, hypothetical); confidence is
- * a level with a reason, never a percentage; `validation` is "downgraded" when Buddy lowered the label because the
- * cited evidence didn't support it. A valid citation shows where to look; it doesn't prove the claim.
+ * a level with a reason, never a percentage; `validation` is "relabelled" when the label didn't fit the kind of
+ * evidence cited (written text is documented, the history itself observed), "downgraded" when Buddy lowered the label
+ * or the confidence because the cited evidence didn't support it. A valid citation shows where to look; it doesn't prove the claim.
  */
 export const ClaimSchema = z.object({
   text: z.string(),
   label: z.enum(["documented", "observed", "inferred", "hypothetical"]),
   confidence: z.enum(["low", "medium", "high"]),
   confidenceReason: z.string(),
-  validation: z.enum(["valid", "downgraded"]),
+  validation: z.enum(["valid", "relabelled", "downgraded"]),
   alternativeTo: z.string().nullable(),
   evidence: z.array(EvidenceRefSchema),
 });

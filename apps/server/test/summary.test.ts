@@ -19,7 +19,7 @@ beforeEach(async () => {
     return {
       claims: [
         { text: "The shop sells rare oolong tea.", label: "documented", confidence: "high", confidenceReason: "The README says so.", evidence: [readme], alternativeTo: null },
-        { text: "Development so far forms one stretch of work.", label: "observed", confidence: "medium", confidenceReason: "One milestone candidate.", evidence: [find("milestone")], alternativeTo: null },
+        { text: "Milestone candidate #1 is ongoing, with 3 commits.", label: "observed", confidence: "medium", confidenceReason: "One milestone candidate.", evidence: [find("milestone")], alternativeTo: null },
       ],
       cannotTell: ["Who uses the shop."],
     };

@@ -193,6 +193,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     collector: new EvidenceCollector(database.db, memory, knowledge),
     conversations,
     rootOf: (id) => projects.getRootPath(id),
+    nameOf: async (id) => (await projects.get(id)).name,
     hasCollected: (id) => intelligence.hasCollected(id),
     ...(modelLocality ? { locality: modelLocality } : {}),
     log: (entry) => app.log.info(entry, "model request"),

@@ -230,6 +230,14 @@ describe("the History page", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
+    it("says when Buddy relabelled a claim by the kind of evidence it cites", async () => {
+      const claim = { text: "Notes are kept in SQLite.", label: "documented" as const, confidence: "high" as const, confidenceReason: "Marked observed, but its evidence is what someone wrote (a commit message, doc or note), so Buddy labels it documented.", validation: "relabelled" as const, alternativeTo: null, evidence: [] };
+      open({ ...aiOn(), summary: makeInsight({ id: "s1", kind: "project_summary", claims: [claim] }) });
+      const s = await tab("Explanation");
+      expect(await s.findByText("Relabelled by Buddy")).toHaveAttribute("title", "The model gave it a label that doesn't fit the kind of evidence it cites, so Buddy changed the label to match.");
+      expect(s.queryByText("Lowered by Buddy")).toBeNull();
+    });
+
     it("says when the explanation is out of date, and offers to make it again", async () => {
       open({ ...aiOn(), summary: makeInsight({ id: "s1", kind: "project_summary", stale: "The project has moved on: 3 new commits since it was made." }) });
       const s = await tab("Explanation");

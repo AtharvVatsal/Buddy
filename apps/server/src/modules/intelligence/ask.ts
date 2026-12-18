@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import { kbCommits, kbDocs, kbInsights, kbNodes, memories, type BuddyDb } from "@buddy/database";
 import type { AskResult, Insight } from "@buddy/shared";
@@ -50,6 +51,8 @@ export interface AskDeps {
   collector: EvidenceCollector;
   conversations: ConversationService;
   rootOf: (projectId: string) => string;
+  /** The project's name, which evidence about it needn't repeat for a claim to count as backed. */
+  nameOf?: (projectId: string) => Promise<string>;
   hasCollected: (projectId: string) => boolean;
   /** Whether an endpoint is on this machine; tests replace it. */
   locality?: (endpoint: string) => Promise<{ local: boolean }>;
@@ -154,7 +157,8 @@ export class AskService {
     this.deps.log?.({ ...logBase, ms: reply.ms, outcome: parsed.success ? "ok" : "malformed", promptTokens: reply.usage?.promptTokens, completionTokens: reply.usage?.completionTokens });
     if (!parsed.success) throw AppError.model("The model's answer didn't have the expected shape (a list of claims with labels and evidence).");
 
-    const check = validateClaims(parsed.data.claims, context.items, { exists: (ref) => this.exists(projectId, ref) });
+    const ignoreWords = [basename(this.deps.rootOf(projectId)), ...(this.deps.nameOf ? [await this.deps.nameOf(projectId)] : [])];
+    const check = validateClaims(parsed.data.claims, context.items, { exists: (ref) => this.exists(projectId, ref) }, { ignoreWords });
     const named = (text: string) => nameEvidence(text, context.items);
     return {
       projectId,

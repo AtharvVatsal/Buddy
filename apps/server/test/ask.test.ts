@@ -43,7 +43,7 @@ describe("asking about a project", () => {
     const out = AskResultSchema.parse(res.json()).turn.answer;
     expect(out.claims.map((c) => [c.text, c.label, c.validation])).toEqual([
       ["Stripe was chosen over PayPal for its API.", "documented", "valid"],
-      ["Payments were added in their own commit.", "hypothetical", "downgraded"], // inferred from a single piece
+      ["Payments were added in their own commit.", "inferred", "downgraded"], // inferred from a single piece: low confidence
     ]);
     expect(out.dropped).toEqual([{ text: "A security audit required it.", reason: "It cited no evidence Buddy supplied (E999)." }]);
     expect(out.cannotTell).toEqual(["Who made the decision."]);
@@ -56,7 +56,7 @@ describe("asking about a project", () => {
     const claims = t.database.db.select().from(kbClaims).where(eq(kbClaims.insightId, insight.id)).all();
     expect(claims.map((c) => [c.ordinal, c.label, c.validation])).toEqual([
       [0, "documented", "valid"],
-      [1, "hypothetical", "downgraded"],
+      [1, "inferred", "downgraded"],
     ]);
     const ev = t.database.db.select().from(kbClaimEvidence).where(eq(kbClaimEvidence.claimId, claims[0]!.id)).all();
     expect(ev).toEqual([expect.objectContaining({ refType: "commit", sha: out.claims[0]!.evidence[0]!.type === "commit" ? out.claims[0]!.evidence[0]!.sha : "" })]);
@@ -139,6 +139,18 @@ describe("asking about a project", () => {
     expect(out.claims[0]!.text).toBe(`Stripe came in commit ${sha}.`);
     expect(out.claims[0]!.confidenceReason).toBe(`commit ${sha} says so and README.md describes the shop; E99 is not real.`);
     expect(out.cannotTell).toEqual(["Whether README.md is current."]);
+  });
+
+  it("doesn't expect evidence to repeat the project's name when checking a claim", async () => {
+    const id = await project();
+    t.database.db.update(projectsTable).set({ name: "Teahouse" }).where(eq(projectsTable.id, id)).run(); // a name that isn't the folder's
+    await t.call({ method: "PUT", url: "/api/model-provider", payload: { enabled: true } });
+    fake.answer = (items) => {
+      const readme = [...items].find(([, v]) => JSON.stringify(v).includes("oolong"))![0];
+      return { claims: [{ text: "Teahouse sells rare oolong tea.", label: "documented", confidence: "high", confidenceReason: "The README says so.", evidence: [readme], alternativeTo: null }], cannotTell: [] };
+    };
+    const out = AskResultSchema.parse((await ask(id, "What does Teahouse sell?")).json()).turn.answer;
+    expect(out.claims.map((c) => [c.label, c.confidence, c.validation])).toEqual([["documented", "high", "valid"]]);
   });
 
   it("refuses an empty or oversized question", async () => {

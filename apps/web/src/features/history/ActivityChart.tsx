@@ -11,7 +11,7 @@ const LABEL_ROOM = 0.035;
 
 /**
  * Commits over the project's whole life, one bar per bucket, with the milestone candidates as bands under the
- * axis. One series in the accent hue: no legend; the busiest bucket is named; the counts are also a table.
+ * axis. One series in the series hue: no legend; the busiest bucket is named; the counts are also a table.
  */
 export function ActivityChart({
   activity,
@@ -59,7 +59,7 @@ export function ActivityChart({
           {counts.map((c, i) => (
             <div key={i} className={cn("flex h-full flex-1 items-end", n <= 160 && "px-px")} onMouseEnter={() => setHover(i)}>
               <div
-                className={cn("w-full rounded-t-[2px] transition-colors", c === 0 ? "" : inSel(i) ? (hover === i ? "bg-accent-strong" : "bg-accent") : "bg-accent/25")}
+                className={cn("w-full rounded-t-[2px] transition-colors", c === 0 ? "" : inSel(i) ? (hover === i ? "bg-series-strong" : "bg-series") : "bg-series/25")}
                 style={{ height: c === 0 ? 0 : `max(2px, ${(c / max) * 100}%)` }}
               />
             </div>

@@ -40,13 +40,20 @@
   --color-danger: #ff8a5c;
   --color-danger-soft: #ff8a5c1c;
 
-  /* Categorical series (language bar). Fills only; every segment is also labelled in text. */
-  --color-chart-1: #8e7cff;
-  --color-chart-2: #3ccfbf;
-  --color-chart-3: #f0b24a;
-  --color-chart-4: #5fa8ff;
-  --color-chart-5: #e58bd0;
-  --color-chart-other: #4a5578;
+  /*
+   * Categorical series (language bar, note categories). Fills only; every segment and dot is also labelled in text.
+   * Order checked with the dataviz validator on canvas (dark): lightness band, chroma, adjacent colour-blind and
+   * normal-vision separation all pass. No purple, and no yellow (that means "needs you").
+   */
+  --color-chart-1: #00a888;
+  --color-chart-2: #e76624;
+  --color-chart-3: #338ced;
+  --color-chart-4: #e24d8b;
+  --color-chart-5: #0aac23;
+  --color-chart-other: #7d7963;
+  /* A chart with one series (commit activity): one validated hue that isn't the signal yellow. */
+  --color-series: #338ced;
+  --color-series-strong: #5ea6f2;
 
   --radius-control: 4px;
   --radius-panel: 8px;
@@ -61,25 +68,27 @@
 @theme static {
   /*
    * Architecture layers: one hue per group of a diagram, in the group's order. Strokes and titles use the hue (each
-   * at least 4.5:1 against surface); fills use the soft form under text in fg. Static, because the diagram names
+   * at least 4.5:1 against surface); fills use the soft form under text in fg. Every group is named in text. Checked
+   * with the dataviz validator on surface: neighbours pass colour-blind and normal-vision separation, the first five
+   * stay apart as a set; no purple, no yellow, and away from the change marks' danger and ok. Static, because the diagram names
    * them by number at run time, so Tailwind can't see them in the source and would otherwise leave them out.
    */
-  --color-layer-1: #5fa8ff;
-  --color-layer-1-soft: #5fa8ff14;
-  --color-layer-2: #e58bd0;
-  --color-layer-2-soft: #e58bd014;
-  --color-layer-3: #7bd88f;
-  --color-layer-3-soft: #7bd88f14;
-  --color-layer-4: #f59e5b;
-  --color-layer-4-soft: #f59e5b14;
-  --color-layer-5: #e8d44d;
-  --color-layer-5-soft: #e8d44d14;
-  --color-layer-6: #ff8f70;
-  --color-layer-6-soft: #ff8f7014;
-  --color-layer-7: #c7a27c;
-  --color-layer-7-soft: #c7a27c14;
-  --color-layer-8: #9aa8ff;
-  --color-layer-8-soft: #9aa8ff14;
+  --color-layer-1: #e548a4;
+  --color-layer-1-soft: #e548a414;
+  --color-layer-2: #858f14;
+  --color-layer-2-soft: #858f1414;
+  --color-layer-3: #1995ae;
+  --color-layer-3-soft: #1995ae14;
+  --color-layer-4: #e75555;
+  --color-layer-4-soft: #e7555514;
+  --color-layer-5: #6c81ea;
+  --color-layer-5-soft: #6c81ea14;
+  --color-layer-6: #16986c;
+  --color-layer-6-soft: #16986c14;
+  --color-layer-7: #1f8ddb;
+  --color-layer-7-soft: #1f8ddb14;
+  --color-layer-8: #169c2d;
+  --color-layer-8-soft: #169c2d14;
 }
 
 @layer base {

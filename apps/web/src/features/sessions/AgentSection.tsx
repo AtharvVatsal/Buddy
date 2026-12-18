@@ -30,7 +30,7 @@ export function AgentSection({ project }: { project: Project }) {
           <p className="text-sm text-muted">Couldn't load agent activity.</p>
         ) : latest ? (
           <div>
-            <p className="flex items-center gap-2.5 text-sm font-medium">
+            <p className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-sm font-medium">
               <StateDot state={latest.state} />
               {agentName(latest.agent)}
               <span className={cn("text-[13px] font-normal", latest.state === "active" ? "font-medium text-ok" : "text-muted")}>

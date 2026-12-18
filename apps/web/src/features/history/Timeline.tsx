@@ -144,7 +144,7 @@ function Stretch({
                 <li key={x.module} className="grid grid-cols-[minmax(0,11rem)_1fr_auto] items-center gap-2 text-[12px]">
                   <span className="truncate font-mono text-[11px] text-muted">{x.module}</span>
                   <span role="img" aria-label={`${x.module}: ${formatNumber(x.commits)} of ${plural(m.commits, "commit")}`} className="h-1.5 rounded-full bg-line">
-                    <span className="block h-full rounded-full bg-chart-4/70" style={{ width: `${Math.min(100, (x.commits / Math.max(m.commits, 1)) * 100)}%` }} />
+                    <span className="block h-full rounded-full bg-series/70" style={{ width: `${Math.min(100, (x.commits / Math.max(m.commits, 1)) * 100)}%` }} />
                   </span>
                   <span className="font-mono text-[11px] text-faint">{formatNumber(x.commits)}</span>
                 </li>

@@ -66,7 +66,7 @@ test("a model chosen in Settings explains the project and answers questions, wit
     await expect(toggle).toBeChecked();
     await page.screenshot({ path: "test-results/settings-ai.png", fullPage: true });
 
-    await page.getByRole("link", { name: "History" }).click();
+    await page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: "History" }).click();
     const collect = page.getByRole("button", { name: "Collect the history" });
     await expect(collect.or(page.getByRole("tab", { name: "Explanation" }))).toBeVisible();
     if (await collect.isVisible()) await collect.click();

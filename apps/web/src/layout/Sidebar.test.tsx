@@ -81,4 +81,13 @@ describe("the sidebar", () => {
     await user.click(within(side).getByRole("button", { name: "Expand sidebar" }));
     expect(within(side).getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-expanded", "true");
   });
+
+  it("offers a skip link past the sidebar to the screen", async () => {
+    fakeApi([project]);
+    renderApp("/overview");
+    await sidebar();
+    const skip = screen.getByRole("link", { name: "Skip to content" });
+    expect(skip).toHaveAttribute("href", "#main");
+    expect(screen.getByRole("main")).toHaveAttribute("id", "main");
+  });
 });

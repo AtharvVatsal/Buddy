@@ -45,7 +45,7 @@ export function AiReasoningSettings() {
   const settings = useModelSettings();
   const s = settings.data;
   return (
-    <section aria-labelledby="ai-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
+    <section aria-labelledby="ai-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
       <h2 id="ai-heading" className="text-section font-semibold">
         AI reasoning
       </h2>
@@ -219,7 +219,7 @@ function CheckResult({ c, model }: { c: ModelCheck; model: string | null }) {
 export function ProjectHistorySettings() {
   const { project } = useCurrentProject();
   return (
-    <section aria-labelledby="project-history-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
+    <section aria-labelledby="project-history-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
       <h2 id="project-history-heading" className="text-section font-semibold">
         Project history
       </h2>

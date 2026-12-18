@@ -96,7 +96,7 @@ function Privacy() {
   const s = settings.data;
 
   return (
-    <section aria-labelledby="privacy-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
+    <section aria-labelledby="privacy-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
       <h2 id="privacy-heading" className="text-section font-semibold">
         Privacy
       </h2>
@@ -174,7 +174,7 @@ function Agents() {
   const s = settings.data;
 
   return (
-    <section aria-labelledby="agents-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
+    <section aria-labelledby="agents-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
       <h2 id="agents-heading" className="text-section font-semibold">
         Agents
       </h2>
@@ -216,7 +216,7 @@ function Indexing() {
   const s = settings.data;
 
   return (
-    <section aria-labelledby="indexing-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
+    <section aria-labelledby="indexing-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
       <h2 id="indexing-heading" className="text-section font-semibold">
         Indexing
       </h2>
@@ -301,7 +301,7 @@ function Storage() {
   const s = storage.data;
 
   return (
-    <section aria-labelledby="storage-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
+    <section aria-labelledby="storage-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
       <h2 id="storage-heading" className="text-section font-semibold">
         Storage and backups
       </h2>
@@ -376,7 +376,7 @@ function summaryText(s: StorageSummary): string {
 function Service() {
   const { data, isPending, isError } = useHealth();
   return (
-    <section aria-labelledby="service-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
+    <section aria-labelledby="service-heading" className="scroll-mt-6 rounded-panel border border-line bg-surface p-5 shadow-panel [overflow-wrap:anywhere] sm:p-6">
       <h2 id="service-heading" className="text-section font-semibold">
         Local service
       </h2>

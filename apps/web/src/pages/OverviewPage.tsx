@@ -33,7 +33,7 @@ export function OverviewPage() {
         <AttentionSection project={project} />
       </div>
 
-      <div className="mt-6 grid items-start gap-6 min-[1180px]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-6 min-[1180px]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <RepositorySection project={project} />
         <div className="divide-y divide-line rounded-panel border border-line bg-surface shadow-panel">
           <div className="p-5 lg:p-6">

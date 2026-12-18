@@ -66,12 +66,19 @@ function Frame() {
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[auto_minmax(0,1fr)]">
+      {/* the first stop for the keyboard: past the sidebar to the screen itself */}
+      <a
+        href="#main"
+        className="sr-only z-[80] rounded-control bg-primary px-3 py-2 text-ui font-semibold text-accent-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+      >
+        Skip to content
+      </a>
       <aside aria-label="Sidebar" className="sticky top-0 z-30 hidden h-screen lg:block">
         <Sidebar collapsed={collapsed} onCollapsedChange={setCollapsed} />
       </aside>
       <div className="flex min-h-screen min-w-0 flex-col">
         <MobileBar />
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main id="main" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
           <Outlet />
         </main>
       </div>

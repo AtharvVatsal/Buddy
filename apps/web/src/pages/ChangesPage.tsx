@@ -167,7 +167,7 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
                     {m.title}
                     {!m.verified ? <span className="ml-2 text-micro text-signal">awaiting review</span> : null}
                   </span>
-                  <span className="shrink-0 font-mono text-micro text-faint">{m.path}</span>
+                  <span className="min-w-0 max-w-[45%] truncate font-mono text-micro text-faint">{m.path}</span>
                 </Link>
               </li>
             ))}
@@ -252,7 +252,7 @@ function AffectedGroup({ title, items }: { title: string; items: ChangeAnalysis[
               {a.path}
               {a.isTest ? <span className="ml-2 text-micro text-faint">test</span> : null}
             </span>
-            <span className="shrink-0 truncate font-mono text-micro text-faint">{a.distance === 1 ? "imports" : `${a.distance} steps from`} {a.via}</span>
+            <span className="min-w-0 max-w-[55%] truncate font-mono text-micro text-faint">{a.distance === 1 ? "imports" : `${a.distance} steps from`} {a.via}</span>
           </li>
         ))}
       </ul>

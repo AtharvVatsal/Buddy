@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
-import { ArchitectureQuerySchema, ComponentProfileQuerySchema, GenerateArchitectureSchema, ProjectIdParamsSchema, type ArchitectureState, type ComponentProfile } from "@buddy/shared";
+import { ArchitectureQuerySchema, ComponentProfileQuerySchema, GenerateArchitectureSchema, ProjectIdParamsSchema, ViewIdParamsSchema, type ArchitectureState, type ComponentProfile } from "@buddy/shared";
 import type { ProjectService } from "../projects/service";
 import type { ArchitectureService } from "./service";
 
@@ -23,8 +23,15 @@ export const architectureRoutes =
 
     app.get("/projects/:id/architecture", async (req): Promise<ArchitectureState> => {
       const id = projectOf(req.params);
-      const { path } = ArchitectureQuerySchema.parse(req.query ?? {});
-      return architecture.state(id, path ?? null);
+      const { path, view } = ArchitectureQuerySchema.parse(req.query ?? {});
+      return architecture.state(id, path ?? null, view ?? null);
+    });
+
+    /** Deletes one kept diagram (and what was made from it); the level shows the one before. */
+    app.delete("/projects/:id/architecture/views/:viewId", async (req, reply) => {
+      const id = projectOf(req.params);
+      architecture.removeView(id, ViewIdParamsSchema.parse(req.params).viewId);
+      return reply.code(204).send();
     });
 
     /** What Buddy knows about one component's folder or file, computed from the index, the analysis, History and Memory. */

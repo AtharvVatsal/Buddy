@@ -84,7 +84,7 @@ const userMessage = (c: { body: Chat | null }) => c.body!.messages.find((m) => m
 describe("architecture diagram", () => {
   it("says why it can't be made while AI reasoning is off, and makes nothing", async () => {
     await setUp();
-    expect(await state()).toEqual({ scope: null, trail: [], diagram: null, generating: null, failure: null, blocked: "AI reasoning is switched off. Switch it on in Settings to make an architecture diagram.", drawnBy: "model" });
+    expect(await state()).toEqual({ scope: null, trail: [], diagram: null, generating: null, failure: null, blocked: "AI reasoning is switched off. Switch it on in Settings to make an architecture diagram.", drawnBy: "model", views: [] });
     const res = await generate();
     expect(res.statusCode).toBe(409);
     expect(fake.chats()).toHaveLength(0);

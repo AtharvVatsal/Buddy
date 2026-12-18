@@ -112,6 +112,19 @@ export const ArchitectureDiagramSchema = z.object({
 });
 export type ArchitectureDiagram = z.infer<typeof ArchitectureDiagramSchema>;
 
+/** How many kept diagrams of one level the state lists. */
+export const VIEWS_LISTED = 100;
+
+/** One kept diagram of a level, as the picker lists it. */
+export const ArchitectureViewSummarySchema = z.object({
+  id: z.string(),
+  createdAt: z.string().datetime(),
+  madeBy: z.enum(["model", "buddy"]),
+  model: z.string().nullable(),
+  instructions: z.string().nullable(),
+});
+export type ArchitectureViewSummary = z.infer<typeof ArchitectureViewSummarySchema>;
+
 export const ArchitectureStateSchema = z.object({
   /** Null for the overview, otherwise the folder whose inside is asked for. */
   scope: z.string().nullable(),
@@ -126,6 +139,8 @@ export const ArchitectureStateSchema = z.object({
   blocked: z.string().nullable(),
   /** How a new view of this place would be made: by the model, or by Buddy from the files (a small folder). */
   drawnBy: z.enum(["model", "buddy"]),
+  /** Every diagram kept for this level, newest first (at most VIEWS_LISTED); the first is the newest. */
+  views: z.array(ArchitectureViewSummarySchema),
 });
 export type ArchitectureState = z.infer<typeof ArchitectureStateSchema>;
 
@@ -133,8 +148,13 @@ export type ArchitectureState = z.infer<typeof ArchitectureStateSchema>;
 const ScopePathSchema = z.string().min(1).max(1024);
 
 /** Which view to read: the overview, or the inside of a folder. */
-export const ArchitectureQuerySchema = z.object({ path: ScopePathSchema.optional() }).strict();
+export const ArchitectureLevelQuerySchema = z.object({ path: ScopePathSchema.optional() }).strict();
+
+/** The same, with `view` to show an older kept diagram of the level instead of the newest. */
+export const ArchitectureQuerySchema = z.object({ path: ScopePathSchema.optional(), view: z.string().min(1).max(64).optional() }).strict();
 export type ArchitectureQuery = z.infer<typeof ArchitectureQuerySchema>;
+
+export const ViewIdParamsSchema = z.object({ id: z.string().min(1), viewId: z.string().min(1).max(64) });
 
 export const GenerateArchitectureSchema = z
   .object({ path: ScopePathSchema.optional(), instructions: z.string().trim().max(ARCHITECTURE_LIMITS.instructions).optional() })

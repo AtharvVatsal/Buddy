@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { architectureViews, fileImports, files, fileSymbols, type ArchitectureViewRow, type BuddyDb } from "@buddy/database";
-import { FILE_VIEW_MAX, type AnalysisStatus, type ArchitectureDiagram, type ComponentProfile, type ArchitectureEdge, type ArchitectureGroup, type ArchitectureNode, type ArchitectureState, type DataControls } from "@buddy/shared";
+import { FILE_VIEW_MAX, VIEWS_LISTED, type ArchitectureViewSummary, type AnalysisStatus, type ArchitectureDiagram, type ComponentProfile, type ArchitectureEdge, type ArchitectureGroup, type ArchitectureNode, type ArchitectureState, type DataControls } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 import { isSecretPath } from "../indexing/exclusions";
 import { estimateTokens } from "../intelligence/context-evidence";
@@ -64,6 +64,8 @@ function factsInside(facts: Facts, scope: string): Facts {
   };
 }
 
+const GONE_VIEW = "That diagram isn't kept any more.";
+
 /** Failures are kept per view: the overview's and each folder's. */
 const failureKey = (projectId: string, scope: string | null) => `${projectId}\0${scope ?? ""}`;
 
@@ -86,23 +88,58 @@ export class ArchitectureService {
     return (this.deps.clock ?? Date.now)();
   }
 
-  /** The overview (scope null) or the inside of a folder: its newest view, checked against the code as it is now. */
-  async state(projectId: string, scope: string | null = null): Promise<ArchitectureState> {
+  /**
+   * The overview (scope null) or the inside of a folder: its newest view, or the kept view asked for, checked against
+   * the code as it is now.
+   */
+  async state(projectId: string, scope: string | null = null, viewId: string | null = null): Promise<ArchitectureState> {
     const allowed = pathFilter(this.deps.dataControls.get(projectId));
     const facts = this.facts(projectId, allowed);
     const at = scope === null ? null : this.scopeOf(projectId, scope, facts, allowed);
+    const row = viewId === null ? this.newest(projectId, at ?? "") : this.viewRow(projectId, viewId);
+    if (row && row.scope !== (at ?? "")) throw AppError.notFound(GONE_VIEW);
     const active = this.active.get(projectId);
     const failure = this.failures.get(failureKey(projectId, at));
     const { trail, parent } = at === null ? { trail: [], parent: null } : await this.trail(projectId, at);
     return {
       scope: at,
       trail,
-      diagram: this.read(projectId, at, facts, parent),
+      diagram: row ? this.read(row, at, facts, parent) : null,
       generating: active && active.scope === at ? { startedAt: new Date(active.startedAt).toISOString() } : null,
       failure: failure ? { message: failure.message, at: new Date(failure.at).toISOString() } : null,
       blocked: await this.blocked(projectId, at === null ? null : { scope: at, facts }),
       drawnBy: at !== null && codeUnder(at, facts).length <= FILE_VIEW_MAX ? "buddy" : "model",
+      views: this.views(projectId, at ?? ""),
     };
+  }
+
+  /** A kept view of the project, by id. */
+  viewRow(projectId: string, viewId: string): ArchitectureViewRow {
+    const row = this.deps.db
+      .select()
+      .from(architectureViews)
+      .where(and(eq(architectureViews.projectId, projectId), eq(architectureViews.id, viewId)))
+      .get();
+    if (!row) throw AppError.notFound(GONE_VIEW);
+    return row;
+  }
+
+  /** Deletes a kept view; the level then shows the one before it, if any. */
+  removeView(projectId: string, viewId: string): void {
+    this.viewRow(projectId, viewId);
+    this.deps.db.delete(architectureViews).where(and(eq(architectureViews.projectId, projectId), eq(architectureViews.id, viewId))).run();
+  }
+
+  /** Every view kept for one level, newest first. */
+  private views(projectId: string, scope: string): ArchitectureViewSummary[] {
+    return this.deps.db
+      .select({ id: architectureViews.id, createdAt: architectureViews.createdAt, madeBy: architectureViews.madeBy, model: architectureViews.model, instructions: architectureViews.instructions })
+      .from(architectureViews)
+      .where(and(eq(architectureViews.projectId, projectId), eq(architectureViews.scope, scope)))
+      .orderBy(desc(architectureViews.createdAt), desc(sql`rowid`))
+      .limit(VIEWS_LISTED)
+      .all()
+      .map((v) => ({ ...v, createdAt: new Date(v.createdAt).toISOString() }));
   }
 
   /**
@@ -422,9 +459,7 @@ export class ArchitectureService {
    * The newest stored view of a scope, checked against the code as it is now: which components can be opened, whether
    * it is out of date, and, for a folder, the boxes around it for what it imports and what imports it.
    */
-  private read(projectId: string, scope: string | null, facts: Facts, parent: ArchitectureNode[] | null): ArchitectureDiagram | null {
-    const row = this.newest(projectId, scope ?? "");
-    if (!row) return null;
+  private read(row: ArchitectureViewRow, scope: string | null, facts: Facts, parent: ArchitectureNode[] | null): ArchitectureDiagram {
     const stored = JSON.parse(row.graph) as Graph;
     // views stored before components had a role are all parts; neighbours are never stored
     const parts: ArchitectureNode[] = stored.nodes.map((n) => {

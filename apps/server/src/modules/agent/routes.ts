@@ -8,7 +8,7 @@ import {
   AgentDecisionsQuerySchema,
   AgentIdSchema,
   AgentSearchQuerySchema,
-  ArchitectureQuerySchema,
+  ArchitectureLevelQuerySchema,
   ContextRequestSchema,
   FilePathQuerySchema,
   ImpactQuerySchema,
@@ -138,7 +138,7 @@ export const agentRoutes =
      */
     app.get("/projects/:id/architecture", async (req): Promise<ArchitectureState> => {
       const id = projectOf(req.params);
-      return architecture.state(id, ArchitectureQuerySchema.parse(req.query ?? {}).path ?? null);
+      return architecture.state(id, ArchitectureLevelQuerySchema.parse(req.query ?? {}).path ?? null);
     });
 
     app.get("/projects/:id/overview", async (req): Promise<AgentOverview> => {

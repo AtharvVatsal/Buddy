@@ -47,7 +47,7 @@ export function makeArchitectureDiagram(over: Partial<ArchitectureDiagram> = {})
   };
 }
 
-export const architectureState = (over: Partial<ArchitectureState> = {}): ArchitectureState => ({ scope: null, trail: [], diagram: makeArchitectureDiagram(), generating: null, failure: null, blocked: null, drawnBy: "model", ...over });
+export const architectureState = (over: Partial<ArchitectureState> = {}): ArchitectureState => ({ scope: null, trail: [], diagram: makeArchitectureDiagram(), generating: null, failure: null, blocked: null, drawnBy: "model", views: [], ...over });
 
 /** The inside of the Order store, as Buddy draws it from its files, with the HTTP API around it. */
 export function makeStoreLevel(over: Partial<ArchitectureState> = {}): ArchitectureState {
@@ -81,6 +81,7 @@ export function makeStoreLevel(over: Partial<ArchitectureState> = {}): Architect
     failure: null,
     blocked: null,
     drawnBy: "buddy",
+    views: [],
     ...over,
   };
 }

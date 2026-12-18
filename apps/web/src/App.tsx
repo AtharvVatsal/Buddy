@@ -32,7 +32,7 @@ export function App() {
               <PageHeader title="Page not found" />
               <div className="px-6 py-14 lg:px-10">
                 <State icon={Compass} title="There's nothing at this address">
-                  Use the sidebar to go back to your project.
+                  Use the menu at the top to go back to your project.
                 </State>
               </div>
             </>

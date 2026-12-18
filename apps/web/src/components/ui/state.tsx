@@ -15,17 +15,10 @@ interface StateProps {
 export function State({ icon: Icon, title, children, action, tone = "neutral", className }: StateProps) {
   return (
     <div role={tone === "danger" ? "alert" : undefined} className={cn("flex max-w-md flex-col items-start gap-3", className)}>
-      <span
-        className={cn(
-          "grid size-10 place-items-center rounded-panel border",
-          tone === "danger" ? "border-danger/30 bg-danger-soft text-danger" : "border-line-strong bg-raised text-muted",
-        )}
-      >
-        <Icon className="size-5" strokeWidth={1.6} />
-      </span>
+      <Icon aria-hidden className={cn("size-6", tone === "danger" ? "text-danger" : "text-muted")} strokeWidth={1.6} />
       <div>
         <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
-        {children ? <div className="mt-1 text-sm leading-relaxed text-muted">{children}</div> : null}
+        {children ? <div className="mt-1 text-[15px] leading-relaxed text-muted">{children}</div> : null}
       </div>
       {action}
     </div>

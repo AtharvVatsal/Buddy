@@ -7,7 +7,7 @@ import { AddProjectDialog } from "@/features/projects/AddProjectDialog";
 import { useCurrentProject } from "@/features/projects/queries";
 import { ApiClientError } from "@/lib/api";
 import { WelcomePage } from "@/pages/WelcomePage";
-import { Sidebar } from "./Sidebar";
+import { TopBar } from "./TopBar";
 
 export function AppShell() {
   const { isPending, isError, error, refetch, isFetching, projects } = useCurrentProject();
@@ -43,11 +43,11 @@ export function AppShell() {
     body = <WelcomePage />;
   } else {
     body = (
-      <div className="grid min-h-screen grid-cols-[3.75rem_minmax(0,1fr)] lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <Sidebar />
-        <div className="flex min-w-0 flex-col">
+      <div className="flex min-h-screen flex-col">
+        <TopBar />
+        <main className="flex min-w-0 flex-1 flex-col">
           <Outlet />
-        </div>
+        </main>
       </div>
     );
   }
@@ -66,11 +66,11 @@ function CenteredScreen({ children }: { children: React.ReactNode }) {
 
 function ShellSkeleton() {
   return (
-    <div className="grid min-h-screen grid-cols-[3.75rem_minmax(0,1fr)] lg:grid-cols-[15rem_minmax(0,1fr)]" aria-busy="true" aria-label="Loading Buddy">
-      <div className="space-y-4 border-r border-line p-3">
-        <Skeleton className="h-8 w-full" />
-        <Skeleton className="h-11 w-full" />
-        <Skeleton className="h-60 w-full" />
+    <div className="min-h-screen" aria-busy="true" aria-label="Loading Buddy">
+      <div className="flex h-[52px] items-center gap-4 border-b border-line bg-bar px-6">
+        <Skeleton className="h-6 w-24" />
+        <Skeleton className="h-6 w-40" />
+        <Skeleton className="h-6 w-96 max-w-full" />
       </div>
       <div className="space-y-6 p-10">
         <Skeleton className="h-8 w-64" />

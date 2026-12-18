@@ -1,5 +1,5 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { Check, ChevronsUpDown, FolderGit2, Plus } from "lucide-react";
+import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { useSelection } from "@/store/selection";
 import { useUi } from "@/store/ui";
 import { useCurrentProject } from "@/features/projects/queries";
@@ -13,16 +13,12 @@ export function ProjectSwitcher() {
     <Menu.Root>
       <Menu.Trigger
         aria-label={`Project: ${project?.name ?? "none"}. Switch project`}
-        className="group flex h-11 w-full items-center gap-2.5 rounded-control border border-line bg-surface px-2.5 text-left transition-colors hover:border-line-strong hover:bg-raised data-[state=open]:border-line-strong"
+        className="group flex h-9 min-w-[5rem] max-w-[24rem] shrink items-center gap-2 rounded-control px-2 text-left transition-colors hover:bg-raised data-[state=open]:bg-raised"
       >
-        <FolderGit2 className="size-4 shrink-0 text-muted" strokeWidth={1.7} />
-        <span className="hidden min-w-0 flex-1 lg:block">
-          <span className="block truncate text-[13px] font-medium leading-tight">{project?.name}</span>
-          <span className="block truncate text-[11px] leading-tight text-faint">
-            {projects.length === 1 ? "1 project" : `${projects.length} projects`}
-          </span>
-        </span>
-        <ChevronsUpDown className="hidden size-3.5 shrink-0 text-faint group-hover:text-muted lg:block" />
+        {/* When room runs short the path gives way long before the name does. */}
+        <span className="min-w-[2.5rem] max-w-[12rem] truncate text-[14px] font-semibold">{project?.name}</span>
+        <span className="hidden min-w-0 shrink-[1000] truncate font-mono text-[12px] text-faint min-[1240px]:block">{project?.rootPath}</span>
+        <ChevronsUpDown aria-hidden className="size-3.5 shrink-0 text-faint group-hover:text-muted" />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content

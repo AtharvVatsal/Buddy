@@ -5,6 +5,10 @@ export type GitResult =
   | { ok: false; reason: "git_missing" | "not_a_repo" | "failed" | "timeout"; stderr: string; /** Git's exit code, when it ran and exited. */ code?: number; /** The output passed `maxBuffer`. */ tooLarge?: true };
 
 const MAX_BUFFER = 8 * 1024 * 1024;
+// Output is always read as UTF-8, so ask Git for UTF-8 whatever the repository's i18n.logOutputEncoding says: an older
+// repository set to Latin-1 would otherwise have its commit messages stored as replacement characters. A `-c` option
+// applies to this one command only; nothing is written to the repository.
+const ENCODING = ["-c", "i18n.logOutputEncoding=UTF-8"] as const;
 const GIT_ENV = () => ({ ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" });
 
 type GitFailure = Extract<GitResult, { ok: false }>;
@@ -26,7 +30,7 @@ export function runGit(cwd: string, args: readonly string[], timeoutMs = 10_000,
   return new Promise((resolve) => {
     execFile(
       "git",
-      ["--no-optional-locks", ...args],
+      ["--no-optional-locks", ...ENCODING, ...args],
       {
         cwd,
         timeout: timeoutMs,
@@ -48,7 +52,7 @@ export function runGitRaw(cwd: string, args: readonly string[], input: string, t
   return new Promise((resolve) => {
     const child = execFile(
       "git",
-      ["--no-optional-locks", ...args],
+      ["--no-optional-locks", ...ENCODING, ...args],
       { cwd, timeout: timeoutMs, maxBuffer, windowsHide: true, encoding: "buffer", env: GIT_ENV() },
       (error, stdout, stderr) => resolve(error ? failure(error, stderr.toString("utf8")) : { ok: true, stdout }),
     );

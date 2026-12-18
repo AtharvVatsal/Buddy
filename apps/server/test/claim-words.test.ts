@@ -7,7 +7,7 @@ describe("the key words of a claim", () => {
   });
 
   it("ignores the project's own name, which every piece of evidence would otherwise have to repeat", () => {
-    expect(keyWords("keeper.raw culls photos with ONNX models", ["keeper.raw"])).toEqual(["culls", "photos", "onnx", "models"]);
+    expect(keyWords("photo.lab culls photos with ONNX models", ["photo.lab"])).toEqual(["culls", "photos", "onnx", "models"]);
     expect(keyWords("Django has a test suite", ["django"])).toEqual(["test", "suite"]);
   });
 

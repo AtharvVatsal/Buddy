@@ -23,7 +23,7 @@ const MONTHS = ["january", "february", "march", "april", "may", "june", "july", 
 const MONTH_BY_ABBREVIATION = new Map(MONTHS.map((m) => [m.slice(0, 3), m]));
 MONTH_BY_ABBREVIATION.set("sept", "september");
 
-/** Words and numbers as a sentence writes them: "keeper.raw", "1.0", "2026", "web-tree-sitter", "9bf5610". */
+/** Words and numbers as a sentence writes them: "photo.lab", "1.0", "2026", "web-tree-sitter", "9bf5610". */
 const TOKEN = /[a-z0-9][a-z0-9_.+-]*[a-z0-9]|[a-z0-9]/g;
 
 function tokens(text: string): string[] {
@@ -87,7 +87,7 @@ export function wordCoverage(claim: string, evidence: readonly string[], ignore:
   const found = new Set<string>();
   for (const t of tokens(spellDates(evidence.join("\n")))) {
     found.add(stem(t));
-    // "web-tree-sitter" or "keeper.raw" in the evidence also mentions its parts
+    // "web-tree-sitter" or "photo.lab" in the evidence also mentions its parts
     for (const part of t.split(/[^a-z0-9]+/)) if (part) found.add(stem(part));
     if (/^v\d/.test(t)) found.add(t.slice(1)); // a tag "v1.0" mentions version 1.0
   }

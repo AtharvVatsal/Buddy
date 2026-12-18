@@ -243,7 +243,7 @@ function DrawFromFiles({ scope, place, projectId }: { scope: string; place: stri
       </State>
     );
   return (
-    <p role="status" className="flex items-center gap-2.5 rounded-panel border border-line bg-surface px-4 py-3 text-ui text-muted">
+    <p role="status" className="flex items-center gap-2.5 rounded-r-panel border-l-2 border-line-strong bg-surface px-4 py-3 text-ui text-muted">
       <Loader2 className="size-4 shrink-0 animate-spin text-muted" />
       Drawing the files in {scope}/ and the imports between them.
     </p>
@@ -252,7 +252,7 @@ function DrawFromFiles({ scope, place, projectId }: { scope: string; place: stri
 
 function Generating({ startedAt }: { startedAt: string }) {
   return (
-    <p role="status" className="flex items-start gap-2.5 rounded-panel border border-line bg-surface px-4 py-3 text-ui text-muted">
+    <p role="status" className="flex items-start gap-2.5 rounded-r-panel border-l-2 border-line-strong bg-surface px-4 py-3 text-ui text-muted">
       <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-muted" />
       <span>
         Making the diagram, started {timeAgo(startedAt)}. A model on this computer can take a few minutes; you can leave this page and come back.
@@ -263,7 +263,7 @@ function Generating({ startedAt }: { startedAt: string }) {
 
 function Failure({ message, again }: { message: string; again: boolean }) {
   return (
-    <p role="alert" className="flex items-start gap-2.5 rounded-panel border border-danger/30 bg-danger-soft px-4 py-3 text-ui text-danger">
+    <p role="alert" className="flex items-start gap-2.5 rounded-r-panel border-l-2 border-danger bg-danger-soft px-4 py-3 text-ui text-danger">
       <TriangleAlert className="mt-0.5 size-4 shrink-0" />
       <span>
         The last attempt to make {again ? "a new" : "a"} diagram failed: {message}

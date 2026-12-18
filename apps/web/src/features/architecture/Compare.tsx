@@ -49,7 +49,7 @@ export function WhatChanged({ diagram, diff }: { diagram: ArchitectureDiagram; d
   const arrow = (e: { from: string; to: string }) => `${name(e.from)} → ${name(e.to)}`;
   const none = diff.added.length + diff.removed.length + diff.renamed.length + diff.gained.length + diff.lost.length === 0;
   return (
-    <section aria-labelledby="what-changed" className="space-y-3 rounded-panel border border-line bg-surface p-4">
+    <section aria-labelledby="what-changed" className="space-y-3 rounded-r-panel border-l-2 border-accent bg-accent-soft py-3 pl-4 pr-3">
       <h3 id="what-changed" className="text-ui font-semibold">
         What changed
       </h3>

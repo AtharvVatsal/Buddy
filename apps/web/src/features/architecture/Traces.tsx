@@ -32,7 +32,7 @@ export function Traces({ projectId, viewId, state, loadError, chosen, onChoose }
     trace.mutate(q, { onSuccess: () => setQuestion("") });
   };
   return (
-    <section aria-labelledby="trace-a-flow" className="space-y-3 rounded-panel border border-line bg-surface p-4">
+    <section aria-labelledby="trace-a-flow" className="space-y-3 border-t border-line pt-6">
       <div>
         <h3 id="trace-a-flow" className="flex items-center gap-2 text-ui font-semibold">
           <Route aria-hidden className="size-4 text-muted" />

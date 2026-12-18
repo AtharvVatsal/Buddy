@@ -37,7 +37,7 @@ export function IndexProgress({ run }: { run: IndexRun }) {
 
 export function IndexFailure({ run, onRetry, retrying }: { run: IndexRun; onRetry: () => void; retrying: boolean }) {
   return (
-    <div role="alert" className="flex items-start gap-3 rounded-panel border border-danger/30 bg-danger-soft px-4 py-3">
+    <div role="alert" className="flex items-start gap-3 rounded-r-panel border-l-2 border-danger bg-danger-soft px-4 py-3">
       <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" />
       <div className="min-w-0 flex-1">
         <p className="text-ui font-medium text-danger">Indexing didn't finish</p>

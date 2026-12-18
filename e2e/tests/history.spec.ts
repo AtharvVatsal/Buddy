@@ -38,10 +38,13 @@ test("collects a project's history and shows what was collected, with no model a
   await expect(page.getByRole("heading", { name: "Buddy hasn't read this project's history yet" })).toBeVisible();
   await page.getByRole("button", { name: "Collect the history" }).click();
 
-  await expect(page.getByText(/^1 commit · .* · 1 contributor · /)).toBeVisible();
+  const record = page.getByRole("region", { name: "The record" });
+  await expect(record.getByText(/^1 commit by 1 contributor since /)).toBeVisible();
+  await expect(record.getByRole("img", { name: /^Commits per day from / })).toBeVisible();
   await expect(page.getByRole("region", { name: "How it developed" })).toContainText("initial");
   await expect(page.getByRole("region", { name: "Where it stands" })).toContainText("On main");
   await expect(page.getByRole("link", { name: "Switch on AI reasoning in Settings" })).toBeVisible();
+  await page.getByRole("tab", { name: "Questions" }).click();
   await expect(page.getByRole("textbox", { name: "Ask about this project" })).toBeDisabled();
 });
 
@@ -65,29 +68,32 @@ test("a model chosen in Settings explains the project and answers questions, wit
 
     await page.getByRole("link", { name: "History" }).click();
     const collect = page.getByRole("button", { name: "Collect the history" });
-    await expect(collect.or(page.getByRole("region", { name: "What this project is" }))).toBeVisible();
+    await expect(collect.or(page.getByRole("tab", { name: "Explanation" }))).toBeVisible();
     if (await collect.isVisible()) await collect.click();
-    const explanation = page.getByRole("region", { name: "What this project is" });
+    await page.getByRole("tab", { name: "Explanation" }).click();
+    const explanation = page.getByRole("tabpanel", { name: "Explanation" });
     await explanation.getByRole("button", { name: "Explain this project" }).click();
     await expect(explanation.getByText("The project started with a single commit.")).toBeVisible();
     await expect(explanation.getByText("Observed", { exact: true })).toBeVisible();
     await expect(explanation.getByText("Lowered by Buddy")).toHaveCount(0);
     await expect(explanation.getByText("Why the project was started.")).toBeVisible();
-    await explanation.getByRole("button", { name: /^Open commit / }).click();
+    await explanation.getByRole("button", { name: /^initial/ }).click();
     await expect(page.getByRole("dialog", { name: "initial" })).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
 
-    const questions = page.getByRole("region", { name: "Questions" });
-    await page.getByRole("textbox", { name: "Ask about this project" }).fill("How did the project start?");
+    await page.getByRole("tab", { name: /^Questions/ }).click();
+    const questions = page.getByRole("tabpanel", { name: /^Questions/ });
+    await questions.getByRole("textbox", { name: "Ask about this project" }).fill("How did the project start?");
     await questions.getByRole("button", { name: "Ask" }).click();
     await expect(questions.getByText("The project started with a single commit.")).toBeVisible();
-    await expect(questions.getByRole("button", { name: /How did the project start\?/ })).toBeVisible();
+    await expect(questions.getByRole("combobox", { name: "Conversation" })).toHaveValue(/.+/);
     expect(model.asked()).toBe(2);
     await page.screenshot({ path: "test-results/history.png", fullPage: true });
 
     await questions.getByRole("button", { name: "Delete this conversation…" }).click();
     await page.getByRole("dialog", { name: "Delete this conversation?" }).getByRole("button", { name: "Delete conversation" }).click();
-    await expect(questions.getByRole("button", { name: /How did the project start\?/ })).toHaveCount(0);
+    await expect(questions.getByRole("combobox", { name: "Conversation" })).toHaveCount(0);
+    await page.getByRole("tab", { name: "Explanation" }).click();
     await expect(explanation.getByText("The project started with a single commit.")).toBeVisible();
   } finally {
     await model.close();

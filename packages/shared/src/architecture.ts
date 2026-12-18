@@ -156,6 +156,28 @@ export type ArchitectureQuery = z.infer<typeof ArchitectureQuerySchema>;
 
 export const ViewIdParamsSchema = z.object({ id: z.string().min(1), viewId: z.string().min(1).max(64) });
 
+// ---- Comparing two kept diagrams ---------------------------------------------------------------------------------
+
+export const CompareQuerySchema = z.object({ from: z.string().min(1).max(64), to: z.string().min(1).max(64) }).strict();
+
+const ComparedEdgeSchema = z.object({ from: z.string(), to: z.string() });
+
+/**
+ * What changed from an older diagram of a level (`from`) to another (`to`). Components are matched by path, pathless
+ * ones by label (ignoring case); dependencies only when the import graph showed them. Ids are those of `to`, except
+ * removed components, whose ids are prefixed "gone:" so they can't clash.
+ */
+export const ArchitectureComparisonSchema = z.object({
+  from: ArchitectureViewSummarySchema,
+  to: ArchitectureViewSummarySchema,
+  added: z.array(z.string()),
+  removed: z.array(ArchitectureNodeSchema.extend({ id: z.string() })),
+  renamed: z.array(z.object({ id: z.string(), before: z.string() })),
+  gained: z.array(ComparedEdgeSchema),
+  lost: z.array(ComparedEdgeSchema),
+});
+export type ArchitectureComparison = z.infer<typeof ArchitectureComparisonSchema>;
+
 export const GenerateArchitectureSchema = z
   .object({ path: ScopePathSchema.optional(), instructions: z.string().trim().max(ARCHITECTURE_LIMITS.instructions).optional() })
   .strict();

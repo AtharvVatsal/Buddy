@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { architectureViews, fileImports, files, fileSymbols, type ArchitectureViewRow, type BuddyDb } from "@buddy/database";
-import { FILE_VIEW_MAX, VIEWS_LISTED, type ArchitectureViewSummary, type AnalysisStatus, type ArchitectureDiagram, type ComponentProfile, type ArchitectureEdge, type ArchitectureGroup, type ArchitectureNode, type ArchitectureState, type DataControls } from "@buddy/shared";
+import { FILE_VIEW_MAX, VIEWS_LISTED, type ArchitectureComparison, type ArchitectureViewSummary, type AnalysisStatus, type ArchitectureDiagram, type ComponentProfile, type ArchitectureEdge, type ArchitectureGroup, type ArchitectureNode, type ArchitectureState, type DataControls } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 import { isSecretPath } from "../indexing/exclusions";
 import { estimateTokens } from "../intelligence/context-evidence";
@@ -12,6 +12,7 @@ import { matchesExclusion, outboundPolicy } from "../intelligence/outbound";
 import { redact } from "../intelligence/redaction";
 import { readmeDraft } from "../projects/readme";
 import { checkProposal, staleness, type Basis, type CodeFacts } from "./check";
+import { compareViews } from "./compare";
 import { codeUnder, fileView, insideOf, neighbours } from "./levels";
 import { componentProfile } from "./profile";
 import { buildOutline, isArchitectureFile } from "./outline";
@@ -65,6 +66,14 @@ function factsInside(facts: Facts, scope: string): Facts {
 }
 
 const GONE_VIEW = "That diagram isn't kept any more.";
+
+const summary = (v: Pick<ArchitectureViewRow, "id" | "createdAt" | "madeBy" | "model" | "instructions">): ArchitectureViewSummary => ({
+  id: v.id,
+  createdAt: new Date(v.createdAt).toISOString(),
+  madeBy: v.madeBy,
+  model: v.model,
+  instructions: v.instructions,
+});
 
 /** Failures are kept per view: the overview's and each folder's. */
 const failureKey = (projectId: string, scope: string | null) => `${projectId}\0${scope ?? ""}`;
@@ -130,6 +139,16 @@ export class ArchitectureService {
     this.deps.db.delete(architectureViews).where(and(eq(architectureViews.projectId, projectId), eq(architectureViews.id, viewId))).run();
   }
 
+  /** What changed from one kept view of a level to another, from the graphs as they were stored. */
+  compare(projectId: string, fromId: string, toId: string): ArchitectureComparison {
+    if (fromId === toId) throw AppError.validation("Pick two different diagrams to compare.");
+    const from = this.viewRow(projectId, fromId);
+    const to = this.viewRow(projectId, toId);
+    if (from.scope !== to.scope) throw AppError.conflict("Only diagrams of the same level can be compared.");
+    const graph = (row: ArchitectureViewRow) => JSON.parse(row.graph) as Graph;
+    return { from: summary(from), to: summary(to), ...compareViews(graph(from), graph(to)) };
+  }
+
   /** Every view kept for one level, newest first. */
   private views(projectId: string, scope: string): ArchitectureViewSummary[] {
     return this.deps.db
@@ -139,7 +158,7 @@ export class ArchitectureService {
       .orderBy(desc(architectureViews.createdAt), desc(sql`rowid`))
       .limit(VIEWS_LISTED)
       .all()
-      .map((v) => ({ ...v, createdAt: new Date(v.createdAt).toISOString() }));
+      .map(summary);
   }
 
   /**

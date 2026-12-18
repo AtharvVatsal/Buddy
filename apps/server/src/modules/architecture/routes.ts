@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
-import { ArchitectureQuerySchema, ComponentProfileQuerySchema, GenerateArchitectureSchema, ProjectIdParamsSchema, ViewIdParamsSchema, type ArchitectureState, type ComponentProfile } from "@buddy/shared";
+import { ArchitectureQuerySchema, CompareQuerySchema, ComponentProfileQuerySchema, GenerateArchitectureSchema, ProjectIdParamsSchema, ViewIdParamsSchema, type ArchitectureComparison, type ArchitectureState, type ComponentProfile } from "@buddy/shared";
 import type { ProjectService } from "../projects/service";
 import type { ArchitectureService } from "./service";
 
@@ -25,6 +25,13 @@ export const architectureRoutes =
       const id = projectOf(req.params);
       const { path, view } = ArchitectureQuerySchema.parse(req.query ?? {});
       return architecture.state(id, path ?? null, view ?? null);
+    });
+
+    /** What changed between two kept diagrams of the same level. */
+    app.get("/projects/:id/architecture/compare", async (req): Promise<ArchitectureComparison> => {
+      const id = projectOf(req.params);
+      const { from, to } = CompareQuerySchema.parse(req.query ?? {});
+      return architecture.compare(id, from, to);
     });
 
     /** Deletes one kept diagram (and what was made from it); the level shows the one before. */

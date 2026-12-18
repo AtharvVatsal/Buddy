@@ -1,5 +1,4 @@
 import { AlertTriangle, FileSearch, Loader2, RefreshCw } from "lucide-react";
-import type { ReactNode } from "react";
 import type { AutoReindexStatus, IndexRun, IndexSummary } from "@buddy/shared";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -72,15 +71,6 @@ export function ReindexButton({ onStart, disabled }: { onStart: () => void; disa
       <RefreshCw className="size-3.5" />
       Re-index
     </Button>
-  );
-}
-
-export function Stat({ value, label }: { value: ReactNode; label: string }) {
-  return (
-    <div>
-      <dd className="text-lead font-semibold leading-none tracking-[-0.02em] tabular-nums">{value}</dd>
-      <dt className="mt-1.5 text-meta text-muted">{label}</dt>
-    </div>
   );
 }
 

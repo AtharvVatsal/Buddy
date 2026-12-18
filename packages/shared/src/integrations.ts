@@ -33,6 +33,10 @@ export type HooksState = z.infer<typeof HooksStateSchema>;
 export const McpStateSchema = z.enum(["connected", "registered", "failed", "missing", "unknown"]);
 export type McpState = z.infer<typeof McpStateSchema>;
 
+/** Events the hook couldn't keep: Buddy wasn't running and the hook's backlog (2 MB) was full. Counts only. */
+export const DroppedEventsSchema = z.object({ count: z.number().int().positive(), firstAt: z.iso.datetime(), lastAt: z.iso.datetime() });
+export type DroppedEvents = z.infer<typeof DroppedEventsSchema>;
+
 export const IntegrationStatusSchema = z.object({
   /** The agent's command line (`claude` / `codex`) was found. (Hooks can still be configured without it; the MCP server cannot.) */
   installed: z.boolean(),
@@ -48,6 +52,8 @@ export const IntegrationStatusSchema = z.object({
   overall: z.enum(["not_connected", "partial", "connected"]),
   /** The newest recorded session, so the UI can distinguish "connected" from "working right now". */
   lastSession: z.object({ state: SessionStateSchema, lastEventAt: z.iso.datetime() }).nullable(),
+  /** This agent's events dropped in the last 30 days because the hook's backlog was full; null when none. */
+  droppedEvents: DroppedEventsSchema.nullable(),
 });
 export type IntegrationStatus = z.infer<typeof IntegrationStatusSchema>;
 /** Claude Code's status has the same shape as every agent's. */

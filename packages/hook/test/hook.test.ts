@@ -319,6 +319,20 @@ describe("one hook invocation", () => {
     spool(dataDir, [{ id: "late" }]);
     expect(statSync(spoolPath()).size).toBe(before);
   });
+
+  it("counts the events a full spool drops, per agent, so Buddy can say activity went unrecorded", async () => {
+    mkdirSync(path.dirname(spoolPath()), { recursive: true });
+    writeFileSync(spoolPath(), "x".repeat(2 * 1024 * 1024 + 10));
+    spool(dataDir, [{ id: "a", agent: "claude-code", at: 1000 }, { id: "b", agent: "claude-code", at: 2000 }]);
+    spool(dataDir, [{ id: "c", agent: "codex", at: 3000 }]);
+    spool(dataDir, [{ id: "d", agent: "claude-code", at: 4000 }]);
+    const dropped = JSON.parse(readFileSync(path.join(dataDir, "spool", "dropped.json"), "utf8"));
+    expect(dropped).toEqual({ "claude-code": { count: 3, firstAt: 1000, lastAt: 4000 }, codex: { count: 1, firstAt: 3000, lastAt: 3000 } });
+    // a corrupt count file is started again rather than breaking the hook
+    writeFileSync(path.join(dataDir, "spool", "dropped.json"), "{not json");
+    spool(dataDir, [{ id: "e", agent: "codex", at: 5000 }]);
+    expect(JSON.parse(readFileSync(path.join(dataDir, "spool", "dropped.json"), "utf8"))).toEqual({ codex: { count: 1, firstAt: 5000, lastAt: 5000 } });
+  });
 });
 
 describe("draining the spool", () => {

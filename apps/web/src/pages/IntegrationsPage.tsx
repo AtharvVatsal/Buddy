@@ -141,6 +141,14 @@ function AgentCard({ projectId, agent, divider = false }: { projectId: string; a
                 <span className="text-muted">None recorded yet</span>
               )}
             </Row>
+            {s.droppedEvents ? (
+              <Row label="Not recorded">
+                <span className="text-signal">
+                  {s.droppedEvents.count === 1 ? "1 event" : `${s.droppedEvents.count} events`} from {agent.name} {s.droppedEvents.count === 1 ? "wasn't" : "weren't"} recorded, the last {timeAgo(s.droppedEvents.lastAt)}: Buddy wasn't running and the backlog the hook keeps was full. Keep Buddy running while
+                  you work so sessions are complete.
+                </span>
+              </Row>
+            ) : null}
           </dl>
 
           <div className="mt-5 flex flex-wrap items-center gap-2">

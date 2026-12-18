@@ -105,6 +105,7 @@ export const makeClaudeStatus = (over: Partial<ClaudeStatus> = {}): ClaudeStatus
   mcp: { state: "missing", scope: null, detail: null },
   overall: "not_connected",
   lastSession: null,
+  droppedEvents: null,
   ...over,
 });
 
@@ -134,6 +135,7 @@ export const makeCodexStatus = (over: Partial<ClaudeStatus> = {}): ClaudeStatus 
   mcp: { state: "missing", scope: null, detail: null },
   overall: "not_connected",
   lastSession: null,
+  droppedEvents: null,
   ...over,
 });
 

@@ -53,6 +53,13 @@ describe("CodexIntegration (with a fake codex command)", () => {
       expect(s.mcp).toEqual({ state: "missing", scope: null, detail: null });
     });
 
+    it("reports events the hook had to drop recently, and only Codex's", async () => {
+      mkdirSync(join(dataDir, "spool"), { recursive: true });
+      const at = Date.now() - 60_000;
+      writeFileSync(join(dataDir, "spool", "dropped.json"), JSON.stringify({ codex: { count: 4, firstAt: at, lastAt: at }, "claude-code": { count: 9, firstAt: at, lastAt: at } }));
+      expect(IntegrationStatusSchema.parse(await integration.status("p")).droppedEvents).toEqual({ count: 4, firstAt: new Date(at).toISOString(), lastAt: new Date(at).toISOString() });
+    });
+
     it("reports a missing codex command", async () => {
       cli.installed = false;
       expect(await integration.status("p")).toMatchObject({ installed: false, version: null, mcp: { state: "unknown" } });

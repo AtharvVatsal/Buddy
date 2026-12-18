@@ -15,7 +15,7 @@
  *    process. Buddy's server re-validates the same allowlist.
  *  - FAST. Plain JavaScript, node built-ins only: every tool call pays this script's start-up cost.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -302,10 +302,43 @@ export function spool(dataDir, events) {
   try {
     const file = spoolFile(dataDir);
     mkdirSync(path.dirname(file), { recursive: true });
-    if (existsSync(file) && statSync(file).size > SPOOL_MAX_BYTES) return;
+    if (existsSync(file) && statSync(file).size > SPOOL_MAX_BYTES) {
+      countDropped(dataDir, events);
+      return;
+    }
     appendFileSync(file, events.map((e) => JSON.stringify(e)).join("\n") + "\n");
   } catch {
     /* losing an activity record is acceptable; breaking the agent is not */
+  }
+}
+
+/**
+ * Notes how many events a full spool turned away, per agent, with the first and last time: only counts and times,
+ * never the events. Buddy reads it to say that activity went unrecorded. Best effort, like everything here.
+ * @param {string} dataDir @param {unknown[]} events
+ */
+function countDropped(dataDir, events) {
+  try {
+    const file = path.join(dataDir, "spool", "dropped.json");
+    /** @type {Record<string, { count: number, firstAt: number, lastAt: number }>} */
+    let counts = {};
+    try {
+      const parsed = JSON.parse(readFileSync(file, "utf8"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) counts = parsed;
+    } catch {
+      /* missing or corrupt: start again */
+    }
+    for (const e of /** @type {any[]} */ (events)) {
+      const agent = typeof e?.agent === "string" ? e.agent.slice(0, 40) : "unknown";
+      const at = Number.isFinite(e?.at) ? e.at : Date.now();
+      const c = counts[agent];
+      counts[agent] = c && Number.isFinite(c.count) ? { count: c.count + 1, firstAt: Math.min(c.firstAt, at), lastAt: Math.max(c.lastAt, at) } : { count: 1, firstAt: at, lastAt: at };
+    }
+    const tmp = `${file}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(counts));
+    renameSync(tmp, file);
+  } catch {
+    /* a lost count is acceptable; breaking the agent is not */
   }
 }
 

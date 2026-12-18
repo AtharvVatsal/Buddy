@@ -58,6 +58,24 @@ describe("the integrations page: where Claude Code stands", () => {
   });
 });
 
+describe("activity that went unrecorded", () => {
+  it("says how many events were dropped while Buddy wasn't running, and when", async () => {
+    const lastAt = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    fakeApi([project], {}, [], { claude: { ...connectedStatus(), droppedEvents: { count: 37, firstAt: lastAt, lastAt } } });
+    renderApp("/integrations");
+    const note = await screen.findByText(/37 events from Claude Code weren't recorded/);
+    expect(note).toHaveTextContent("2 hours ago");
+    expect(note).toHaveTextContent(/Buddy wasn't running and the backlog the hook keeps was full/);
+  });
+
+  it("says nothing when no events were dropped", async () => {
+    fakeApi([project], {}, [], { claude: connectedStatus() });
+    renderApp("/integrations");
+    await screen.findAllByText("Activity hooks");
+    expect(screen.queryByText(/weren't recorded/)).not.toBeInTheDocument();
+  });
+});
+
 describe("the connect wizard", () => {
   async function openWizard() {
     const user = userEvent.setup();

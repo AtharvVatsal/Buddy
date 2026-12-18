@@ -11,6 +11,7 @@ import type { SessionService } from "../../sessions/service";
 import type { ClaudeCli } from "./cli";
 import { backupFile, fwd, HOOK_CHECK_MESSAGES, isGitIgnored, readSettingsFile, runHookCheck, Serial, writeAtomic } from "../common";
 import { applyHooks, HOOK_MARKER, inspectHooks, previewBlock, removeHooks, SettingsShapeError, stringifySettings, type Settings } from "./settings-edit";
+import { readDroppedEvents } from "../dropped-events";
 
 export const MCP_SERVER_NAME = "buddy";
 
@@ -112,6 +113,7 @@ export class ClaudeIntegration {
       mcp: { state: mcpState, scope: mcp.exists === true ? mcp.scope : null, detail: mcp.exists === true ? mcp.detail : mcp.exists === null ? mcp.detail : null },
       overall: hooksOn && mcpOn ? "connected" : hooksOn || mcpOn ? "partial" : "not_connected",
       lastSession: last ? { state: last.state, lastEventAt: last.lastEventAt } : null,
+      droppedEvents: readDroppedEvents(this.o.dataDir, "claude-code"),
     };
   }
 

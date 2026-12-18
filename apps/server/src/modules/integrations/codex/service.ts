@@ -11,6 +11,7 @@ import type { SessionService } from "../../sessions/service";
 import { backupFile, fwd, HOOK_CHECK_MESSAGES, isGitIgnored, readSettingsFile, runHookCheck, Serial, writeAtomic } from "../common";
 import { applyHooks, CODEX_HOOKS, HOOK_MARKER, inspectHooks, previewBlock, removeHooks, SettingsShapeError, stringifySettings } from "../claude/settings-edit";
 import type { CodexCli, CodexMcpInfo } from "./cli";
+import { readDroppedEvents } from "../dropped-events";
 
 export const MCP_SERVER_NAME = "buddy";
 
@@ -130,6 +131,7 @@ export class CodexIntegration {
       mcp: mcpStatus,
       overall: hooksOn && mcpOn ? "connected" : hooksOn || mcpOn ? "partial" : "not_connected",
       lastSession: last ? { state: last.state, lastEventAt: last.lastEventAt } : null,
+      droppedEvents: readDroppedEvents(this.o.dataDir, "codex"),
     };
   }
 

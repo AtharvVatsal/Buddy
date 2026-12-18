@@ -28,7 +28,7 @@ export function ActivityChart({
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const { counts, unit } = activity;
-  if (counts.length === 0 || !activity.from) return <p className="text-sm text-muted">No commit a branch or tag reaches, so there's nothing to draw.</p>;
+  if (counts.length === 0 || !activity.from) return <p className="text-ui text-muted">No commit a branch or tag reaches, so there's nothing to draw.</p>;
 
   const max = Math.max(...counts);
   const peak = counts.indexOf(max);
@@ -45,7 +45,7 @@ export function ActivityChart({
 
   return (
     <figure className="space-y-2">
-      <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[12px]">
+      <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-micro">
         <span className="font-medium text-fg">{`Commits per ${UNIT_WORD[unit]}`}</span>
         <span className="text-muted">{`Busiest: ${bucketName(activity, peak)}, ${plural(max, "commit")}`}</span>
       </figcaption>
@@ -110,7 +110,7 @@ export function ActivityChart({
         </div>
       </div>
 
-      <details className="text-[12px] text-muted">
+      <details className="text-micro text-muted">
         <summary className="cursor-pointer hover:text-fg">{`Commits per ${UNIT_WORD[unit]} as a table`}</summary>
         <div className="mt-2 max-h-56 overflow-y-auto rounded-control border border-line">
           <table className="w-full text-left">

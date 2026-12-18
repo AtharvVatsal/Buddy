@@ -67,7 +67,7 @@ export function Timeline({
   return (
     <div>
       {hiddenCount > 0 && !selectedIsHidden ? (
-        <button type="button" onClick={() => setEarlier(true)} className="mb-3 ml-7 text-[13px] text-fg underline decoration-faint hover:decoration-fg">
+        <button type="button" onClick={() => setEarlier(true)} className="mb-3 ml-7 text-meta text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
           {`Show ${hiddenCount} earlier milestone candidates`}
         </button>
       ) : null}
@@ -123,25 +123,25 @@ function Stretch({
     <>
       <li ref={ref} className="relative pb-5 pl-7">
         <span aria-hidden className="absolute bottom-0 left-[7px] top-2 w-px bg-line-strong" />
-        <span aria-hidden className={cn("absolute left-[3px] top-[7px] size-[9px] rounded-full border-2", selected ? "border-accent bg-accent" : m.ongoing ? "border-ok bg-canvas" : "border-faint bg-canvas")} />
+        <span aria-hidden className={cn("absolute left-[2px] top-[6px] size-[11px] rounded-full border-2", selected ? "border-accent bg-accent" : m.ongoing ? "border-ok bg-surface" : "border-dashed border-edge bg-surface")} />
         <div className={cn("-ml-2 rounded-panel px-2 py-1.5 transition-colors", selected && "bg-accent-soft ring-1 ring-accent/40")}>
           <button
             type="button"
             aria-pressed={selected}
             aria-label={`#${m.index}, ${when}, ${plural(m.commits, "commit")}${m.ongoing ? ", ongoing" : ""}`}
             onClick={onSelect}
-            className="flex w-full flex-wrap items-baseline gap-x-2 text-left text-sm hover:text-fg"
+            className="flex w-full flex-wrap items-baseline gap-x-2 text-left text-ui hover:text-fg"
           >
-            <span className="font-mono text-[12px] text-faint">{`#${m.index}`}</span>
+            <span className="font-mono text-micro text-faint">{`#${m.index}`}</span>
             <span className="font-medium">{when}</span>
             <span className="text-muted">{plural(m.commits, "commit")}</span>
-            {m.ongoing ? <span className="rounded-full border border-ok/40 px-1.5 text-[11px] leading-4 text-ok">ongoing</span> : null}
+            {m.ongoing ? <span className="rounded-full border border-ok/40 px-1.5 text-micro leading-4 text-ok">ongoing</span> : null}
           </button>
 
           {m.modules.length > 0 ? (
             <ul className="mt-2 space-y-1">
               {m.modules.slice(0, 3).map((x) => (
-                <li key={x.module} className="grid grid-cols-[minmax(0,11rem)_1fr_auto] items-center gap-2 text-[12px]">
+                <li key={x.module} className="grid grid-cols-[minmax(0,11rem)_1fr_auto] items-center gap-2 text-micro">
                   <span className="truncate font-mono text-[11px] text-muted">{x.module}</span>
                   <span role="img" aria-label={`${x.module}: ${formatNumber(x.commits)} of ${plural(m.commits, "commit")}`} className="h-1.5 rounded-full bg-line">
                     <span className="block h-full rounded-full bg-series/70" style={{ width: `${Math.min(100, (x.commits / Math.max(m.commits, 1)) * 100)}%` }} />
@@ -152,7 +152,7 @@ function Stretch({
             </ul>
           ) : null}
 
-          <div className="mt-2 space-y-0.5 text-[12px] text-muted">
+          <div className="mt-2 space-y-0.5 text-micro text-muted">
             {m.people.length > 1 ? <p>{`${people.join(", ")}${m.people.length > 3 ? ` and ${m.people.length - 3} more` : ""}`}</p> : null}
             {m.events.mergeCount > 0 ? <p>{`${plural(m.events.mergeCount, "merge")}${merges.length > 0 ? ` brought in ${merges.join(", ")}${m.events.mergeCount > merges.length ? " and others" : ""}` : ""}`}</p> : null}
             {m.events.newModuleCount > 0 ? (
@@ -169,7 +169,7 @@ function Stretch({
           </div>
 
           {cited > 0 ? (
-            <p className="mt-2 inline-flex items-center gap-1.5 text-[12px] text-muted">
+            <p className="mt-2 inline-flex items-center gap-1.5 text-micro text-muted">
               <span aria-hidden className="size-1.5 rounded-full bg-muted" />
               {`Cited by ${plural(cited, "claim")}`}
             </p>
@@ -180,9 +180,9 @@ function Stretch({
       {ends.length > 0 ? (
         <li className="relative pb-5 pl-7">
           <span aria-hidden className="absolute bottom-0 left-[7px] top-0 w-px bg-line-strong" />
-          <Tag aria-hidden className="absolute left-0 top-0.5 size-[15px] rounded bg-canvas p-0.5 text-signal" />
+          <Tag aria-hidden className="absolute left-0 top-0.5 size-[15px] rounded bg-surface p-0.5 text-signal" />
           {ends.map((e) => (
-            <p key={e} className="text-[12px] text-fg/90">
+            <p key={e} className="text-micro text-fg/90">
               {e}
             </p>
           ))}
@@ -191,7 +191,7 @@ function Stretch({
       {quiet !== null ? (
         <li className="relative pb-5 pl-7">
           <span aria-hidden className="absolute bottom-0 left-[7px] top-0 w-px border-l border-dashed border-line-strong bg-transparent" />
-          <p className="py-2 text-[12px] italic text-faint">{plural(quiet, "quiet day")}</p>
+          <p className="py-2 text-micro italic text-faint">{plural(quiet, "quiet day")}</p>
         </li>
       ) : null}
     </>
@@ -200,7 +200,7 @@ function Stretch({
 
 function CommitLink({ label, subject, onClick }: { label: string; subject: string; onClick: () => void }) {
   return (
-    <button type="button" aria-label={`${label}: ${subject}`} onClick={onClick} className="flex w-full min-w-0 items-baseline gap-2 text-left text-[12px] hover:text-fg">
+    <button type="button" aria-label={`${label}: ${subject}`} onClick={onClick} className="flex w-full min-w-0 items-baseline gap-2 text-left text-micro hover:text-fg">
       <span className="shrink-0 text-faint">{label}</span>
       <span className="truncate text-muted hover:text-fg">{subject}</span>
     </button>
@@ -214,13 +214,13 @@ function Now({ projectId, branches, mainBranch }: { projectId: string; branches:
   const open = (branches ?? []).filter((b) => b.state === "open");
   return (
     <li className="relative pl-7">
-      <span aria-hidden className="absolute left-[2px] top-[5px] size-[11px] rounded-full border-2 border-fg bg-canvas" />
+      <span aria-hidden className="absolute left-[2px] top-[5px] size-[11px] rounded-full border-2 border-fg bg-surface" />
       <section aria-labelledby="now-heading">
-        <h3 id="now-heading" className="text-sm font-semibold">
+        <h3 id="now-heading" className="text-ui font-semibold">
           Where it stands
         </h3>
         {git.isError ? (
-          <p role="alert" className="mt-1 text-sm text-danger">
+          <p role="alert" className="mt-1 text-ui text-danger">
             Couldn't read the working tree.
           </p>
         ) : !g ? (
@@ -229,27 +229,27 @@ function Now({ projectId, branches, mainBranch }: { projectId: string; branches:
             <Skeleton aria-label="Loading where it stands" className="h-10 w-full" />
           </div>
         ) : g.state !== "ok" ? (
-          <p className="mt-1 text-sm text-muted">Git can't describe the working tree right now.</p>
+          <p className="mt-1 text-ui text-muted">Git can't describe the working tree right now.</p>
         ) : (
-          <div className="mt-1 text-sm">
+          <div className="mt-1 text-ui">
             <p>
               {`${g.detached ? "Detached" : `On ${g.branch}`}, ${changes === 0 ? "no uncommitted changes" : plural(changes, "uncommitted change")}`}
               {changes > 0 ? (
                 <>
                   {" · "}
-                  <Link to="/changes" className="text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
+                  <Link to="/changes" className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg underline-offset-2">
                     what they could affect
                   </Link>
                 </>
               ) : null}
             </p>
-            {g.recentCommits[0] ? <p className="mt-0.5 text-[13px] text-muted">{`Latest commit: ${g.recentCommits[0].subject} (${timeAgo(g.recentCommits[0].date)})`}</p> : null}
+            {g.recentCommits[0] ? <p className="mt-0.5 text-meta text-muted">{`Latest commit: ${g.recentCommits[0].subject} (${timeAgo(g.recentCommits[0].date)})`}</p> : null}
           </div>
         )}
         {open.length > 0 ? (
           <div className="mt-3">
-            <h4 className="text-[12px] font-medium text-muted">{`Not merged into ${mainBranch ?? "the main branch"}`}</h4>
-            <ul className="mt-1 space-y-0.5 text-[12px]">
+            <h4 className="text-micro font-medium text-muted">{`Not merged into ${mainBranch ?? "the main branch"}`}</h4>
+            <ul className="mt-1 space-y-0.5 text-micro">
               {open.slice(0, OPEN_BRANCHES_SHOWN).map((b) => (
                 <li key={b.id} className="flex min-w-0 items-baseline gap-2">
                   <GitBranch aria-hidden className="size-3 shrink-0 translate-y-0.5 text-faint" />
@@ -258,7 +258,7 @@ function Now({ projectId, branches, mainBranch }: { projectId: string; branches:
                 </li>
               ))}
             </ul>
-            {open.length > OPEN_BRANCHES_SHOWN ? <p className="mt-0.5 text-[12px] text-faint">{`and ${open.length - OPEN_BRANCHES_SHOWN} more`}</p> : null}
+            {open.length > OPEN_BRANCHES_SHOWN ? <p className="mt-0.5 text-micro text-faint">{`and ${open.length - OPEN_BRANCHES_SHOWN} more`}</p> : null}
           </div>
         ) : null}
       </section>

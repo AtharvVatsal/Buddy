@@ -18,7 +18,7 @@ export function EvidenceDialog({ projectId, evidence, milestones, onClose }: { p
       {evidence?.type === "doc" ? <DocEvidence projectId={projectId} path={evidence.path} blob={evidence.blobSha} /> : null}
       {evidence?.type === "note" ? (
         <DialogContent title="A note">
-          <Link to={`/memory?m=${evidence.memoryId}`} className="text-sm text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
+          <Link to={`/memory?m=${evidence.memoryId}`} className="text-ui text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg underline-offset-2">
             Open the note in Memory
           </Link>
         </DialogContent>
@@ -27,7 +27,7 @@ export function EvidenceDialog({ projectId, evidence, milestones, onClose }: { p
       {evidence?.type === "milestone" ? <MilestoneEvidence m={milestones.find((x) => x.id === evidence.nodeId) ?? null} /> : null}
       {evidence?.type === "branch_line" || evidence?.type === "file" ? (
         <DialogContent title={evidence.type === "file" ? evidence.path : "A branch line"}>
-          <p className="text-sm text-muted">{evidence.type === "file" ? "A file as a commit changed it." : "Work merged into the main branch, as the history shows it."}</p>
+          <p className="text-ui text-muted">{evidence.type === "file" ? "A file as a commit changed it." : "Work merged into the main branch, as the history shows it."}</p>
         </DialogContent>
       ) : null}
     </Dialog>
@@ -40,7 +40,7 @@ function CommitEvidence({ projectId, sha }: { projectId: string; sha: string }) 
   if (q.isError)
     return (
       <DialogContent title={`Commit ${sha.slice(0, 7)}`}>
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-ui text-danger">
           Couldn't load this commit. It may no longer be in the collected history.
         </p>
       </DialogContent>
@@ -56,10 +56,10 @@ function CommitEvidence({ projectId, sha }: { projectId: string; sha: string }) 
     );
   return (
     <DialogContent wide title={d.commit.subject} description={`${d.commit.person ?? "Unknown author"} · ${timeAgo(d.commit.authoredAt)} · ${sha.slice(0, 12)}`}>
-      {!d.commit.reachable ? <p className="mb-3 text-[13px] text-signal">No branch or tag reaches this commit any more.</p> : null}
-      {d.commit.body ? <p className="whitespace-pre-wrap text-sm leading-relaxed">{d.commit.body}</p> : <p className="text-sm text-muted">The message has no body.</p>}
-      <h4 className="mt-4 text-[13px] font-medium">{`Files (${d.files.length})`}</h4>
-      <ul className="mt-1 max-h-48 overflow-y-auto font-mono text-[12px] text-muted">
+      {!d.commit.reachable ? <p className="mb-3 text-meta text-signal">No branch or tag reaches this commit any more.</p> : null}
+      {d.commit.body ? <p className="whitespace-pre-wrap text-ui leading-relaxed">{d.commit.body}</p> : <p className="text-ui text-muted">The message has no body.</p>}
+      <h4 className="mt-4 text-meta font-medium">{`Files (${d.files.length})`}</h4>
+      <ul className="mt-1 max-h-48 overflow-y-auto font-mono text-micro text-muted">
         {d.files.map((f) => (
           <li key={f.path} className="truncate py-0.5">
             {f.path}
@@ -76,7 +76,7 @@ function DocEvidence({ projectId, path, blob }: { projectId: string; path: strin
   return (
     <DialogContent wide title={path} description={d && !d.current ? "This doc has changed since; this is the text the answer saw." : undefined}>
       {q.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-ui text-danger">
           Couldn't read this version of the doc.
         </p>
       ) : !d ? (
@@ -86,8 +86,8 @@ function DocEvidence({ projectId, path, blob }: { projectId: string; path: strin
         </div>
       ) : (
         <>
-          <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-control border border-line bg-canvas p-3 font-mono text-[12px] leading-relaxed">{d.text}</pre>
-          {d.truncated ? <p className="mt-2 text-[12px] text-faint">Long doc: the rest is in the repository.</p> : null}
+          <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-control border border-line bg-canvas p-3 font-mono text-micro leading-relaxed">{d.text}</pre>
+          {d.truncated ? <p className="mt-2 text-micro text-faint">Long doc: the rest is in the repository.</p> : null}
         </>
       )}
     </DialogContent>
@@ -100,7 +100,7 @@ function FactEvidence({ projectId, name }: { projectId: string; name: keyof type
   return (
     <DialogContent title={FACT_NAMES[name]} description="Buddy counts these from the collected history (commits a branch or tag reaches). This is the history as collected now, which may have grown since the answer.">
       {q.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-ui text-danger">
           Couldn't work out the counts.
         </p>
       ) : !q.data ? (
@@ -118,7 +118,7 @@ function FactEvidence({ projectId, name }: { projectId: string; name: keyof type
 }
 
 function HistoryCounts({ f }: { f: HistoryFacts }) {
-  if (f.commits === 0 || !f.firstAt) return <p className="text-sm text-muted">No commit a branch or tag reaches.</p>;
+  if (f.commits === 0 || !f.firstAt) return <p className="text-ui text-muted">No commit a branch or tag reaches.</p>;
   const lines = [
     `${plural(f.commits, "commit")} by ${plural(f.people, "person", "people")}${f.bots > 0 ? ` and ${plural(f.bots, "bot")}` : ""}, ${span(f.firstAt, f.lastAt)}.`,
     f.merges > 0 ? `${plural(f.merges, "merge commit")}: ${f.mergesByYear.map((y) => `${y.year}: ${formatNumber(y.merges)}`).join(", ")}.` : "No merge commits.",
@@ -126,7 +126,7 @@ function HistoryCounts({ f }: { f: HistoryFacts }) {
     f.latestTag ? `${plural(f.tags, "tag")}, the latest ${f.latestTag.name} (${day(f.latestTag.at)}).` : "No tags.",
   ];
   return (
-    <ul className="space-y-1.5 text-sm">
+    <ul className="space-y-1.5 text-ui">
       {lines.map((l) => (
         <li key={l}>{l}</li>
       ))}
@@ -135,11 +135,11 @@ function HistoryCounts({ f }: { f: HistoryFacts }) {
 }
 
 function PeopleByCommits({ f }: { f: HistoryFacts }) {
-  if (f.contributors.length === 0) return <p className="text-sm text-muted">No commit author is known.</p>;
+  if (f.contributors.length === 0) return <p className="text-ui text-muted">No commit author is known.</p>;
   return (
     <>
-      <table className="w-full text-left text-[13px]">
-        <thead className="text-[12px] text-muted">
+      <table className="w-full text-left text-meta">
+        <thead className="text-micro text-muted">
           <tr>
             <th className="py-1 font-normal">Person</th>
             <th className="py-1 text-right font-normal">Commits</th>
@@ -156,7 +156,7 @@ function PeopleByCommits({ f }: { f: HistoryFacts }) {
           ))}
         </tbody>
       </table>
-      {f.contributorsLeftOut > 0 ? <p className="mt-2 text-[12px] text-faint">{`And ${plural(f.contributorsLeftOut, "more person", "more people")}.`}</p> : null}
+      {f.contributorsLeftOut > 0 ? <p className="mt-2 text-micro text-faint">{`And ${plural(f.contributorsLeftOut, "more person", "more people")}.`}</p> : null}
     </>
   );
 }
@@ -166,15 +166,15 @@ function MilestoneEvidence({ m }: { m: MilestoneCandidate | null }) {
   if (!m)
     return (
       <DialogContent title="A milestone candidate">
-        <p className="text-sm text-muted">It is no longer among the milestone candidates; the history was collected again since.</p>
+        <p className="text-ui text-muted">It is no longer among the milestone candidates; the history was collected again since.</p>
       </DialogContent>
     );
   return (
     <DialogContent title={`Milestone candidate #${m.index}`} description={`${span(m.startedAt, m.ongoing ? null : m.endedAt)}, ${plural(m.commits, "commit")}`}>
-      <p className="text-sm">
+      <p className="text-ui">
         From <span className="text-muted">{m.from.subject}</span>
       </p>
-      <p className="mt-1 text-sm">
+      <p className="mt-1 text-ui">
         To <span className="text-muted">{m.to.subject}</span>
       </p>
     </DialogContent>

@@ -54,14 +54,14 @@ export function InsightView({
   return (
     <div className="space-y-5">
       {insight.stale ? (
-        <p className="flex gap-2 rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-[13px] text-signal">
+        <p className="flex gap-2 rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-meta text-signal">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
           <span>Out of date: {insight.stale}</span>
         </p>
       ) : null}
 
       {insight.claims.length === 0 ? (
-        <p className="text-sm text-muted">No claim held up against its evidence, so nothing is stated here.</p>
+        <p className="text-ui text-muted">No claim held up against its evidence, so nothing is stated here.</p>
       ) : (
         <ol className="space-y-4">
           {insight.claims.map((claim, i) => (
@@ -72,8 +72,8 @@ export function InsightView({
 
       {insight.cannotTell.length > 0 ? (
         <div>
-          <h4 className="text-[13px] font-medium">What the evidence doesn't establish</h4>
-          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[13px] text-muted">
+          <h4 className="text-meta font-medium">What the evidence doesn't establish</h4>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-meta text-muted">
             {insight.cannotTell.map((x) => (
               <li key={x}>{x}</li>
             ))}
@@ -82,7 +82,7 @@ export function InsightView({
       ) : null}
 
       {insight.dropped.length > 0 ? (
-        <details className="text-[13px]">
+        <details className="text-meta">
           <summary className="cursor-pointer text-muted hover:text-fg">{`${plural(insight.dropped.length, "claim")} dropped by Buddy`}</summary>
           <ul className="mt-1.5 space-y-1 pl-4">
             {insight.dropped.map((d, i) => (
@@ -94,7 +94,7 @@ export function InsightView({
         </details>
       ) : null}
 
-      <div className="space-y-2 border-t border-line pt-3 text-[12px] text-faint">
+      <div className="space-y-2 border-t border-line pt-3 text-micro text-faint">
         <p>{[insight.model, timeAgo(insight.createdAt), c ? `${(c.ms / 1000).toFixed(1)} s` : null, c ? contextText(c) : null].filter(Boolean).join(" · ")}</p>
         <Review projectId={projectId} insight={insight} />
       </div>
@@ -122,8 +122,8 @@ function ClaimItem({
   const shown = all ? claim.evidence : claim.evidence.slice(0, SHOWN_EVIDENCE);
   return (
     <li className={cn("border-l-2 py-0.5 pl-3 transition-colors", label.edge, highlighted && "rounded-r-control bg-accent-soft")}>
-      <p className="text-sm leading-relaxed">{claim.text}</p>
-      <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
+      <p className="text-ui leading-relaxed">{claim.text}</p>
+      <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-micro">
         <span title={label.help} className="inline-flex items-center gap-1.5 font-medium">
           <span aria-hidden className={cn("size-1.5 rounded-full", label.dot)} />
           {label.text}
@@ -140,8 +140,8 @@ function ClaimItem({
         ) : null}
         <span className="text-muted">{CONFIDENCE[claim.confidence]}</span>
       </p>
-      <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{claim.confidenceReason}</p>
-      {claim.alternativeTo ? <p className="mt-1 text-[12px] text-muted">{`An alternative to: ${claim.alternativeTo}`}</p> : null}
+      <p className="mt-0.5 text-micro leading-relaxed text-muted">{claim.confidenceReason}</p>
+      {claim.alternativeTo ? <p className="mt-1 text-micro text-muted">{`An alternative to: ${claim.alternativeTo}`}</p> : null}
       {claim.evidence.length > 0 ? (
         <ul className="mt-2 space-y-0.5">
           {shown.map((ref, k) => (
@@ -151,7 +151,7 @@ function ClaimItem({
           ))}
           {claim.evidence.length > SHOWN_EVIDENCE && !all ? (
             <li>
-              <button type="button" onClick={() => setAll(true)} className="ml-5 text-[12px] text-fg underline decoration-faint hover:decoration-fg">
+              <button type="button" onClick={() => setAll(true)} className="ml-5 text-micro text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
                 {`Show ${claim.evidence.length - SHOWN_EVIDENCE} more`}
               </button>
             </li>
@@ -164,7 +164,7 @@ function ClaimItem({
 
 function EvidenceRow({ evidence, milestones, commits, onOpen }: { evidence: EvidenceRef; milestones: MilestoneCandidate[]; commits: Map<string, CommitRef>; onOpen: (ref: EvidenceRef) => void }) {
   const Icon = ICONS[evidence.type];
-  const base = "flex w-full min-w-0 items-baseline gap-1.5 rounded-control px-1 py-0.5 text-left text-[12px] text-muted transition-colors hover:bg-raised hover:text-fg";
+  const base = "flex w-full min-w-0 items-baseline gap-1.5 rounded-control px-1 py-0.5 text-left text-micro text-muted transition-colors hover:bg-raised hover:text-fg";
   const icon = <Icon aria-hidden className="size-3 shrink-0 translate-y-0.5" />;
   if (evidence.type === "commit") {
     const ref = commits.get(evidence.sha);

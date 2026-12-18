@@ -29,8 +29,8 @@ function Content({ projectId }: { projectId: string }) {
   const s = state.data;
   return (
     <>
-      <PageHeader title="History" description="How this project came to be: what Git records, and what a model you choose reads in it." />
-      <div className="max-w-7xl px-6 py-8 lg:px-10">
+      <PageHeader title="History" description="How this project came to be: what Git records, and what a model you choose reads in it." className="max-w-[1440px]" />
+      <div className="max-w-[1440px] px-4 pb-16 pt-1 sm:px-6 lg:px-10">
         {state.isError ? (
           <State
             tone="danger"
@@ -75,7 +75,7 @@ function NotCollected({ projectId }: { projectId: string }) {
             Collect the history
           </Button>
           {update.isError ? (
-            <p role="alert" className="text-[13px] text-danger">
+            <p role="alert" className="text-meta text-danger">
               {errorText(update.error, "That didn't start. Try again.")}
             </p>
           ) : null}
@@ -138,17 +138,17 @@ function Collected({ projectId, s }: { projectId: string; s: IntelligenceState }
   const since = list[0]?.startedAt ?? activity.data?.from ?? null;
 
   return (
-    <div className="space-y-10">
-      <section aria-label="The record" className="space-y-5">
+    <div className="space-y-5">
+      <section aria-label="The record" className="space-y-5 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
         <div className="space-y-1">
-          <p className="text-[15px] font-medium tracking-tight">{`${plural(c.commits, "commit")} by ${plural(c.people, "contributor")}${since ? ` since ${day(since)}` : ""}.`}</p>
-          <p className="text-[13px] text-muted">
+          <p className="text-section font-semibold">{`${plural(c.commits, "commit")} by ${plural(c.people, "contributor")}${since ? ` since ${day(since)}` : ""}.`}</p>
+          <p className="text-meta text-muted">
             {`${recordDetails(c)} Collected ${timeAgo(c.asOf)}.`}
             {s.collection.lastRun?.status === "running" ? <span className="ml-2 text-faint">Reading new commits…</span> : null}
           </p>
-          {c.shallow ? <p className="text-[13px] text-signal">This is a shallow clone: older history isn't on this computer, so the story starts where the clone does.</p> : null}
+          {c.shallow ? <p className="text-meta text-signal">This is a shallow clone: older history isn't on this computer, so the story starts where the clone does.</p> : null}
           {s.collection.limits.length > 0 ? (
-            <details className="text-[13px] text-muted">
+            <details className="text-meta text-muted">
               <summary className="cursor-pointer hover:text-fg">{`What this history can't show (${s.collection.limits.length})`}</summary>
               <ul className="mt-1 list-disc space-y-0.5 pl-5">
                 {s.collection.limits.map((l) => (
@@ -159,7 +159,7 @@ function Collected({ projectId, s }: { projectId: string; s: IntelligenceState }
           ) : null}
         </div>
         {activity.isError ? (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-ui text-danger">
             Couldn't load the commit activity.
           </p>
         ) : !activity.data ? (
@@ -172,15 +172,18 @@ function Collected({ projectId, s }: { projectId: string; s: IntelligenceState }
         )}
       </section>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 xl:grid-cols-[minmax(0,1fr)_30rem]">
-        <section aria-labelledby="developed-heading">
-          <h2 id="developed-heading" className="text-[15px] font-semibold tracking-tight">
-            How it developed
-          </h2>
-          <p className="mt-1 text-[13px] text-muted">Stretches of the main branch, cut by rules at tags, version changes and long pauses: candidates for milestones, not confirmed ones.</p>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_30rem]">
+        <section aria-labelledby="developed-heading" className="rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 id="developed-heading" className="text-section font-semibold">
+              How it developed
+            </h2>
+            <span className="rounded-full border border-dashed border-edge px-2 text-micro leading-5 text-muted">Candidates, not confirmed</span>
+          </div>
+          <p className="mt-1 text-meta text-muted">Stretches of the main branch, cut by rules at tags, version changes and long pauses: candidates for milestones, not confirmed ones.</p>
           <div className="mt-4">
             {milestones.isError ? (
-              <p role="alert" className="text-sm text-danger">
+              <p role="alert" className="text-ui text-danger">
                 Couldn't load the milestones.
               </p>
             ) : !milestones.data ? (
@@ -190,7 +193,7 @@ function Collected({ projectId, s }: { projectId: string; s: IntelligenceState }
               </div>
             ) : (
               <>
-                {list.length === 0 ? <p className="mb-4 text-sm text-muted">No milestone candidates: there is no main branch with history to cut.</p> : null}
+                {list.length === 0 ? <p className="mb-4 text-ui text-muted">No milestone candidates: there is no main branch with history to cut.</p> : null}
                 <Timeline projectId={projectId} milestones={list} branches={branches.data} mainBranch={c.defaultBranch?.replace(/^refs\/heads\//, "") ?? null} selected={selected} onSelect={toggle} citedBy={citedBy} />
               </>
             )}

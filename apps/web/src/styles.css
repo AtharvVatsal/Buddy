@@ -1,34 +1,49 @@
 @import "tailwindcss";
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource/commit-mono/400.css";
+@import "@fontsource/commit-mono/500.css";
 
 /*
  * Design tokens. Dark-first (D-011); a light theme would redefine these
  * variables under a `.light` class without touching components.
+ *
+ * Colour jobs: signal = something needs you (and is worth a look); accent = selection, focus and the active
+ * item, in the same yellow, never decoration; primary = the ordinary main button, off-white so that yellow
+ * keeps meaning "needs you"; ok = confirmed or healthy; danger = failed, errors and destructive actions.
+ * Every text colour is at least 4.5:1 on canvas, bar, surface and raised.
  */
 @theme {
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --font-sans: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Commit Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
 
-  --color-canvas: #0a0f1f;
-  --color-surface: #10172b;
-  --color-raised: #172037;
-  --color-line: #1f2942;
-  --color-line-strong: #2d3a5c;
+  --color-canvas: #1b1a12;
+  --color-bar: #15140d;
+  --color-surface: #201f16;
+  --color-raised: #25231a;
+  --color-line: #36332a;
+  --color-line-strong: #4a4637;
 
-  --color-fg: #e4e8f4;
-  --color-muted: #8590ae;
-  --color-faint: #5d6888;
+  --color-fg: #f4f0dc;
+  --color-muted: #bcb698;
+  --color-faint: #9a9577;
 
-  --color-accent: #8e7cff;
-  --color-accent-strong: #a597ff;
-  --color-accent-soft: #8e7cff1f;
-  --color-teal: #3ccfbf;
-  --color-teal-soft: #3ccfbf1c;
-  --color-warn: #f0b24a;
-  --color-warn-soft: #f0b24a1c;
-  --color-danger: #ef7686;
-  --color-danger-soft: #ef76861c;
+  --color-signal: #ffdf4f;
+  --color-signal-soft: #ffdf4f1a;
+  --color-signal-ink: #17140c;
+  --color-accent: #ffdf4f;
+  --color-accent-strong: #ffe97f;
+  --color-accent-soft: #ffdf4f1f;
+  --color-primary: #f4f0dc;
+  --color-primary-strong: #ffffff;
+  --color-ok: #9fd39a;
+  --color-ok-soft: #9fd39a1c;
+  --color-danger: #ff8a5c;
+  --color-danger-soft: #ff8a5c1c;
+  /* Old names, kept until every use is mapped by meaning (removed in the next step). */
+  --color-warn: #ffdf4f;
+  --color-warn-soft: #ffdf4f1a;
+  --color-teal: #9fd39a;
+  --color-teal-soft: #9fd39a1c;
 
   /* Categorical series (language bar). Fills only; every segment is also labelled in text. */
   --color-chart-1: #8e7cff;
@@ -38,8 +53,8 @@
   --color-chart-5: #e58bd0;
   --color-chart-other: #4a5578;
 
-  --radius-control: 8px;
-  --radius-panel: 12px;
+  --radius-control: 4px;
+  --radius-panel: 8px;
 
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
   @keyframes shimmer {
@@ -77,11 +92,10 @@
     background: var(--color-canvas);
     color: var(--color-fg);
     font-family: var(--font-sans);
-    font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
-  body { min-height: 100vh; margin: 0; }
+  body { min-height: 100vh; margin: 0; font-size: 15px; line-height: 1.5; }
   ::selection { background: var(--color-accent-soft); color: var(--color-fg); }
 
   :focus-visible {

@@ -6,6 +6,7 @@ export const architectureKeys = {
   all: (projectId: string) => ["projects", projectId, "architecture"] as const,
   /** The overview (scope null) or the inside of a folder: its newest diagram, or the kept one asked for. */
   state: (projectId: string, scope: string | null, view: string | null = null) => ["projects", projectId, "architecture", scope ?? "", view ?? ""] as const,
+  traces: (projectId: string, viewId: string) => ["projects", projectId, "architecture", "traces", viewId] as const,
   compare: (projectId: string, from: string, to: string) => ["projects", projectId, "architecture", "compare", from, to] as const,
   profile: (projectId: string, path: string) => ["projects", projectId, "architecture-profile", path] as const,
 };
@@ -40,6 +41,32 @@ export function useDeleteArchitectureView(projectId: string) {
   return useMutation({
     mutationFn: (viewId: string) => api.deleteArchitectureView(projectId, viewId),
     onSuccess: () => qc.invalidateQueries({ queryKey: architectureKeys.all(projectId) }),
+  });
+}
+
+/** The flows traced on one diagram; polls while one is being traced, as making a diagram does. */
+export function useTraces(projectId: string, viewId: string) {
+  return useQuery({
+    queryKey: architectureKeys.traces(projectId, viewId),
+    queryFn: () => api.traces(projectId, viewId),
+    refetchInterval: (query) => (query.state.data?.generating ? 2_000 : false),
+    retry: false,
+  });
+}
+
+export function useTraceFlow(projectId: string, viewId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (question: string) => api.traceFlow(projectId, viewId, question),
+    onSuccess: (state) => qc.setQueryData(architectureKeys.traces(projectId, viewId), state),
+  });
+}
+
+export function useDeleteTrace(projectId: string, viewId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (traceId: string) => api.deleteTrace(projectId, traceId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: architectureKeys.traces(projectId, viewId) }),
   });
 }
 

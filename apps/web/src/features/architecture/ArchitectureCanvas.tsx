@@ -92,13 +92,15 @@ interface Props {
   onUp?: () => void;
   /** While comparing with an older diagram: what was added, renamed or removed, and which dependencies came or went. */
   marks?: CompareMarks;
+  /** A traced flow: the components it passes through, and the arrows it follows with their step numbers. */
+  lit?: { nodes: Set<string>; edges: Map<string, number[]> };
 }
 
 /**
  * The diagram as SVG in the app's own colours. Arrows the imports show are solid teal; arrows only the model drew are
  * dashed and grey. Selecting a component lights its arrows and dims the rest.
  */
-export function ArchitectureCanvas({ diagram, layout, selected, onSelect, interactive = true, onOpen, onUp, marks }: Props) {
+export function ArchitectureCanvas({ diagram, layout, selected, onSelect, interactive = true, onOpen, onUp, marks, lit }: Props) {
   const groupLabel = new Map(diagram.groups.map((g) => [g.id, g.label]));
   const groupIndex = new Map(diagram.groups.map((g, i) => [g.id, i]));
   const touches = (from: string, to: string) => selected !== null && (from === selected || to === selected);
@@ -146,11 +148,15 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
         {layout.edges.map((l) => {
           const e = byEdge.get(`${l.from}>${l.to}`);
           if (!e || l.points.length < 2) return null;
-          const lit = touches(l.from, l.to);
-          const dim = selected !== null && !lit;
+          const steps = lit?.edges.get(`${l.from}>${l.to}`);
+          const active = touches(l.from, l.to) || steps !== undefined;
+          const dim = (selected !== null || lit !== undefined) && !active;
           const mark = marks?.edges.get(`${l.from}>${l.to}`);
-          const kind = lit ? "active" : mark === "lost" ? "lost" : e.origin;
-          const stroke = lit ? "var(--color-accent-strong)" : mark === "lost" ? "var(--color-danger)" : e.origin === "detected" ? "var(--color-teal)" : "var(--color-faint)";
+          const kind = active ? "active" : mark === "lost" ? "lost" : e.origin;
+          const stroke = active ? "var(--color-accent-strong)" : mark === "lost" ? "var(--color-danger)" : e.origin === "detected" ? "var(--color-teal)" : "var(--color-faint)";
+          // the step numbers sit where the arrow's label would, or halfway along it
+          const badgeAt = l.labelAt ?? l.points[Math.floor(l.points.length / 2)]!;
+          const badge = steps?.join(", ");
           return (
             <g key={`${l.from}>${l.to}`} data-edge={`${l.from}>${l.to}`} opacity={dim ? 0.18 : 1}>
               <path
@@ -159,13 +165,20 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
                 stroke={stroke}
                 strokeWidth={mark === "gained" ? 2.6 : e.origin === "detected" ? Math.min(2.6, 1.3 + Math.log2(Math.max(1, e.imports)) / 3) : 1.3}
                 strokeDasharray={mark === "lost" ? "4 3" : e.origin === "inferred" ? "5 4" : undefined}
-                opacity={lit || mark ? 1 : e.origin === "detected" ? 0.75 : 0.85}
+                opacity={active || mark ? 1 : e.origin === "detected" ? 0.75 : 0.85}
                 markerEnd={`url(#arch-arrow-${kind})`}
               />
-              {e.label && l.labelAt ? (
+              {badge ? (
+                <g>
+                  <rect x={badgeAt.x - (textWidth(badge, 11) + 12) / 2} y={badgeAt.y - 10} width={textWidth(badge, 11) + 12} height={20} rx={10} fill="var(--color-accent-strong)" />
+                  <text x={badgeAt.x} y={badgeAt.y + 4} fontSize={11} fontWeight={700} textAnchor="middle" fill="var(--color-canvas)">
+                    {badge}
+                  </text>
+                </g>
+              ) : e.label && l.labelAt ? (
                 <g>
                   <rect x={l.labelAt.x - (textWidth(e.label, 11.5) + 10) / 2} y={l.labelAt.y - 9} width={textWidth(e.label, 11.5) + 10} height={18} rx={4} fill="var(--color-canvas)" opacity={0.92} />
-                  <text x={l.labelAt.x} y={l.labelAt.y + 4} fontSize={11.5} textAnchor="middle" fill={lit ? "var(--color-fg)" : "var(--color-muted)"}>
+                  <text x={l.labelAt.x} y={l.labelAt.y + 4} fontSize={11.5} textAnchor="middle" fill={active ? "var(--color-fg)" : "var(--color-muted)"}>
                     {e.label}
                   </text>
                 </g>
@@ -179,7 +192,8 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
         const b = layout.nodes.get(n.id)!;
         const isSelected = selected === n.id;
         const Icon = KIND_ICONS[n.kind];
-        const dim = selected !== null && !isSelected && !diagram.edges.some((e) => touches(e.from, e.to) && (e.from === n.id || e.to === n.id));
+        const dim =
+          (selected !== null && !isSelected && !diagram.edges.some((e) => touches(e.from, e.to) && (e.from === n.id || e.to === n.id))) || (lit !== undefined && !isSelected && !lit.nodes.has(n.id));
         const neighbour = n.role === "neighbour";
         const hue = !neighbour && n.group !== null && groupIndex.has(n.group) ? groupHue(groupIndex.get(n.group)!) : null;
         const mark = marks?.nodes.get(n.id);

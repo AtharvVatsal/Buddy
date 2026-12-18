@@ -16,6 +16,8 @@ interface Props {
   onOpen?: (node: ArchitectureNode) => void;
   /** Shows a component's code: a file in the inspector, a folder in Files and structure. */
   onOpenCode?: (node: ArchitectureNode) => void;
+  /** Shown instead of what the diagram is about while nothing is selected: a traced flow. */
+  instead?: React.ReactNode;
 }
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -29,11 +31,11 @@ export function originText(e: ArchitectureEdge): string {
 }
 
 /** The panel beside the diagram: what it is and how it was made, or the selected component and its arrows. */
-export function Details({ projectId, diagram, selected, onSelect, onOpenFile, onOpen, onOpenCode }: Props) {
+export function Details({ projectId, diagram, selected, onSelect, onOpenFile, onOpen, onOpenCode, instead }: Props) {
   const node = selected ? diagram.nodes.find((n) => n.id === selected) : undefined;
   return (
     <aside aria-label="Diagram details" className="min-w-0 space-y-5 text-[13px] leading-relaxed [overflow-wrap:anywhere]">
-      {node ? <Component projectId={projectId} diagram={diagram} id={node.id} onSelect={onSelect} onOpenFile={onOpenFile} onOpen={onOpen} onOpenCode={onOpenCode} /> : <About diagram={diagram} />}
+      {node ? <Component projectId={projectId} diagram={diagram} id={node.id} onSelect={onSelect} onOpenFile={onOpenFile} onOpen={onOpen} onOpenCode={onOpenCode} /> : (instead ?? <About diagram={diagram} />)}
     </aside>
   );
 }

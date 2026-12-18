@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { toMermaid } from "@buddy/shared";
-import { architectureState, makeArchitectureDiagram, makeFakeArchitecture, makeStoreLevel, makeStoreProfile, viewSummary } from "@/test/fakeArchitecture";
+import { architectureState, makeArchitectureDiagram, makeFakeArchitecture, makeStoreLevel, makeStoreProfile, makeTrace, traceState, viewSummary } from "@/test/fakeArchitecture";
 import { completedRun, fakeApi, project, renderApp } from "@/test/fakeApi";
 
 const open = (architecture = makeFakeArchitecture(), route = "/codebase") => {
@@ -382,5 +382,106 @@ describe("kept diagrams", () => {
     expect(screen.queryByRole("combobox", { name: "Diagram shown" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Compare with an older diagram" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete this diagram" })).toBeInTheDocument();
+  });
+});
+
+describe("tracing a flow", () => {
+  const flows = () => screen.getByRole("region", { name: "Trace a flow" });
+  const edgeOf = (d: HTMLElement, key: string) => d.querySelector(`[data-edge="${key}"]`)!;
+
+  it("traces a flow and lights its path on the diagram", async () => {
+    const user = userEvent.setup();
+    const api = open(makeFakeArchitecture({ traced: traceState({ traces: [makeTrace()] }) }));
+    const canvas = await diagram();
+    await user.type(within(flows()).getByRole("textbox", { name: "Question about a flow" }), "How is an order saved?");
+    await user.click(within(flows()).getByRole("button", { name: "Trace" }));
+    expect(api.calls.find((c) => c.method === "POST" && c.url.endsWith("/views/d1/traces"))!.body).toEqual({ question: "How is an order saved?" });
+    await user.click(await within(flows()).findByRole("button", { name: "How is an order saved?" }));
+
+    expect(within(details()).getByRole("heading", { name: "How is an order saved?" })).toBeInTheDocument();
+    expect(edgeOf(canvas, "api>store").querySelector("path")).toHaveAttribute("stroke", "var(--color-accent-strong)");
+    expect(edgeOf(canvas, "api>store")).toHaveTextContent("2");
+    expect(edgeOf(canvas, "web>api")).toHaveTextContent("1");
+    expect(edgeOf(canvas, "api>stripe")).toHaveAttribute("opacity", "0.18");
+    expect(canvas.querySelector('[data-node="stripe"]')).toHaveAttribute("opacity", "0.45");
+    expect(canvas.querySelector('[data-node="store"]')).toHaveAttribute("opacity", "1");
+
+    await user.click(within(details()).getByRole("button", { name: "Close the flow" }));
+    expect(within(details()).getByText("In the model's words")).toBeInTheDocument();
+    expect(canvas.querySelector('[data-node="stripe"]')).toHaveAttribute("opacity", "1");
+
+    await user.click(within(flows()).getByRole("button", { name: "How is an order saved?" }));
+    await user.click(within(canvas).getByRole("button", { name: /^Order store/ }));
+    await user.keyboard("{Escape}");
+    expect(within(details()).getByRole("heading", { name: "How is an order saved?" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(within(details()).getByText("In the model's words")).toBeInTheDocument();
+  });
+
+  it("shows each step's origin, with the evidence to open", async () => {
+    const user = userEvent.setup();
+    const evidence = [{ from: "api/routes.ts", to: "store/orders.ts", package: false }];
+    const steps = [
+      { from: "api", to: "store", what: "saves the order", origin: "detected" as const, reverse: false, imports: 2, evidence },
+      { from: "web", to: "api", what: "sends the order", origin: "inferred" as const, reverse: false, imports: 0, evidence: [] },
+      { from: "store", to: "api", what: "confirms it", origin: "inferred" as const, reverse: true, imports: 2, evidence },
+      { from: "store", to: "store", what: "checks stock", origin: "inside" as const, reverse: false, imports: 0, evidence: [] },
+    ];
+    open(makeFakeArchitecture({ traces: { d1: traceState({ traces: [makeTrace({ steps })] }) } }));
+    await diagram();
+    await user.click(await within(flows()).findByRole("button", { name: "How is an order saved?" }));
+    const list = within(details()).getByRole("list", { name: "Steps" });
+    const items = within(list).getAllByRole("listitem").filter((li) => li.parentElement === list);
+    expect(items.map((li) => li.querySelector("[data-origin]")!.textContent)).toEqual(["Found in the code: 2 imports", "Inferred, not in the code", "Inferred: the code shows the reverse", "Inside Order store"]);
+    expect(items[0]).toHaveTextContent("HTTP API → Order store");
+    expect(items[0]).toHaveTextContent("saves the order");
+    await user.click(within(items[0]!).getByRole("button", { name: "api/routes.ts" }));
+    expect(await screen.findByRole("dialog", { name: "api/routes.ts" })).toBeInTheDocument();
+  });
+
+  it("says a flow can't be traced with AI reasoning off", async () => {
+    const off = "AI reasoning is switched off. Switch it on in Settings to trace a flow.";
+    open(makeFakeArchitecture({ traces: { d1: traceState({ blocked: off }) } }));
+    await diagram();
+    expect(await within(flows()).findByText(off)).toBeInTheDocument();
+    expect(within(flows()).getByRole("button", { name: "Trace" })).toBeDisabled();
+  });
+
+  it("says flows are traced on the newest diagram when an older one is shown", async () => {
+    const newest = viewSummary("d1", 2);
+    const older = viewSummary("d0", 72);
+    const kept = architectureState({ diagram: makeArchitectureDiagram({ id: "d0", createdAt: older.createdAt }), views: [newest, older] });
+    open(makeFakeArchitecture({ state: architectureState({ views: [newest, older] }), kept: { d0: kept }, traces: { d0: traceState({ blocked: "Flows are traced on the newest diagram of this level." }) } }), "/codebase?diagram=d0");
+    await diagram();
+    expect(await within(flows()).findByText("Flows are traced on the newest diagram of this level.")).toBeInTheDocument();
+    expect(within(flows()).getByRole("button", { name: "Trace" })).toBeDisabled();
+  });
+
+  it("deletes a traced flow after asking", async () => {
+    const user = userEvent.setup();
+    const api = open(makeFakeArchitecture({ traces: { d1: traceState({ traces: [makeTrace()] }) } }));
+    await diagram();
+    await user.click(await within(flows()).findByRole("button", { name: 'Delete the flow "How is an order saved?"' }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete this traced flow?" });
+    expect(within(dialog).getByText("The question and its steps are deleted for good. This can't be undone.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Delete flow" }));
+    await waitFor(() => expect(within(flows()).queryByRole("button", { name: "How is an order saved?" })).not.toBeInTheDocument());
+    expect(api.calls.filter((c) => c.method === "DELETE").map((c) => c.url)).toEqual([expect.stringMatching(/\/architecture\/traces\/t1$/)]);
+  });
+
+  it("shows what was left out, what the diagram can't show, and when the steps may be out of date", async () => {
+    const user = userEvent.setup();
+    const trace = makeTrace({
+      dropped: [`"Payments" isn't a component of this diagram, so the step "charges the card" was left out.`],
+      cannotTell: "The diagram doesn't show retries.",
+      stale: "Its diagram is out of date: HTTP API no longer imports Order store.",
+    });
+    open(makeFakeArchitecture({ traces: { d1: traceState({ traces: [trace] }) } }));
+    await diagram();
+    await user.click(await within(flows()).findByRole("button", { name: "How is an order saved?" }));
+    const panel = details();
+    expect(within(panel).getByRole("list", { name: "Left out" })).toHaveTextContent(`"Payments" isn't a component of this diagram`);
+    expect(within(panel).getByText("What the diagram can't show: The diagram doesn't show retries.")).toBeInTheDocument();
+    expect(within(panel).getByText("Its diagram is out of date: HTTP API no longer imports Order store.")).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import type { ArchitectureComparison, ArchitectureDiagram, ArchitectureState, ArchitectureViewSummary, ComponentProfile } from "@buddy/shared";
+import type { ArchitectureComparison, ArchitectureDiagram, ArchitectureState, ArchitectureTrace, ArchitectureViewSummary, ComponentProfile, TraceState } from "@buddy/shared";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -106,6 +106,39 @@ export function makeStoreProfile(over: Partial<ComponentProfile> = {}): Componen
   };
 }
 
+/** A flow traced on the overview: the HTTP API saving an order, found in the code. */
+export function makeTrace(over: Partial<ArchitectureTrace> = {}): ArchitectureTrace {
+  return {
+    id: "t1",
+    viewId: "d1",
+    question: "How is an order saved?",
+    createdAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+    model: "mistral:latest",
+    steps: [
+      { from: "web", to: "api", what: "sends the order", origin: "inferred", reverse: false, imports: 0, evidence: [] },
+      {
+        from: "api",
+        to: "store",
+        what: "saves the order",
+        origin: "detected",
+        reverse: false,
+        imports: 2,
+        evidence: [
+          { from: "api/routes.ts", to: "store/orders.ts", package: false },
+          { from: "api/server.ts", to: "store/db.ts", package: false },
+        ],
+      },
+    ],
+    dropped: [],
+    cannotTell: null,
+    stale: null,
+    context: { local: true, components: 5, withheld: 0, attempts: 1 },
+    ...over,
+  };
+}
+
+export const traceState = (over: Partial<TraceState> = {}): TraceState => ({ traces: [], generating: null, failure: null, blocked: null, ...over });
+
 /** A kept diagram as the picker lists it. */
 export const viewSummary = (id: string, hoursAgo: number, model: string | null = "mistral:latest"): ArchitectureViewSummary => ({
   id,
@@ -131,13 +164,17 @@ export interface FakeArchitecture {
   afterDelete: Record<string, ArchitectureState>;
   /** What GET /architecture/compare answers, by "<from>><to>". */
   comparisons: Record<string, ArchitectureComparison>;
+  /** What GET …/views/<id>/traces answers, by diagram id; a diagram not listed has no flows yet. */
+  traces: Record<string, TraceState>;
+  /** What a POST of a question answers with (202) and keeps: by default the diagram's flows, with one being traced. */
+  traced: TraceState | null;
 }
 
-export const makeFakeArchitecture = (over: Partial<FakeArchitecture> = {}): FakeArchitecture => ({ state: architectureState(), profiles: { store: makeStoreProfile() }, levels: {}, drawn: {}, startError: null, kept: {}, afterDelete: {}, comparisons: {}, ...over });
+export const makeFakeArchitecture = (over: Partial<FakeArchitecture> = {}): FakeArchitecture => ({ state: architectureState(), profiles: { store: makeStoreProfile() }, levels: {}, drawn: {}, startError: null, kept: {}, afterDelete: {}, comparisons: {}, traces: {}, traced: null, ...over });
 
 const gone = (message = "That diagram isn't kept any more.") => json({ error: { code: "not_found", message } }, 404);
 
-export function architectureRoute(url: string, method: string, body: { path?: string } | undefined, a: FakeArchitecture): Response | null {
+export function architectureRoute(url: string, method: string, body: { path?: string; question?: string } | undefined, a: FakeArchitecture): Response | null {
   const u = new URL(url, "http://buddy.test");
   if (/^\/api\/projects\/[^/]+\/architecture\/profile$/.test(u.pathname)) {
     const path = u.searchParams.get("path") ?? "";
@@ -150,6 +187,23 @@ export function architectureRoute(url: string, method: string, body: { path?: st
     if (!after) return gone();
     if (after.scope === null) a.state = after;
     else a.levels[after.scope] = after;
+    return new Response(null, { status: 204 });
+  }
+  const flows = /^\/api\/projects\/[^/]+\/architecture\/views\/([^/]+)\/traces$/.exec(u.pathname);
+  if (flows) {
+    const view = decodeURIComponent(flows[1]!);
+    const now = a.traces[view] ?? traceState();
+    if (method === "GET") return json(now);
+    const question = (body as { question?: string } | undefined)?.question ?? "";
+    a.traces[view] = a.traced ?? { ...now, generating: { startedAt: new Date().toISOString(), question }, failure: null };
+    return json(a.traces[view], 202);
+  }
+  const flow = /^\/api\/projects\/[^/]+\/architecture\/traces\/([^/]+)$/.exec(u.pathname);
+  if (flow && method === "DELETE") {
+    const id = decodeURIComponent(flow[1]!);
+    const view = Object.keys(a.traces).find((v) => a.traces[v]!.traces.some((t) => t.id === id));
+    if (!view) return gone("That flow isn't kept any more.");
+    a.traces[view] = { ...a.traces[view]!, traces: a.traces[view]!.traces.filter((t) => t.id !== id) };
     return new Response(null, { status: 204 });
   }
   if (/^\/api\/projects\/[^/]+\/architecture\/compare$/.test(u.pathname)) {

@@ -2,7 +2,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Check, ChevronRight, Copy, Download, GitCompareArrows, Loader2, Network, ServerCrash, Sparkles, Trash2, TriangleAlert, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { toMermaid, type ArchitectureDiagram, type ArchitectureNode, type ArchitectureState, type ArchitectureViewSummary } from "@buddy/shared";
+import { toMermaid, type ArchitectureDiagram, type ArchitectureNode, type ArchitectureState, type ArchitectureTrace, type ArchitectureViewSummary } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,7 +15,9 @@ import { compareMarks, WhatChanged } from "./Compare";
 import { Details } from "./Details";
 import { download, exportName, standaloneSvg, svgToPng } from "./export";
 import { layoutArchitecture } from "./layout";
-import { useArchitecture, useComparison, useDeleteArchitectureView, useGenerateArchitecture } from "./queries";
+import { useArchitecture, useComparison, useDeleteArchitectureView, useGenerateArchitecture, useTraces } from "./queries";
+import { Traces } from "./Traces";
+import { TraceSteps } from "./TraceSteps";
 import { Viewport } from "./Viewport";
 
 interface Props {
@@ -30,6 +32,18 @@ const errorText = (err: unknown) => (err instanceof ApiClientError && err.code !
 
 /** Where a level lives in the address: the overview has no path, a folder's inside has ?path=<folder>. */
 const levelSearch = (path: string | null) => (path === null ? "" : `?${new URLSearchParams({ path })}`);
+
+/** What a traced flow lights on the diagram: the components it passes through, and the arrows it follows by step. */
+function litOf(trace: ArchitectureTrace, diagram: ArchitectureDiagram): { nodes: Set<string>; edges: Map<string, number[]> } {
+  const arrows = new Set(diagram.edges.map((e) => `${e.from}>${e.to}`));
+  const edges = new Map<string, number[]>();
+  trace.steps.forEach((s, i) => {
+    const key = `${s.from}>${s.to}`;
+    // a step with no arrow in its direction (inferred, or against the imports) lights only its components
+    if (s.from !== s.to && arrows.has(key)) edges.set(key, [...(edges.get(key) ?? []), i + 1]);
+  });
+  return { nodes: new Set(trace.steps.flatMap((s) => [s.from, s.to])), edges };
+}
 
 /** "17 Dec, 15:56": when a kept diagram was made, to tell it from the others. */
 const madeOn = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -500,20 +514,26 @@ function WithDiagram({
   const [selected, setSelected] = useState<string | null>(null);
   const [inspect, setInspect] = useState<string | null>(null);
   const [full, setFull] = useState(false);
+  const [flow, setFlow] = useState<string | null>(null);
+  const flows = useTraces(projectId, diagram.id);
+  const chosen = flow !== null ? flows.data?.traces.find((t) => t.id === flow) : undefined;
+  const lit = useMemo(() => (chosen ? litOf(chosen, drawn.diagram) : undefined), [chosen, drawn.diagram]);
   const valid = selected !== null && diagram.nodes.some((n) => n.id === selected) ? selected : null;
 
-  // Escape clears the selection, unless a dialog is open (it closes the dialog instead)
+  // Escape clears the selection, then closes the flow, unless a dialog is open (it closes the dialog instead)
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape" && !full && inspect === null) setSelected(null);
+      if (ev.key !== "Escape" || full || inspect !== null || document.querySelector('[role="dialog"]')) return;
+      if (valid !== null) setSelected(null);
+      else setFlow(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [full, inspect]);
+  }, [full, inspect, valid]);
 
   const view = (className: string, fullScreen: boolean) => (
     <Viewport width={drawn.layout.width} height={drawn.layout.height} label="Architecture diagram" onBackground={() => setSelected(null)} onFullScreen={fullScreen ? undefined : () => setFull(true)} className={className} legend={<Legend comparing={compared !== null} />}>
-      <ArchitectureCanvas diagram={drawn.diagram} layout={drawn.layout} selected={valid} onSelect={setSelected} onOpen={levels.open} onUp={levels.up} {...(compared ? { marks: compared.marks } : {})} />
+      <ArchitectureCanvas diagram={drawn.diagram} layout={drawn.layout} selected={valid} onSelect={setSelected} onOpen={levels.open} onUp={levels.up} {...(compared ? { marks: compared.marks } : {})} {...(lit ? { lit } : {})} />
     </Viewport>
   );
   const navigate = useNavigate();
@@ -525,7 +545,16 @@ function WithDiagram({
   const details = (
     <div className="space-y-4">
       {compared ? <WhatChanged diagram={diagram} diff={comparison.data!} /> : null}
-      <Details projectId={projectId} diagram={diagram} selected={valid} onSelect={setSelected} onOpenFile={setInspect} onOpen={levels.open} onOpenCode={openCode} />
+      <Details
+        projectId={projectId}
+        diagram={diagram}
+        selected={valid}
+        onSelect={setSelected}
+        onOpenFile={setInspect}
+        onOpen={levels.open}
+        onOpenCode={openCode}
+        instead={chosen ? <TraceSteps trace={chosen} diagram={diagram} onOpenFile={setInspect} onSelect={setSelected} onClose={() => setFlow(null)} /> : undefined}
+      />
     </div>
   );
   const place = placeName(s);
@@ -600,6 +629,8 @@ function WithDiagram({
         {view("h-[38rem]", false)}
         {details}
       </div>
+
+      <Traces projectId={projectId} viewId={diagram.id} state={flows.data} loadError={flows.error} chosen={chosen ? chosen.id : null} onChoose={setFlow} />
 
       <FileInspector projectId={projectId} path={inspect} onClose={() => setInspect(null)} />
 

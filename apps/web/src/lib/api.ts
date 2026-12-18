@@ -24,6 +24,7 @@ import {
   AnalysisStatusSchema,
   ArchitectureComparisonSchema,
   ArchitectureStateSchema,
+  TraceStateSchema,
   ComponentProfileSchema,
   FolderListingSchema,
   BackupFileSchema,
@@ -192,6 +193,11 @@ export const api = {
   },
   deleteArchitectureView: (projectId: string, viewId: string) =>
     request(`/projects/${encodeURIComponent(projectId)}/architecture/views/${encodeURIComponent(viewId)}`, z.undefined(), { method: "DELETE" }),
+  traces: (projectId: string, viewId: string) => request(`/projects/${encodeURIComponent(projectId)}/architecture/views/${encodeURIComponent(viewId)}/traces`, TraceStateSchema),
+  traceFlow: (projectId: string, viewId: string, question: string) =>
+    request(`/projects/${encodeURIComponent(projectId)}/architecture/views/${encodeURIComponent(viewId)}/traces`, TraceStateSchema, { method: "POST", body: JSON.stringify({ question }) }),
+  deleteTrace: (projectId: string, traceId: string) =>
+    request(`/projects/${encodeURIComponent(projectId)}/architecture/traces/${encodeURIComponent(traceId)}`, z.undefined(), { method: "DELETE" }),
   compareArchitecture: (projectId: string, from: string, to: string) =>
     request(`/projects/${encodeURIComponent(projectId)}/architecture/compare?${new URLSearchParams({ from, to })}`, ArchitectureComparisonSchema),
   generateArchitecture: (projectId: string, input: { path: string | null; instructions: string | null }) =>

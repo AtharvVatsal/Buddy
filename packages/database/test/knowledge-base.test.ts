@@ -83,6 +83,13 @@ describe("the Knowledge Base tables", () => {
     for (const t of KB_TABLES) expect(names, t).toContain(t);
   });
 
+  it("find a file's renames by its old name through an index, not by reading the whole history", () => {
+    // notes look up where their missing files went on every read; on a history of 50,000 commits a scan took ~300 ms
+    handle = openDatabase(":memory:");
+    const plan = (sql(handle).prepare("explain query plan select path from kb_commit_files where project_id = ? and change_kind = 'R' and old_path in (?, ?)").all("p", "a", "b") as { detail: string }[]).map((r) => r.detail).join(" | ");
+    expect(plan).toMatch(/USING (COVERING )?INDEX \w*old_path/);
+  });
+
   it("are all removed with their project, and leave other projects alone", () => {
     handle = openDatabase(":memory:");
     fillProject(handle, "p1");

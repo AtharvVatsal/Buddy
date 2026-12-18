@@ -169,6 +169,13 @@
       "when": 1797604691470,
       "tag": "0023_chief_stick",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797606193727,
+      "tag": "0024_lowly_mockingbird",
+      "breakpoints": true
     }
   ]
 }

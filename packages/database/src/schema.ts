@@ -529,7 +529,12 @@ export const kbCommitFiles = sqliteTable(
     added: integer("added"),
     removed: integer("removed"),
   },
-  (t) => [primaryKey({ columns: [t.projectId, t.sha, t.path] }), index("kb_commit_files_path_idx").on(t.projectId, t.path)],
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.sha, t.path] }),
+    index("kb_commit_files_path_idx").on(t.projectId, t.path),
+    // notes look up where a missing file went by its old name on every read
+    index("kb_commit_files_old_path_idx").on(t.projectId, t.oldPath),
+  ],
 );
 
 /** Co-authors named in a commit's `Co-authored-by:` trailers. */

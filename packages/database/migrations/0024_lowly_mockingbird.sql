@@ -1,0 +1,1 @@
+CREATE INDEX `kb_commit_files_old_path_idx` ON `kb_commit_files` (`project_id`,`old_path`);

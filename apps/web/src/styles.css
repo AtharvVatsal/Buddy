@@ -4,58 +4,61 @@
 @import "@fontsource/commit-mono/500.css";
 
 /*
- * Design tokens: "Aurora" (Midnight Graphite + Aurora Mint). Dark-first; a light theme would redefine these variables
+ * Design tokens: "Obsidian Studio". A near-neutral graphite ground (no navy, no warmth that turns muddy), light ink
+ * for the main action, and one cool accent used sparingly. Dark-first; a light theme would redefine these variables
  * under a `.light` class without touching components.
  *
- * Colour jobs, each kept to its meaning:
- *   accent (mint)       brand, selection, focus, the active page, the ordinary main button, links
+ * Emphasis comes first from type, space and surface; colour is kept for meaning:
+ *   accent (glacier)    brand, selection, focus, the active page, links. Not the main button: that is ink.
  *   interp (periwinkle) what a model proposes or interprets, and inferred relations: never decoration
  *   signal (amber)      something needs you; the one action that resolves it
- *   ok (green)          confirmed or healthy        danger (coral) failed, errors, destructive actions
- *   info (sky)          neutral information
+ *   ok (green)          confirmed or healthy        danger (rose) failed, errors, destructive actions
+ *   info                neutral notices; shares the accent rather than adding another blue
  * Status colour always comes with an icon or a word. Every text colour is at least 4.5:1 on bar, canvas, surface,
- * raised and hover (faint, the weakest, is 4.7:1 on hover). `edge` outlines form controls at 3:1 or more on canvas
- * and surface (WCAG 1.4.11); `line` is for dividers only. Green was moved off the proposed #72D5A5, which sat
- * ΔE 3.8 from mint (hard to tell apart even with full colour vision); #6FC85F is 11.7 from mint, 16.7 from amber.
+ * raised and hover (faint, the weakest, is 4.8:1 on hover and 4.6:1 on the accent tint). `edge` outlines form
+ * controls at 3:1 or more on canvas, surface and raised (WCAG 1.4.11); `line` is for dividers only. ok and danger
+ * were picked apart for red-green colour blindness (deutan ΔE 9.0, dataviz validator).
  */
 @theme {
   --font-sans: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Commit Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
 
-  /* Surfaces, darkest first: the sidebar sits behind the page; panels and inputs sit above it. */
-  --color-bar: #0a1018;
-  --color-canvas: #0d131b;
-  --color-surface: #141e29;
-  --color-raised: #1c2936;
-  --color-hover: #223142;
-  --color-line: #2a3948;
-  --color-line-strong: #3b4d60;
-  --color-edge: #5d7086;
+  /* Surfaces, darkest first: the sidebar sits behind the page; panes, controls and floating things sit above it. */
+  --color-bar: #0c0d0e;
+  --color-canvas: #121314;
+  --color-surface: #17181a;
+  --color-raised: #1e1f22;
+  --color-hover: #25272a;
+  --color-line: #26282b;
+  --color-line-strong: #34373b;
+  --color-edge: #6a6e74;
 
-  --color-fg: #f0f4f7;
-  --color-muted: #a9b7c4;
-  --color-faint: #8c9cac;
+  --color-fg: #edece8;
+  --color-muted: #afaea8;
+  --color-faint: #93928c;
 
-  --color-accent: #60d6c1;
-  --color-accent-strong: #8be5d5;
-  --color-accent-soft: #60d6c11f;
-  --color-accent-ink: #0d131b;
-  --color-primary: #60d6c1;
-  --color-primary-strong: #8be5d5;
+  --color-accent: #7cc4d4;
+  --color-accent-strong: #a8dce7;
+  --color-accent-soft: #7cc4d41c;
+  --color-accent-ink: #121314;
+  /* The main button is ink on the dark ground: the strongest contrast on the page, without spending the accent. */
+  --color-primary: #e8e7e2;
+  --color-primary-strong: #ffffff;
+  --color-primary-ink: #121314;
 
-  --color-interp: #93a9ff;
-  --color-interp-soft: #93a9ff17;
+  --color-interp: #a9aefa;
+  --color-interp-soft: #a9aefa17;
 
-  --color-signal: #f0c66c;
-  --color-signal-soft: #f0c66c17;
-  --color-signal-strong: #f6d690;
-  --color-signal-ink: #0d131b;
-  --color-ok: #6fc85f;
-  --color-ok-soft: #6fc85f1a;
-  --color-danger: #f18c91;
-  --color-danger-soft: #f18c911a;
-  --color-info: #83bdf1;
-  --color-info-soft: #83bdf117;
+  --color-signal: #e9bf63;
+  --color-signal-soft: #e9bf6314;
+  --color-signal-strong: #f2d491;
+  --color-signal-ink: #121314;
+  --color-ok: #9bd67c;
+  --color-ok-soft: #9bd67c17;
+  --color-danger: #f2879f;
+  --color-danger-soft: #f2879f17;
+  --color-info: #7cc4d4;
+  --color-info-soft: #7cc4d417;
 
   /*
    * Categorical series (language bar, note categories). Fills only; every segment and dot is also named in text.
@@ -74,11 +77,11 @@
   --color-series-strong: #7db6f5;
 
   /* Type scale. 13px is the floor for reading text; 12px only for axis ticks and key hints. */
-  --text-display: 30px;
+  --text-display: 32px;
   --text-display--line-height: 1.15;
-  --text-display--letter-spacing: -0.02em;
-  --text-title: 24px;
-  --text-title--line-height: 1.2;
+  --text-display--letter-spacing: -0.025em;
+  --text-title: 22px;
+  --text-title--line-height: 1.25;
   --text-title--letter-spacing: -0.015em;
   --text-lead: 20px;
   --text-lead--line-height: 1.3;
@@ -97,8 +100,8 @@
   --radius-control: 6px;
   --radius-panel: 10px;
 
-  --shadow-pop: 0 18px 40px -12px rgb(0 0 0 / 0.65), 0 2px 8px rgb(0 0 0 / 0.35);
-  --shadow-panel: inset 0 1px 0 rgb(255 255 255 / 0.035);
+  --shadow-pop: 0 20px 44px -14px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --shadow-panel: inset 0 1px 0 rgb(255 255 255 / 0.03);
 
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
@@ -144,7 +147,7 @@
     color-scheme: dark;
   }
   body { min-height: 100vh; margin: 0; font-size: 15px; line-height: 1.55; }
-  ::selection { background: #60d6c140; color: var(--color-fg); }
+  ::selection { background: #7cc4d440; color: var(--color-fg); }
 
   :focus-visible {
     outline: 2px solid var(--color-accent-strong);
@@ -166,16 +169,10 @@
 }
 
 @layer components {
-  /* The one atmospheric touch: a faint aurora behind the Overview's project identity. */
-  .aurora-glow {
-    background:
-      radial-gradient(70% 140% at 0% 0%, #60d6c11c 0%, transparent 60%),
-      radial-gradient(55% 120% at 100% 0%, #93a9ff14 0%, transparent 62%);
-  }
   /* The architecture canvas: a quiet dot grid. */
   .canvas-grid {
     background-color: var(--color-canvas);
-    background-image: radial-gradient(circle, #233243 1px, transparent 1.2px);
+    background-image: radial-gradient(circle, #2a2c30 1px, transparent 1.2px);
     background-size: 22px 22px;
   }
 }

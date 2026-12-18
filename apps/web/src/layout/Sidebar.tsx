@@ -22,16 +22,16 @@ function Item({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
         to={item.to}
         className={({ isActive }) =>
           cn(
-            "peer relative flex h-9 items-center gap-3 rounded-control text-ui transition-colors duration-[120ms]",
-            collapsed ? "mx-auto w-10 justify-center" : "px-2.5",
-            isActive ? "bg-accent-soft font-semibold text-fg" : "text-muted hover:bg-surface hover:text-fg",
+            "peer relative flex h-8 items-center gap-2.5 rounded-control text-ui transition-colors duration-[120ms]",
+            collapsed ? "mx-auto w-9 justify-center" : "px-2.5",
+            isActive ? "bg-raised font-medium text-fg" : "text-muted hover:bg-surface hover:text-fg",
           )
         }
       >
         {({ isActive }) => (
           <>
-            {isActive ? <span aria-hidden className={cn("absolute top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-accent", collapsed ? "-left-[13px]" : "-left-3")} /> : null}
-            <Icon aria-hidden className={cn("size-[18px] shrink-0", isActive ? "text-accent" : "")} strokeWidth={1.8} />
+            {isActive ? <span aria-hidden className={cn("absolute top-1/2 h-3.5 w-[2px] -translate-y-1/2 rounded-full bg-accent", collapsed ? "-left-[12px]" : "-left-3")} /> : null}
+            <Icon aria-hidden className={cn("size-4 shrink-0", isActive ? "text-fg" : "text-faint")} strokeWidth={1.75} />
             <span className={cn(collapsed && "sr-only")}>{item.label}</span>
           </>
         )}
@@ -46,8 +46,8 @@ function Item({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
 function Group({ group, collapsed, first }: { group: NavGroup; collapsed: boolean; first: boolean }) {
   const id = useId();
   return (
-    <div role="group" aria-labelledby={id} className={first ? "" : "mt-5"}>
-      <p id={id} className={cn("mb-1.5 px-2.5 text-micro font-semibold text-faint", collapsed && "sr-only")}>
+    <div role="group" aria-labelledby={id} className={first ? "" : "mt-6"}>
+      <p id={id} className={cn("mb-1 px-2.5 text-micro font-medium text-faint", collapsed && "sr-only")}>
         {group.label}
       </p>
       {collapsed && !first ? <span aria-hidden className="mx-auto mb-2 -mt-2 block h-px w-6 bg-line" /> : null}
@@ -94,16 +94,30 @@ interface SidebarProps {
 }
 
 /**
- * The frame's left side: the project you're in, every screen, and whether Buddy's service is up. 240px wide, or
- * 72px collapsed with each screen's name on hover and focus.
+ * The frame's left side: the project you're in, every screen, and whether Buddy's service is up. 232px wide, or
+ * 64px collapsed. It stays a step quieter than the page (muted labels, faint icons) so it orients without competing; with each screen's name on hover and focus.
  */
 export function Sidebar({ collapsed, onCollapsedChange, brandAside }: SidebarProps) {
+  // Expanded, the control sits in the brand row so the service status keeps its whole line; collapsed, below it.
+  const toggle = onCollapsedChange ? (
+    <button
+      type="button"
+      onClick={() => onCollapsedChange(!collapsed)}
+      aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      aria-expanded={!collapsed}
+      title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      className="grid size-8 shrink-0 place-items-center rounded-control text-faint transition-colors hover:bg-surface hover:text-fg"
+    >
+      {collapsed ? <PanelLeftOpen aria-hidden className="size-4" /> : <PanelLeftClose aria-hidden className="size-4" />}
+    </button>
+  ) : null;
   return (
-    <div className={cn("flex h-full flex-col border-r border-line bg-bar transition-[width] duration-[200ms] ease-(--ease-out)", collapsed ? "w-[72px]" : "w-[240px]")}>
-      <div className={cn("flex h-14 shrink-0 items-center gap-2.5", collapsed ? "justify-center" : "px-5")}>
-        <LogoMark className="size-7 shrink-0" />
-        {collapsed ? null : <span className="text-[17px] font-extrabold tracking-[-0.02em]">Buddy</span>}
+    <div className={cn("flex h-full flex-col border-r border-line bg-bar transition-[width] duration-[200ms] ease-(--ease-out)", collapsed ? "w-[64px]" : "w-[232px]")}>
+      <div className={cn("flex h-14 shrink-0 items-center gap-2.5", collapsed ? "justify-center" : "pl-5 pr-3")}>
+        <LogoMark className="size-6 shrink-0" />
+        {collapsed ? null : <span className="text-section font-bold tracking-[-0.02em]">Buddy</span>}
         {brandAside ? <div className="ml-auto">{brandAside}</div> : null}
+        {!collapsed && toggle ? <div className="-mr-2 ml-auto">{toggle}</div> : null}
       </div>
 
       <div className="shrink-0 px-3 pb-3">
@@ -117,7 +131,7 @@ export function Sidebar({ collapsed, onCollapsedChange, brandAside }: SidebarPro
             <Group key={g.label} group={g} collapsed={collapsed} first={i === 0} />
           ))}
         </nav>
-        <nav aria-label="Application" className="mt-5">
+        <nav aria-label="Application" className="mt-6">
           {collapsed ? <span aria-hidden className="mx-auto mb-3 block h-px w-6 bg-line" /> : null}
           <Group group={APPLICATION_GROUP} collapsed={collapsed} first />
         </nav>
@@ -127,18 +141,7 @@ export function Sidebar({ collapsed, onCollapsedChange, brandAside }: SidebarPro
         <div className="min-w-0 flex-1">
           <ServiceStatus collapsed={collapsed} />
         </div>
-        {onCollapsedChange ? (
-          <button
-            type="button"
-            onClick={() => onCollapsedChange(!collapsed)}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!collapsed}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="grid size-8 shrink-0 place-items-center rounded-control text-faint transition-colors hover:bg-surface hover:text-fg"
-          >
-            {collapsed ? <PanelLeftOpen aria-hidden className="size-4" /> : <PanelLeftClose aria-hidden className="size-4" />}
-          </button>
-        ) : null}
+        {collapsed ? toggle : null}
       </div>
     </div>
   );

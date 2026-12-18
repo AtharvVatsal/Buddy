@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 /** The project's first letter, as a small mark that tells projects apart in the switcher. */
 function Monogram({ name, className }: { name: string; className?: string }) {
   return (
-    <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-[7px] border border-accent/25 bg-accent-soft font-bold text-accent", className)}>
+    <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-[6px] border border-line-strong bg-raised font-bold text-fg", className)}>
       {(name.trim()[0] ?? "?").toUpperCase()}
     </span>
   );
@@ -42,7 +42,7 @@ export function ProjectSwitcher({ collapsed = false }: { collapsed?: boolean }) 
         title={collapsed ? project?.name : undefined}
         className={cn(
           "group w-full rounded-panel border text-left transition-colors duration-[120ms] data-[state=open]:border-line-strong data-[state=open]:bg-surface",
-          collapsed ? "grid place-items-center border-transparent p-1.5 hover:bg-surface" : "border-line bg-canvas/60 px-3 py-2.5 hover:border-line-strong hover:bg-surface",
+          collapsed ? "grid place-items-center border-transparent p-1.5 hover:bg-surface" : "border-transparent px-2.5 py-2 hover:bg-surface",
         )}
       >
         {collapsed ? (
@@ -50,7 +50,7 @@ export function ProjectSwitcher({ collapsed = false }: { collapsed?: boolean }) 
         ) : (
           <>
             <span className="flex items-center gap-2.5">
-              <Monogram name={project?.name ?? "?"} className="size-7 text-[13px]" />
+              <Monogram name={project?.name ?? "?"} className="size-6 text-micro" />
               <span className="min-w-0 flex-1 truncate text-ui font-semibold">{project?.name}</span>
               <ChevronsUpDown aria-hidden className="size-3.5 shrink-0 text-faint group-hover:text-muted" />
             </span>

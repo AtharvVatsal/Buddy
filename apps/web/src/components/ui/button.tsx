@@ -8,15 +8,15 @@ export const buttonStyles = cva(
     variants: {
       variant: {
         /** The page's ordinary main action. */
-        primary: "bg-primary font-semibold text-accent-ink hover:bg-primary-strong",
+        primary: "bg-primary font-semibold text-primary-ink hover:bg-primary-strong",
         /** Only for the action that resolves something that needs you. */
         signal: "bg-signal font-semibold text-signal-ink hover:bg-signal-strong",
-        secondary: "border border-line-strong bg-raised text-fg hover:border-edge hover:bg-hover",
-        ghost: "text-muted hover:bg-raised hover:text-fg",
+        secondary: "border border-line-strong bg-surface text-fg hover:border-edge hover:bg-raised",
+        ghost: "text-muted hover:bg-surface hover:text-fg",
         danger: "border border-danger/35 bg-danger-soft text-danger hover:border-danger/60 hover:bg-danger/20",
       },
       size: {
-        sm: "h-8 px-3 text-[13.5px]",
+        sm: "h-8 px-3 text-meta",
         md: "h-9 px-4 text-ui",
       },
     },

@@ -18,8 +18,8 @@ export function State({ icon: Icon, title, children, action, tone = "neutral", c
       <span
         aria-hidden
         className={cn(
-          "grid size-10 place-items-center rounded-panel border",
-          tone === "danger" ? "border-danger/30 bg-danger-soft text-danger" : "border-line bg-surface text-muted",
+          "grid size-9 place-items-center rounded-control",
+          tone === "danger" ? "bg-danger-soft text-danger" : "bg-raised text-muted",
         )}
       >
         <Icon className="size-[18px]" strokeWidth={1.7} />

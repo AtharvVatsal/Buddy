@@ -69,7 +69,7 @@ function Frame() {
       {/* the first stop for the keyboard: past the sidebar to the screen itself */}
       <a
         href="#main"
-        className="sr-only z-[80] rounded-control bg-primary px-3 py-2 text-ui font-semibold text-accent-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+        className="sr-only z-[80] rounded-control bg-primary px-3 py-2 text-ui font-semibold text-primary-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
       >
         Skip to content
       </a>
@@ -128,7 +128,7 @@ function CenteredScreen({ children }: { children: React.ReactNode }) {
 function ShellSkeleton() {
   return (
     <div className="flex min-h-screen" aria-busy="true" aria-label="Loading Buddy">
-      <div className="hidden w-[240px] shrink-0 space-y-4 border-r border-line bg-bar p-4 lg:block">
+      <div className="hidden w-[232px] shrink-0 space-y-4 border-r border-line bg-bar p-4 lg:block">
         <Skeleton className="h-7 w-24" />
         <Skeleton className="h-20 w-full" />
         {[0, 1, 2, 3, 4, 5].map((i) => (

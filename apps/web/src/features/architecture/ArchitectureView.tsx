@@ -182,7 +182,7 @@ function NoDiagram({ state: s, projectId, missing, onShowStructure }: { state: A
         actions={
           <>
             {/Settings/.test(s.blocked) ? (
-              <Link to="/settings" className="inline-flex h-9 items-center rounded-control bg-primary px-4 text-ui font-semibold text-accent-ink transition-colors hover:bg-primary-strong">
+              <Link to="/settings" className="inline-flex h-9 items-center rounded-control bg-primary px-4 text-ui font-semibold text-primary-ink transition-colors hover:bg-primary-strong">
                 Open Settings
               </Link>
             ) : null}

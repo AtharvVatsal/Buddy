@@ -1,7 +1,7 @@
 import { Activity, ArrowLeft, SearchX, ServerCrash, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Button } from "@/components/ui/button";
+import { Button, buttonStyles } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -43,10 +43,10 @@ function SessionsContent({ projectId }: { projectId: string }) {
 
   return (
     <>
-      <PageHeader title="Sessions" description="What coding agents did in this project, from the activity they report." />
-      <div className="px-6 py-6 lg:px-10">
+      <PageHeader title="Sessions" description="What coding agents did in this project, from the activity they report." className="max-w-[1440px]" />
+      <div className="max-w-[1440px] px-4 pb-16 pt-1 sm:px-6 lg:px-10">
         {paused ? (
-          <p role="status" className="mb-6 max-w-2xl rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-[13px] text-signal">
+          <p role="status" className="mb-5 max-w-2xl rounded-panel border border-signal/30 bg-signal-soft px-4 py-2.5 text-meta text-signal">
             Recording is paused, so new agent activity is being ignored.{" "}
             <Link to="/settings" className="underline underline-offset-2">
               Turn it back on in Settings
@@ -77,10 +77,10 @@ function SessionsContent({ projectId }: { projectId: string }) {
         ) : list.length === 0 ? (
           <NoSessions projectId={projectId} />
         ) : (
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
             <div className={cn("min-w-0", requested && "hidden lg:block")}>
               <SessionList sessions={list} selectedId={selectedId} onSelect={select} />
-              <p className="mt-4 max-w-sm text-[12.5px] leading-relaxed text-faint">
+              <p className="mt-3 max-w-sm px-1 text-micro leading-relaxed text-faint">
                 Buddy records which tools ran and which project files they touched. It does not record prompts, commands, output or file contents.
               </p>
             </div>
@@ -107,7 +107,7 @@ function NoSessions({ projectId }: { projectId: string }) {
       title="No sessions recorded yet"
       action={
         connected ? undefined : (
-          <Link to="/integrations" className="inline-flex h-9 items-center rounded-control bg-primary px-4 text-sm font-medium text-canvas transition-colors hover:bg-primary-strong">
+          <Link to="/integrations" className={buttonStyles({ variant: "primary" })}>
             Connect Claude Code
           </Link>
         )
@@ -126,7 +126,7 @@ function Detail({ projectId, sessionId, onBack, onDeleted }: { projectId: string
 
   if (!sessionId) return null;
   return (
-    <div>
+    <div className="rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6 lg:p-7">
       <Button variant="ghost" size="sm" className="-ml-2 mb-3 lg:hidden" onClick={onBack}>
         <ArrowLeft className="size-4" /> All sessions
       </Button>
@@ -187,7 +187,7 @@ function DeleteSession({ projectId, sessionId, onDeleted }: { projectId: string;
           </Button>
         </div>
         {remove.isError ? (
-          <p role="alert" className="mt-3 text-[13px] text-danger">
+          <p role="alert" className="mt-3 text-meta text-danger">
             Couldn't delete the record. Try again.
           </p>
         ) : null}

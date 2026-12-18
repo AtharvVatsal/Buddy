@@ -1,4 +1,5 @@
 import type { RiskAssessment } from "@buddy/shared";
+import { CircleAlert } from "lucide-react";
 import { LEAD_TITLE } from "@/components/ui/lead";
 import { cn } from "@/lib/cn";
 
@@ -16,18 +17,23 @@ export function RiskPanel({ risk }: { risk: RiskAssessment }) {
   const level = LEVEL[risk.level];
   const fired = risk.factors.filter((f) => f.points > 0);
   const quiet = risk.factors.filter((f) => f.points === 0);
-  // A high level is the screen's lead: no box, the level in the lead type under the attention label.
+  // A high level is the screen's lead: a tinted panel, the level in the lead type under the attention label.
   const lead = risk.level === "high";
 
   return (
-    <section aria-labelledby="risk-heading" className={lead ? "pb-4" : "rounded-panel border border-line bg-surface/60 p-5"}>
-      {lead ? <p className="text-[14px] font-bold text-danger">Needs your attention</p> : null}
-      <div className={cn("flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1", lead && "mt-2.5 flex-col items-start gap-y-3")}>
-        <h2 id="risk-heading" className={lead ? LEAD_TITLE : cn("text-lg font-semibold tracking-tight", level.text)}>
+    <section aria-labelledby="risk-heading" className={cn("rounded-panel border p-5 shadow-panel sm:p-6", lead ? "border-danger/30 bg-danger-soft" : "border-line bg-surface")}>
+      {lead ? (
+        <p className="flex items-center gap-2 text-meta font-semibold text-danger">
+          <CircleAlert aria-hidden className="size-4" strokeWidth={2} />
+          Needs your attention
+        </p>
+      ) : null}
+      <div className={cn("flex flex-wrap items-end justify-between gap-x-6 gap-y-2", lead && "mt-2")}>
+        <h2 id="risk-heading" className={lead ? LEAD_TITLE : cn("text-lead font-semibold", level.text)}>
           {level.label}
         </h2>
-        <p className="tabular-nums text-sm text-muted">
-          <span className="text-base font-semibold text-fg">{risk.score}</span> of 100
+        <p className="tabular-nums text-ui text-muted">
+          <span className="text-[22px] font-semibold leading-none text-fg">{risk.score}</span> of 100
         </p>
       </div>
       <div
@@ -37,25 +43,25 @@ export function RiskPanel({ risk }: { risk: RiskAssessment }) {
         aria-valuemax={100}
         aria-valuenow={risk.score}
         aria-valuetext={`${risk.score} of 100, ${level.label.toLowerCase()}`}
-        className={cn("mt-3 h-1.5 overflow-hidden rounded-full bg-line", lead && "mt-5 max-w-[40rem]")}
+        className="mt-3 h-2 overflow-hidden rounded-full bg-line"
       >
         <div className={cn("h-full rounded-full", level.bar)} style={{ width: `${risk.score}%` }} />
       </div>
-      <p className={cn("mt-3 max-w-[64ch] leading-relaxed text-muted", lead ? "text-[15px]" : "text-[13px]")}>{risk.note}</p>
+      <p className="mt-3 max-w-[72ch] text-ui leading-relaxed text-muted">{risk.note}</p>
 
-      <h3 className="mt-5 text-[13px] font-medium">Why</h3>
+      <h3 className="mt-5 text-meta font-semibold text-fg">Why</h3>
       {fired.length === 0 ? (
-        <p className="mt-1.5 text-sm text-muted">None of the rules found anything that needs attention.</p>
+        <p className="mt-1.5 text-ui text-muted">None of the rules found anything that needs attention.</p>
       ) : (
         <ul className="mt-2 space-y-3">
           {fired.map((f) => (
             <li key={f.id} className="grid grid-cols-[3rem_minmax(0,1fr)] gap-x-2">
-              <span className="text-right font-mono text-[13px] tabular-nums text-fg">+{f.points}</span>
+              <span className="text-right font-mono text-meta tabular-nums text-fg">+{f.points}</span>
               <div>
-                <p className="text-sm">{f.label}</p>
+                <p className="text-ui">{f.label}</p>
                 <ul className="mt-0.5 space-y-0.5">
                   {f.evidence.map((e) => (
-                    <li key={e} className="break-words font-mono text-[12px] leading-snug text-muted">
+                    <li key={e} className="break-words font-mono text-micro leading-snug text-muted">
                       {e}
                     </li>
                   ))}
@@ -68,8 +74,8 @@ export function RiskPanel({ risk }: { risk: RiskAssessment }) {
 
       {quiet.length > 0 ? (
         <details className="mt-4">
-          <summary className="cursor-pointer text-[13px] text-fg underline decoration-faint hover:decoration-fg">Checked, nothing found ({quiet.length})</summary>
-          <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[13px] text-muted">
+          <summary className="cursor-pointer text-meta text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">Checked, nothing found ({quiet.length})</summary>
+          <ul className="mt-2 list-disc space-y-0.5 pl-5 text-meta text-muted">
             {quiet.map((f) => (
               <li key={f.id}>{f.label}</li>
             ))}
@@ -79,8 +85,8 @@ export function RiskPanel({ risk }: { risk: RiskAssessment }) {
 
       {risk.uncertainty.length > 0 ? (
         <div className="mt-4">
-          <h3 className="text-[13px] font-medium">What Buddy couldn't see</h3>
-          <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-[13px] leading-relaxed text-muted">
+          <h3 className="text-meta font-semibold text-fg">What Buddy couldn't see</h3>
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-meta leading-relaxed text-muted">
             {risk.uncertainty.map((u) => (
               <li key={u}>{u}</li>
             ))}

@@ -35,8 +35,9 @@ function Content({ projectId }: { projectId: string }) {
             Refresh
           </Button>
         }
+        className="max-w-[1280px]"
       />
-      <div className="max-w-4xl px-6 py-8 lg:px-10">
+      <div className="max-w-[1280px] px-4 pb-16 pt-1 sm:px-6 lg:px-10">
         {q.isError ? (
           <State
             tone="danger"
@@ -80,11 +81,11 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
   const otherNotes = c.memories.filter((m) => !checked.has(m.id));
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-5">
       {c.risk?.level === "high" ? <RiskPanel risk={c.risk} /> : null}
 
       {c.analysisCompletedAt === null ? (
-        <p className="rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-[13px] text-signal">
+        <p className="rounded-panel border border-signal/30 bg-signal-soft px-4 py-2.5 text-meta text-signal">
           The code hasn't been analysed yet, so what depends on these files is unknown.{" "}
           <Link to="/codebase" className="underline underline-offset-2">
             Open Codebase to analyse it
@@ -97,26 +98,28 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
 
       {c.risk && c.risk.level !== "high" ? <RiskPanel risk={c.risk} /> : null}
 
-      <section aria-labelledby="changed-heading">
-        <h2 id="changed-heading" className="text-[15px] font-semibold tracking-tight">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_26rem]">
+      <div className="min-w-0 space-y-5">
+      <section aria-labelledby="changed-heading" className="rounded-panel border border-line bg-surface p-5 shadow-panel">
+        <h2 id="changed-heading" className="text-section font-semibold">
           Changed ({c.changed.length}
           {c.changedTruncated ? "+" : ""})
         </h2>
-        <ul className="mt-3 divide-y divide-line/60 text-sm">
+        <ul className="mt-3 divide-y divide-line text-ui">
           {c.changed.map((f) => (
             <ChangedRow key={f.path} f={f} />
           ))}
         </ul>
-        {c.changedTruncated ? <p className="mt-2 text-[13px] text-muted">More files changed than are listed here.</p> : null}
+        {c.changedTruncated ? <p className="mt-2 text-meta text-muted">More files changed than are listed here.</p> : null}
       </section>
 
-      <section aria-labelledby="affected-heading">
-        <h2 id="affected-heading" className="text-[15px] font-semibold tracking-tight">
+      <section aria-labelledby="affected-heading" className="rounded-panel border border-line bg-surface p-5 shadow-panel">
+        <h2 id="affected-heading" className="text-section font-semibold">
           Files that depend on the change ({c.affected.length}
           {c.affectedTruncated ? "+" : ""})
         </h2>
         {c.affected.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">No other file imports the changed files, as far as static analysis can see.</p>
+          <p className="mt-3 text-ui text-muted">No other file imports the changed files, as far as static analysis can see.</p>
         ) : (
           <div className="mt-3 space-y-5">
             {direct.length > 0 ? <AffectedGroup title="Import a changed file directly" items={direct} /> : null}
@@ -124,22 +127,24 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
           </div>
         )}
       </section>
+      </div>
 
-      <section aria-labelledby="tests-heading">
-        <h2 id="tests-heading" className="text-[15px] font-semibold tracking-tight">
+      <div className="min-w-0 space-y-5">
+      <section aria-labelledby="tests-heading" className="rounded-panel border border-line bg-surface p-5 shadow-panel">
+        <h2 id="tests-heading" className="text-section font-semibold">
           Tests worth running
         </h2>
         {c.relatedTests.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">Buddy found no test related to the changed files.</p>
+          <p className="mt-3 text-ui text-muted">Buddy found no test related to the changed files.</p>
         ) : (
-          <ul className="mt-3 divide-y divide-line/60 text-sm">
+          <ul className="mt-3 divide-y divide-line text-ui">
             {c.relatedTests.map((t) => (
               <li key={`${t.path}.${t.forFile}`} className="py-2">
                 <div className="flex items-baseline gap-2">
-                  <span className="min-w-0 truncate font-mono text-[13px]">{t.path}</span>
+                  <span className="min-w-0 truncate font-mono text-meta">{t.path}</span>
                   <OriginTag origin={t.origin} />
                 </div>
-                <p className="text-[12px] text-faint">
+                <p className="text-micro text-faint">
                   for {t.forFile} — {t.reason}
                 </p>
               </li>
@@ -150,19 +155,19 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
       </section>
 
       {otherNotes.length > 0 ? (
-        <section aria-labelledby="notes-heading">
-          <h2 id="notes-heading" className="text-[15px] font-semibold tracking-tight">
+        <section aria-labelledby="notes-heading" className="rounded-panel border border-line bg-surface p-5 shadow-panel">
+          <h2 id="notes-heading" className="text-section font-semibold">
             Notes about these files
           </h2>
-          <ul className="mt-3 divide-y divide-line/60 text-sm">
+          <ul className="mt-3 divide-y divide-line text-ui">
             {otherNotes.map((m) => (
               <li key={`${m.id}.${m.path}`}>
                 <Link to={`/memory?m=${m.id}`} className="flex items-baseline justify-between gap-4 py-2 transition-colors hover:text-fg hover:underline">
                   <span className="min-w-0 truncate">
                     {m.title}
-                    {!m.verified ? <span className="ml-2 text-[12px] text-signal">awaiting review</span> : null}
+                    {!m.verified ? <span className="ml-2 text-micro text-signal">awaiting review</span> : null}
                   </span>
-                  <span className="shrink-0 font-mono text-[12px] text-faint">{m.path}</span>
+                  <span className="shrink-0 font-mono text-micro text-faint">{m.path}</span>
                 </Link>
               </li>
             ))}
@@ -170,19 +175,21 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
         </section>
       ) : null}
 
-      {c.analysisCompletedAt ? <p className="text-[12px] text-faint">Dependencies are from the code analysis made {timeAgo(c.analysisCompletedAt)}.</p> : null}
+      {c.analysisCompletedAt ? <p className="px-1 text-micro text-faint">Dependencies are from the code analysis made {timeAgo(c.analysisCompletedAt)}.</p> : null}
+      </div>
+      </div>
     </div>
   );
 }
 
 function DecisionChecks({ checks }: { checks: DecisionCheck[] }) {
   return (
-    <section aria-labelledby="decisions-heading" className="rounded-panel border border-signal/30 bg-signal-soft/40 px-4 py-3">
-      <h2 id="decisions-heading" className="text-[15px] font-semibold tracking-tight">
+    <section aria-labelledby="decisions-heading" className="rounded-panel border border-signal/30 bg-signal-soft px-5 py-4 shadow-panel">
+      <h2 id="decisions-heading" className="text-section font-semibold">
         Decisions this change touches ({checks.length})
       </h2>
-      <p className="mt-1 text-[13px] text-muted">These notes are about files you changed. Buddy can't tell whether the change agrees with them — read each one against the change.</p>
-      <ul className="mt-3 divide-y divide-line/60 text-sm">
+      <p className="mt-1 text-meta text-muted">These notes are about files you changed. Buddy can't tell whether the change agrees with them — read each one against the change.</p>
+      <ul className="mt-3 divide-y divide-line text-ui">
         {checks.map((d) => (
           <li key={d.id} className="py-2.5">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -190,11 +197,11 @@ function DecisionChecks({ checks }: { checks: DecisionCheck[] }) {
               <Link to={`/memory?m=${d.id}`} className="min-w-0 font-medium transition-colors hover:text-fg hover:underline">
                 {d.title}
               </Link>
-              {!d.verified ? <span className="text-[12px] text-signal">awaiting review</span> : null}
-              {d.status === "outdated" ? <span className="text-[12px] text-faint">marked outdated</span> : null}
+              {!d.verified ? <span className="text-micro text-signal">awaiting review</span> : null}
+              {d.status === "outdated" ? <span className="text-micro text-faint">marked outdated</span> : null}
             </div>
-            <p className="mt-1 whitespace-pre-line text-[13px] text-muted">{d.excerpt}</p>
-            <p className="mt-1 font-mono text-[12px] text-faint">
+            <p className="mt-1 whitespace-pre-line text-meta text-muted">{d.excerpt}</p>
+            <p className="mt-1 font-mono text-micro text-faint">
               about {d.paths.map((p) => (d.deletedPaths.includes(p) ? `${p} (deleted)` : p)).join(", ")}
             </p>
           </li>
@@ -215,19 +222,19 @@ const STATUS_STYLE: Record<ChangedFile["status"], string> = {
 function ChangedRow({ f }: { f: ChangedFile }) {
   return (
     <li className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">
-      <span className={cn("w-20 shrink-0 text-[12px]", STATUS_STYLE[f.status])}>{f.status}</span>
-      <span className="min-w-0 flex-1 truncate font-mono text-[13px]">
+      <span className={cn("w-20 shrink-0 text-micro", STATUS_STYLE[f.status])}>{f.status}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-meta">
         {f.path}
-        {f.isTest ? <span className="ml-2 text-[12px] text-faint">test</span> : null}
+        {f.isTest ? <span className="ml-2 text-micro text-faint">test</span> : null}
       </span>
-      <span className="shrink-0 font-mono text-[12px] tabular-nums text-muted">
+      <span className="shrink-0 font-mono text-micro tabular-nums text-muted">
         {f.added !== null || f.removed !== null ? (
           <>
             <span className="text-ok">+{f.added ?? 0}</span> <span className="text-danger">−{f.removed ?? 0}</span>
           </>
         ) : null}
       </span>
-      <span className="w-36 shrink-0 text-right text-[12px] text-muted">{f.analyzed ? plural(f.directDependents, "direct dependent") : "not analysed"}</span>
+      <span className="w-36 shrink-0 text-right text-micro text-muted">{f.analyzed ? plural(f.directDependents, "direct dependent") : "not analysed"}</span>
     </li>
   );
 }
@@ -235,17 +242,17 @@ function ChangedRow({ f }: { f: ChangedFile }) {
 function AffectedGroup({ title, items }: { title: string; items: ChangeAnalysis["affected"] }) {
   return (
     <div>
-      <h3 className="text-[13px] font-medium">
+      <h3 className="text-meta font-medium">
         {title} ({items.length})
       </h3>
-      <ul className="mt-1.5 divide-y divide-line/60 text-sm">
+      <ul className="mt-1.5 divide-y divide-line text-ui">
         {items.map((a) => (
           <li key={a.path} className="flex items-baseline justify-between gap-4 py-1.5">
-            <span className="min-w-0 truncate font-mono text-[13px]">
+            <span className="min-w-0 truncate font-mono text-meta">
               {a.path}
-              {a.isTest ? <span className="ml-2 text-[12px] text-faint">test</span> : null}
+              {a.isTest ? <span className="ml-2 text-micro text-faint">test</span> : null}
             </span>
-            <span className="shrink-0 truncate font-mono text-[12px] text-faint">{a.distance === 1 ? "imports" : `${a.distance} steps from`} {a.via}</span>
+            <span className="shrink-0 truncate font-mono text-micro text-faint">{a.distance === 1 ? "imports" : `${a.distance} steps from`} {a.via}</span>
           </li>
         ))}
       </ul>
@@ -265,5 +272,5 @@ function TestEvidence({ evidence }: { evidence: ChangeAnalysis["testEvidence"] }
     text = `A command that looked like a test run failed ${evidence.lastAt ? timeAgo(evidence.lastAt) : ""} after the latest change.`;
     tone = "text-danger";
   } else text = "A command that looked like a test run was recorded after the latest change, but the agent doesn't report whether it passed.";
-  return <p className={cn("mt-3 text-[13px]", tone)}>{text}</p>;
+  return <p className={cn("mt-3 text-meta", tone)}>{text}</p>;
 }

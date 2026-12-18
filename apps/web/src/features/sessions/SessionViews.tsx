@@ -35,25 +35,25 @@ export function testOutcome(s: SessionSummary): { text: string; tone: "good" | "
 
 export function SessionList({ sessions, selectedId, onSelect }: { sessions: SessionSummary[]; selectedId: string | null; onSelect: (id: string) => void }) {
   return (
-    <ul aria-label="Sessions" className="divide-y divide-line/70 border-y border-line/70">
+    <ul aria-label="Sessions" className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       {sessions.map((s) => {
         const selected = s.id === selectedId;
         const test = testOutcome(s);
         return (
           <li key={s.id}>
-            <button type="button" aria-current={selected ? "true" : undefined} onClick={() => onSelect(s.id)} className={cn("relative block w-full px-4 py-3.5 text-left transition-colors", selected ? "bg-raised" : "hover:bg-surface")}>
-              {selected ? <span aria-hidden className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-accent" /> : null}
+            <button type="button" aria-current={selected ? "true" : undefined} onClick={() => onSelect(s.id)} className={cn("relative block w-full px-4 py-3.5 text-left transition-colors duration-[120ms]", selected ? "bg-accent-soft" : "hover:bg-raised")}>
+              {selected ? <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-accent" /> : null}
               <span className="flex items-center gap-2.5">
                 <StateDot state={s.state} />
-                <span className="text-[14px] font-medium">{agentName(s.agent)}</span>
-                <span className={cn("text-[12px]", s.state === "active" ? "font-medium text-ok" : "text-faint")}>{STATE_LABEL[s.state]}</span>
+                <span className="text-ui font-semibold">{agentName(s.agent)}</span>
+                <span className={cn("text-micro", s.state === "active" ? "font-medium text-ok" : "text-faint")}>{STATE_LABEL[s.state]}</span>
               </span>
-              <span className="mt-1 block text-[13px] text-muted">
+              <span className="mt-1 block text-meta text-muted">
                 Started <time dateTime={s.startedAt} title={new Date(s.startedAt).toLocaleString()}>{timeAgo(s.startedAt)}</time>
                 {" · "}
                 {formatDuration(s.durationSeconds)}
               </span>
-              <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-faint">
+              <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-faint">
                 <span>{plural(s.counts.toolCalls, "tool call")}</span>
                 <span>{plural(s.counts.filesChanged, "file")} changed</span>
                 {s.counts.failures > 0 ? <span className="text-danger">{plural(s.counts.failures, "problem")}</span> : null}
@@ -76,24 +76,24 @@ function clock(iso: string): string {
 
 export function Timeline({ events, filter }: { events: SessionEvent[]; filter: Filter }) {
   const shown = events.filter((e) => matchesFilter(e, filter));
-  if (shown.length === 0) return <p className="py-6 text-sm text-muted">Nothing in this session matches that filter.</p>;
+  if (shown.length === 0) return <p className="py-6 text-ui text-muted">Nothing in this session matches that filter.</p>;
   return (
     <ol aria-label="Session timeline" className="relative">
-      <span aria-hidden className="absolute bottom-2 left-[111px] top-2 w-px bg-line" />
+      <span aria-hidden className="absolute bottom-2 left-[107px] top-2 w-px bg-line-strong" />
       {shown.map((e) => {
         const v = describeEvent(e);
         const Icon = v.icon;
         return (
-          <li key={e.seq} className={cn("relative flex items-start gap-3 py-1.5", v.marker && "py-2.5")}>
-            <time dateTime={e.at} className="w-[86px] shrink-0 whitespace-nowrap pt-[3px] text-right font-mono text-[11.5px] tabular-nums text-faint">
+          <li key={e.seq} className={cn("group relative flex items-start gap-3 rounded-control py-1.5 transition-colors hover:bg-raised/50", v.marker && "py-2.5")}>
+            <time dateTime={e.at} className="w-[84px] shrink-0 whitespace-nowrap pt-[3px] text-right font-mono text-micro tabular-nums text-faint">
               {clock(e.at)}
             </time>
-            <span className={cn("relative z-10 mt-[3px] grid size-[18px] shrink-0 place-items-center rounded-full bg-canvas", TONE_CLASS[v.tone])}>
-              <Icon className="size-[14px]" strokeWidth={1.7} aria-hidden />
+            <span className={cn("relative z-10 mt-[1px] grid size-[22px] shrink-0 place-items-center rounded-full border border-line-strong bg-surface", TONE_CLASS[v.tone], v.tone === "bad" && "border-danger/50 bg-danger-soft", v.tone === "warn" && "border-signal/45 bg-signal-soft")}>
+              <Icon className="size-[13px]" strokeWidth={1.8} aria-hidden />
             </span>
-            <p className={cn("min-w-0 flex-1 break-words text-[13.5px] leading-snug", TONE_CLASS[v.tone], v.marker && "text-[12.5px]")}>
+            <p className={cn("min-w-0 flex-1 break-words pt-[2px] text-[13.5px] leading-snug", TONE_CLASS[v.tone], v.marker && "text-meta")}>
               {v.text}
-              {v.path ? <> <code className="rounded bg-raised px-1.5 py-0.5 font-mono text-[12.5px] text-fg">{v.path}</code></> : null}
+              {v.path ? <> <code className="rounded-control bg-raised px-1.5 py-0.5 font-mono text-[12.5px] text-fg">{v.path}</code></> : null}
               {v.result ? <span className={cn("ml-2 text-[12.5px]", v.tone === "bad" ? "font-medium text-danger" : "text-faint")}>{v.result}</span> : null}
             </p>
           </li>
@@ -124,11 +124,11 @@ function GivenContext({ detail }: { detail: SessionDetail }) {
   const given = detail.deliveries;
   return (
     <section aria-labelledby="given-heading">
-      <h3 id="given-heading" className="flex items-center gap-1.5 text-[13px] font-medium text-muted">
+      <h3 id="given-heading" className="flex items-center gap-1.5 text-meta font-semibold text-fg">
         <BookOpen className="size-3.5" aria-hidden /> Context Buddy gave this session
       </h3>
       {given.length === 0 ? (
-        <p className="mt-1.5 text-[13px] text-muted">
+        <p className="mt-1.5 text-meta text-muted">
           {codex ? "No briefing reached this session." : "Nothing: there was no briefing at the start, and the agent didn't ask Buddy for notes."}
         </p>
       ) : (
@@ -142,7 +142,7 @@ function GivenContext({ detail }: { detail: SessionDetail }) {
               {d.notes.length > 0 ? (
                 <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
                   {d.notes.map((n) => (
-                    <Link key={n.id} to={`/memory?m=${n.id}`} className="text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
+                    <Link key={n.id} to={`/memory?m=${n.id}`} className="text-fg underline decoration-line-strong underline-offset-2 hover:text-accent hover:decoration-accent">
                       {n.title}
                     </Link>
                   ))}
@@ -153,7 +153,7 @@ function GivenContext({ detail }: { detail: SessionDetail }) {
         </ul>
       )}
       {codex ? (
-        <p className="mt-1.5 text-[12px] text-faint">Codex doesn't tell Buddy's MCP server which session a request comes from, so only the briefing at the start can be shown here.</p>
+        <p className="mt-1.5 text-micro text-faint">Codex doesn't tell Buddy's MCP server which session a request comes from, so only the briefing at the start can be shown here.</p>
       ) : null}
     </section>
   );
@@ -181,14 +181,14 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
   return (
     <article aria-labelledby="session-title" className="space-y-6">
       <header>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <StateDot state={s.state} />
-          <h2 id="session-title" className="text-xl font-semibold tracking-tight">
+          <h2 id="session-title" className="text-lead font-semibold">
             {agentName(s.agent)} session
           </h2>
-          <span className={cn("text-[13px]", s.state === "active" ? "font-medium text-ok" : "text-faint")}>{STATE_LABEL[s.state]}</span>
+          <span className={cn("text-meta", s.state === "active" ? "font-medium text-ok" : "text-faint")}>{STATE_LABEL[s.state]}</span>
         </div>
-        <p className="mt-1 text-sm text-muted">
+        <p className="mt-1 text-ui text-muted">
           Started {new Date(s.startedAt).toLocaleString()} · {s.state === "ended" ? "lasted" : "active for"} {formatDuration(s.durationSeconds)}
           {s.endReason && s.state === "ended" ? "" : ""}
         </p>
@@ -196,7 +196,7 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
 
       <SessionLead session={s} test={test} />
 
-      <dl className="flex flex-wrap gap-x-9 gap-y-4">
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-panel border border-line bg-line sm:grid-cols-5">
         {[
           ["Tool calls", s.counts.toolCalls],
           ["Files changed", s.counts.filesChanged],
@@ -204,14 +204,14 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
           ["Commands", s.counts.commands],
           ["Problems", s.counts.failures],
         ].map(([label, value]) => (
-          <div key={label as string}>
-            <dd className={cn("text-[22px] font-semibold leading-none tracking-tight tabular-nums", label === "Problems" && (value as number) > 0 && "text-danger")}>{value}</dd>
-            <dt className="mt-1.5 text-[13px] text-muted">{label}</dt>
+          <div key={label as string} className="bg-canvas/60 px-4 py-3">
+            <dd className={cn("text-[22px] font-semibold leading-none tracking-[-0.02em] tabular-nums", label === "Problems" && (value as number) > 0 && "text-danger")}>{value}</dd>
+            <dt className="mt-1.5 text-meta text-muted">{label}</dt>
           </div>
         ))}
       </dl>
 
-      <div className="space-y-1.5 text-[13px]">
+      <div className="space-y-1.5 text-meta">
         <p className={cn(test ? (test.tone === "good" ? "text-ok" : test.tone === "bad" ? "text-danger" : "text-muted") : "text-muted")}>
           {test ? test.text : "No test command was observed."}
           {s.counts.testsRun > 0 ? (
@@ -238,31 +238,34 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
 
       {detail.suggestedMemories.length > 0 ? (
         <section aria-labelledby="suggested-heading">
-          <h3 id="suggested-heading" className="flex items-center gap-1.5 text-[13px] font-medium text-muted">
+          <h3 id="suggested-heading" className="flex items-center gap-1.5 text-meta font-semibold text-fg">
             <StickyNote className="size-3.5" aria-hidden /> Notes suggested in this session
           </h3>
           <ul className="mt-1.5 space-y-1">
             {detail.suggestedMemories.map((m) => (
               <li key={m.id} className="text-[13.5px]">
-                <Link to={`/memory?m=${m.id}`} className="text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
+                <Link to={`/memory?m=${m.id}`} className="text-fg underline decoration-line-strong underline-offset-2 hover:text-accent hover:decoration-accent">
                   {m.title}
                 </Link>
-                <span className={cn("ml-2 text-[12px]", m.verified ? "text-ok" : "text-signal")}>{m.verified ? "approved" : "waiting for your review"}</span>
+                <span className={cn("ml-2 text-micro", m.verified ? "text-ok" : "text-signal")}>{m.verified ? "approved" : "waiting for your review"}</span>
               </li>
             ))}
           </ul>
         </section>
       ) : null}
 
-      <div>
-        <div role="group" aria-label="Filter the timeline" className="mb-3 inline-flex rounded-control border border-line-strong bg-surface p-0.5">
+      <div className="border-t border-line pt-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-section font-semibold">Timeline</h3>
+        <div role="group" aria-label="Filter the timeline" className="inline-flex h-9 items-center rounded-control border border-line bg-canvas/60 p-0.5">
           {FILTERS.map((f) => (
-            <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => onFilter(f.id)} className={cn("h-8 rounded-[6px] px-3 text-[13px] font-medium transition-colors", filter === f.id ? "bg-raised text-fg" : "text-muted hover:text-fg")}>
+            <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => onFilter(f.id)} className={cn("h-full rounded-[4px] px-3 text-meta font-medium transition-colors duration-[120ms]", filter === f.id ? "bg-raised text-fg shadow-panel" : "text-muted hover:text-fg")}>
               {f.label} <span className="tabular-nums text-faint">{count(f.id)}</span>
             </button>
           ))}
         </div>
-        {detail.truncated ? <p className="mb-2 text-[13px] text-signal">This session is long, so only the most recent events are shown.</p> : null}
+        </div>
+        {detail.truncated ? <p className="mb-2 text-meta text-signal">This session is long, so only the most recent events are shown.</p> : null}
         <Timeline events={detail.events} filter={filter} />
       </div>
     </article>

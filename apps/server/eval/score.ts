@@ -19,6 +19,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import type { HistoryFacts } from "@buddy/shared";
+import { renderFacts } from "../src/modules/intelligence/facts";
 
 interface Fact {
   fact: string;
@@ -45,6 +47,7 @@ interface Ref {
   blobSha?: string;
   memoryId?: string;
   nodeId?: string;
+  name?: string;
 }
 interface Claim {
   text: string;
@@ -89,6 +92,9 @@ const nodes = new Map<string, string>();
 for (const m of rules.milestones as { id: string; index: number; startedAt: string; endedAt: string; commits: number }[]) nodes.set(m.id, `milestone candidate #${m.index} (${m.startedAt.slice(0, 10)}..${m.endedAt.slice(0, 10)}, ${m.commits} commits)`);
 for (const b of rules.branches as { id: string; branch: string | null; state: string; commits: number }[]) nodes.set(b.id, `${b.state} branch ${b.branch ?? "(unnamed)"} (${b.commits} commits)`);
 
+// the counts answers cite, as the model read them (results saved before they existed have none)
+const factText = new Map<string, string>(rules.facts ? renderFacts(rules.facts as HistoryFacts).map((i) => [i.ref.type === "fact" ? i.ref.name : "", i.fields.map((f) => f.text).join(" ")]) : []);
+
 const gitText = (...a: string[]) => {
   try {
     return execFileSync("git", ["-C", repo, ...a], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -107,6 +113,8 @@ function evidenceText(ref: Ref): string {
       return `file ${ref.path}`;
     case "note":
       return `note ${ref.memoryId}`;
+    case "fact":
+      return `facts (${ref.name}): ${factText.get(ref.name ?? "") ?? "(not saved with these results)"}`;
     default:
       return nodes.get(ref.nodeId ?? "") ?? `${ref.type} ${ref.nodeId}`;
   }
@@ -151,14 +159,17 @@ for (const model of models) {
     const i = a.insight;
     i.claims.forEach((c, n) => {
       const judged = judgments[`${model}/${q.id}/${n}`];
-      review.push(`${n}. **${c.label}${c.validation === "downgraded" ? " (lowered)" : ""}, ${c.confidence}:** ${c.text}`, `   - reason: ${c.confidenceReason}`, ...(c.alternativeTo ? [`   - alternative to: ${c.alternativeTo}`] : []), ...c.evidence.map((r) => `   - ${evidenceText(r).replace(/\n+/g, " ⏎ ")}`), `   - judgment: ${typeof judged === "string" ? judged : "_"}`);
+      review.push(`${n}. **${c.label}${c.validation === "downgraded" ? " (lowered)" : c.validation === "relabelled" ? " (relabelled)" : ""}, ${c.confidence}:** ${c.text}`, `   - reason: ${c.confidenceReason}`, ...(c.alternativeTo ? [`   - alternative to: ${c.alternativeTo}`] : []), ...c.evidence.map((r) => `   - ${evidenceText(r).replace(/\n+/g, " ⏎ ")}`), `   - judgment: ${typeof judged === "string" ? judged : "_"}`);
     });
     if (i.dropped.length) review.push("", `Dropped (${i.dropped.length}):`, ...i.dropped.map((d) => `- ${d.text} → ${d.reason}`));
     if (i.cannotTell.length) review.push("", "Couldn't tell:", ...i.cannotTell.map((t) => `- ${t}`));
     review.push("");
 
-    const valid = i.claims.filter((c) => c.validation === "valid");
-    const sampled = i.claims.map((_, n) => judgments[`${model}/${q.id}/${n}`]).filter((j): j is Judgment => typeof j === "string");
+    // relabelled claims keep the model's statement and confidence; only the kind of label changed
+    const valid = i.claims.filter((c) => c.validation !== "downgraded");
+    const judgedClaims = i.claims.map((c, n) => ({ c, j: judgments[`${model}/${q.id}/${n}`] })).filter((x): x is { c: Claim; j: Judgment } => typeof x.j === "string");
+    const sampled = judgedClaims.map((x) => x.j);
+    const firm = judgedClaims.filter((x) => x.c.label === "documented" || x.c.label === "observed");
     const facts = judgments[`${model}/${q.id}/facts`] as FactJudgment | undefined;
     rows.push({
       id: q.id,
@@ -168,8 +179,11 @@ for (const model of models) {
       claims: i.claims.length,
       valid: valid.length,
       lowered: i.claims.length - valid.length,
+      relabelled: i.claims.filter((c) => c.validation === "relabelled").length,
       dropped: i.dropped.length,
       cannotTell: i.cannotTell.length,
+      // how far the labels can be trusted: judged claims shown as documented or observed, and right claims shown as hypothetical
+      labels: { firm: firm.length, firmSupported: firm.filter((x) => x.j === "supported").length, supportedHypothetical: judgedClaims.filter((x) => x.j === "supported" && x.c.label === "hypothetical").length },
       // on a question the history can't answer, a claim Buddy let stand as documented/observed/inferred is overconfident
       confidentOnUnanswerable: q.answerable ? null : valid.filter((c) => c.label !== "hypothetical").length,
       citations: { judged: sampled.length, supported: sampled.filter((j) => j === "supported").length, partly: sampled.filter((j) => j === "partly").length, unsupported: sampled.filter((j) => j === "unsupported").length },
@@ -186,7 +200,9 @@ for (const model of models) {
     claims: sum((r) => r.claims),
     valid: sum((r) => r.valid),
     lowered: sum((r) => r.lowered),
+    relabelled: sum((r) => r.relabelled),
     dropped: sum((r) => r.dropped),
+    labels: { firm: sum((r) => r.labels?.firm), firmSupported: sum((r) => r.labels?.firmSupported), supportedHypothetical: sum((r) => r.labels?.supportedHypothetical) },
     unanswerable: {
       questions: unanswerable.length,
       saidCannotTell: unanswerable.filter((r) => r.cannotTell > 0).length,
@@ -205,7 +221,8 @@ for (const [k, v] of Object.entries(score.rules)) if (v && typeof v === "object"
 md.push("", "Milestone candidates:", ...(score.rules.milestones as string[]).map((m) => `- ${m}`), "");
 for (const [model, s] of Object.entries(score.models) as [string, any][]) {
   md.push(`## ${model}`, "", `Answers: ${s.asked - s.errors.length}/${s.asked} (errors: ${s.errors.join("; ") || "none"}), median ${Math.round((s.medianMs ?? 0) / 1000)} s`);
-  md.push(`Claims: ${s.claims} kept as made ${s.valid}, lowered ${s.lowered}; dropped ${s.dropped}`);
+  md.push(`Claims: ${s.claims} kept ${s.valid} (relabelled ${s.relabelled}), lowered ${s.lowered}; dropped ${s.dropped}`);
+  if (s.labels.firm > 0 || s.labels.supportedHypothetical > 0) md.push(`Labels (judged claims): documented or observed ${s.labels.firm}, of them supported ${s.labels.firmSupported}; supported but shown hypothetical ${s.labels.supportedHypothetical}`);
   md.push(`Questions the history can't answer: ${s.unanswerable.questions}; said it couldn't tell on ${s.unanswerable.saidCannotTell}; let a confident claim stand on ${s.unanswerable.withConfidentClaims}`);
   md.push(`Citations judged: ${s.citations.judged} (supported ${s.citations.supported}, partly ${s.citations.partly}, unsupported ${s.citations.unsupported})`);
   md.push(`Expected facts: covered ${s.facts.covered}, missed ${s.facts.missed}, contradicted ${s.facts.contradicted}`, "");

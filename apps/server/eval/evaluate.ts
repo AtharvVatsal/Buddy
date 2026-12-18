@@ -8,7 +8,7 @@
  *
  * Writes to <out>: perf.json (index, analysis, collection stages, memory, event-loop delay, health latency, query
  * timings), git.json (counts straight from Git, to compare with Buddy's coverage), rules.json (coverage, milestone
- * candidates, branch lines), logs.jsonl (Buddy's log lines), and <model>/answers.json (the explanation and every answer, saved as each one arrives;
+ * candidates, branch lines, docs, the counts answers can cite), logs.jsonl (Buddy's log lines), and <model>/answers.json (the explanation and every answer, saved as each one arrives;
  * a re-run skips what was already answered unless --fresh). The data folder (<out>/buddy-data) is kept, so a later
  * run with another model doesn't collect the history again.
  */
@@ -240,7 +240,8 @@ try {
   const branches = (await api("GET", `/projects/${id}/intelligence/branches`)).json;
   const docs = (await api("GET", `/projects/${id}/intelligence/docs`)).json;
   const modules = (await api("GET", `/projects/${id}/intelligence/modules`)).json as unknown as Json[];
-  save("rules.json", { coverage, milestones, branches, docs });
+  const facts = (await api("GET", `/projects/${id}/intelligence/facts`)).json;
+  save("rules.json", { coverage, milestones, branches, docs, facts });
   const busiest = Array.isArray(modules) ? (modules[0]?.module as string | undefined) : undefined;
   const headSha = (coverage.coverage?.head as string | undefined) ?? "";
   const queries: [string, string][] = [

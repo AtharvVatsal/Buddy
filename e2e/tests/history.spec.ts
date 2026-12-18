@@ -19,7 +19,7 @@ async function fakeModel(): Promise<{ url: string; asked: () => number; close: (
       asked++;
       const commit = /\{"id":"(E\d+)","what":"commit /.exec(body.messages[1]!.content)![1];
       reply({
-        claims: [{ text: "The project started with a single commit.", label: "observed", confidence: "medium", confidenceReason: "The history shows it.", evidence: [commit], alternativeTo: null }],
+        claims: [{ text: "The first commit is the initial one.", label: "observed", confidence: "medium", confidenceReason: "The history shows it.", evidence: [commit], alternativeTo: null }],
         cannotTell: ["Why the project was started."],
       });
     });
@@ -73,7 +73,7 @@ test("a model chosen in Settings explains the project and answers questions, wit
     await page.getByRole("tab", { name: "Explanation" }).click();
     const explanation = page.getByRole("tabpanel", { name: "Explanation" });
     await explanation.getByRole("button", { name: "Explain this project" }).click();
-    await expect(explanation.getByText("The project started with a single commit.")).toBeVisible();
+    await expect(explanation.getByText("The first commit is the initial one.")).toBeVisible();
     await expect(explanation.getByText("Observed", { exact: true })).toBeVisible();
     await expect(explanation.getByText("Lowered by Buddy")).toHaveCount(0);
     await expect(explanation.getByText("Why the project was started.")).toBeVisible();
@@ -85,7 +85,7 @@ test("a model chosen in Settings explains the project and answers questions, wit
     const questions = page.getByRole("tabpanel", { name: /^Questions/ });
     await questions.getByRole("textbox", { name: "Ask about this project" }).fill("How did the project start?");
     await questions.getByRole("button", { name: "Ask" }).click();
-    await expect(questions.getByText("The project started with a single commit.")).toBeVisible();
+    await expect(questions.getByText("The first commit is the initial one.")).toBeVisible();
     await expect(questions.getByRole("combobox", { name: "Conversation" })).toHaveValue(/.+/);
     expect(model.asked()).toBe(2);
     await page.screenshot({ path: "test-results/history.png", fullPage: true });
@@ -94,7 +94,7 @@ test("a model chosen in Settings explains the project and answers questions, wit
     await page.getByRole("dialog", { name: "Delete this conversation?" }).getByRole("button", { name: "Delete conversation" }).click();
     await expect(questions.getByRole("combobox", { name: "Conversation" })).toHaveCount(0);
     await page.getByRole("tab", { name: "Explanation" }).click();
-    await expect(explanation.getByText("The project started with a single commit.")).toBeVisible();
+    await expect(explanation.getByText("The first commit is the initial one.")).toBeVisible();
   } finally {
     await model.close();
   }

@@ -3,6 +3,7 @@ import type { BuddyDb } from "@buddy/database";
 import {
   AskQuestionSchema,
   CommitParamsSchema,
+  CommitRefsQuerySchema,
   DocAtQuerySchema,
   ConversationParamsSchema,
   InsightParamsSchema,
@@ -20,6 +21,8 @@ import {
   type ProjectSummary,
   type BranchLine,
   type CommitDetail,
+  type CommitRef,
+  type HistoryActivity,
   type DataControls,
   type DocText,
   type FileHistory,
@@ -86,6 +89,14 @@ export const intelligenceRoutes =
 
     app.get("/projects/:id/intelligence/milestones", async (req): Promise<MilestoneCandidate[]> => queries.milestones(collectedProject(req.params)));
     app.get("/projects/:id/intelligence/branches", async (req): Promise<BranchLine[]> => queries.branchLines(collectedProject(req.params)));
+    app.get("/projects/:id/intelligence/activity", async (req): Promise<HistoryActivity> => {
+      const id = collectedProject(req.params);
+      return queries.activity(id, intelligence.collectedAt(id)!);
+    });
+    app.get("/projects/:id/intelligence/commit-refs", async (req): Promise<CommitRef[]> => {
+      const id = collectedProject(req.params);
+      return queries.commitList(id, CommitRefsQuerySchema.parse(req.query).sha);
+    });
     app.get("/projects/:id/intelligence/commits/:sha", async (req): Promise<CommitDetail> => {
       const id = collectedProject(req.params);
       return queries.commit(id, CommitParamsSchema.parse(req.params).sha);

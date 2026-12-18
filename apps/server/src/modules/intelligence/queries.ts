@@ -1,7 +1,8 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { kbCommitFiles, kbCommitParents, kbCommits, kbDocs, kbEdges, kbNodes, memories, memoryFiles, type BuddyDb } from "@buddy/database";
-import type { BranchLine, CommitDetail, CommitRef, FileHistory, KnowledgeDoc, MemoryCommits, MilestoneCandidate, ModuleHistory, ModuleSummary, PersonCount } from "@buddy/shared";
+import type { BranchLine, CommitDetail, CommitRef, FileHistory, HistoryActivity, KnowledgeDoc, MemoryCommits, MilestoneCandidate, ModuleHistory, ModuleSummary, PersonCount } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
+import { activityOf } from "./activity";
 import { moduleOf } from "../codeintel/graph";
 import type { BranchLineAttrs } from "./branches";
 import type { MilestoneAttrs } from "./milestones";
@@ -195,6 +196,25 @@ export class KnowledgeQueries {
         divergedAt: attrs.divergedAt,
         partial: attrs.partial,
       }));
+  }
+
+  /** Commits per day, week or month over the project's life, up to `until` (ms). */
+  activity(projectId: string, until: number): HistoryActivity {
+    const rows = this.db
+      .select({ authoredAt: kbCommits.authoredAt })
+      .from(kbCommits)
+      .where(and(eq(kbCommits.projectId, projectId), eq(kbCommits.reachable, true)))
+      .all();
+    return activityOf(
+      rows.map((r) => r.authoredAt),
+      until,
+    );
+  }
+
+  /** The collected commits among full ids, in the order asked; ids it doesn't know are left out. */
+  commitList(projectId: string, shas: readonly string[]): CommitRef[] {
+    const refs = this.commitRefs(projectId, shas);
+    return [...new Set(shas)].flatMap((sha) => refs.get(sha) ?? []);
   }
 
   /** One commit, by its full or abbreviated id, with its files and what links to it. */

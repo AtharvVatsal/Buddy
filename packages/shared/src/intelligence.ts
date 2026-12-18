@@ -187,6 +187,26 @@ export const BranchLineSchema = z.object({
 });
 export type BranchLine = z.infer<typeof BranchLineSchema>;
 
+/**
+ * Commits per day, week (from Monday) or month over the project's life, by author date in UTC: contiguous buckets from
+ * the first commit's to the collection time's (or the latest commit's, if later). Only commits a branch or tag reaches.
+ */
+export const HistoryActivitySchema = z.object({
+  unit: z.enum(["day", "week", "month"]),
+  /** The start of the first bucket; null when there are no commits. */
+  from: z.string().datetime().nullable(),
+  counts: z.array(z.number().int().nonnegative()),
+});
+export type HistoryActivity = z.infer<typeof HistoryActivitySchema>;
+
+/** Full commit ids to describe, e.g. the commits an answer cites. */
+export const CommitRefsQuerySchema = z.object({
+  sha: z
+    .union([z.string(), z.array(z.string())])
+    .transform((v) => (Array.isArray(v) ? v : [v]))
+    .pipe(z.array(z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/, "Give full commit ids")).min(1).max(100, "At most 100 commits at a time")),
+});
+
 /** One commit with what Buddy knows about it. */
 export const CommitDetailSchema = z.object({
   commit: CommitRefSchema.extend({

@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BranchLineSchema,
   CommitDetailSchema,
+  CommitRefSchema,
+  HistoryActivitySchema,
   FileHistorySchema,
   KnowledgeDocSchema,
   MemoryCommitsSchema,
@@ -109,12 +111,37 @@ describe("history over HTTP", () => {
       `/api/projects/${id}/intelligence/milestones`,
       `/api/projects/${id}/intelligence/branches`,
       `/api/projects/${id}/intelligence/commits/abcdef0`,
+      `/api/projects/${id}/intelligence/activity`,
+      `/api/projects/${id}/intelligence/commit-refs?sha=${"a".repeat(40)}`,
     ]) {
       const res = await get(url);
       expect(res.statusCode, url).toBe(409);
       expect(res.json().error.message).toBe("Knowledge collection hasn't completed a run for this project yet.");
     }
     expect((await get(`/api/projects/nope/intelligence/modules`)).statusCode).toBe(404);
+  });
+
+  it("answers the commit activity over the project's life", async () => {
+    const { id } = await collected([{ "a.ts": "1\n" }, { "a.ts": "2\n" }, { "a.ts": "3\n" }]);
+    const res = await get(`/api/projects/${id}/intelligence/activity`);
+    expect(res.statusCode).toBe(200);
+    const a = HistoryActivitySchema.parse(res.json());
+    expect(a.unit).toBe("day");
+    expect(a.counts.reduce((x, y) => x + y, 0)).toBe(3);
+  });
+
+  it("describes the commits an answer cites, skipping ids it doesn't know, and rejects bad ids", async () => {
+    const { id, dir } = await collected([{ "a.ts": "1\n" }, { "a.ts": "2\n" }]);
+    const [newest, oldest] = git(dir, "log", "--format=%H").trim().split("\n");
+    const res = await get(`/api/projects/${id}/intelligence/commit-refs?sha=${oldest}&sha=${"f".repeat(40)}&sha=${newest}`);
+    expect(res.statusCode).toBe(200);
+    expect(z.array(CommitRefSchema).parse(res.json()).map((c) => [c.sha, c.subject, c.person])).toEqual([
+      [oldest, "commit 0", "Ada Lovelace"],
+      [newest, "commit 1", "Ada Lovelace"],
+    ]);
+    for (const bad of ["", "sha=abc1234", `sha=${"g".repeat(40)}`, Array.from({ length: 101 }, (_, i) => `sha=${i.toString(16).padStart(40, "0")}`).join("&")]) {
+      expect((await get(`/api/projects/${id}/intelligence/commit-refs?${bad}`)).statusCode, bad.slice(0, 30)).toBe(400);
+    }
   });
 
   it("answers 404 for a note from another project", async () => {

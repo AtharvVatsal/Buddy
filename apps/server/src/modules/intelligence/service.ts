@@ -38,12 +38,19 @@ export class IntelligenceService {
 
   /** Whether a collection run has completed for the project, so there is history to answer from. */
   hasCollected(projectId: string): boolean {
-    return !!this.db
-      .select({ id: kbSnapshots.id })
+    return this.collectedAt(projectId) !== null;
+  }
+
+  /** When the latest completed collection run finished (ms), or null before the first. */
+  collectedAt(projectId: string): number | null {
+    const completed = this.db
+      .select({ startedAt: kbSnapshots.startedAt, finishedAt: kbSnapshots.finishedAt })
       .from(kbSnapshots)
       .where(and(eq(kbSnapshots.projectId, projectId), eq(kbSnapshots.status, "completed")))
+      .orderBy(...LATEST_FIRST)
       .limit(1)
       .get();
+    return completed ? (completed.finishedAt ?? completed.startedAt) : null;
   }
 
   collectingProjects(): string[] {

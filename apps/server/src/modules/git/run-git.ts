@@ -2,13 +2,36 @@ import { execFile, type ExecFileException } from "node:child_process";
 
 export type GitResult =
   | { ok: true; stdout: string }
-  | { ok: false; reason: "git_missing" | "not_a_repo" | "failed" | "timeout"; stderr: string; /** Git's exit code, when it ran and exited. */ code?: number; /** The output passed `maxBuffer`. */ tooLarge?: true };
+  | { ok: false; reason: "git_missing" | "not_a_repo" | "failed" | "timeout" | "refused"; stderr: string; /** Git's exit code, when it ran and exited. */ code?: number; /** The output passed `maxBuffer`. */ tooLarge?: true };
 
 const MAX_BUFFER = 8 * 1024 * 1024;
 // Output is always read as UTF-8, so ask Git for UTF-8 whatever the repository's i18n.logOutputEncoding says: an older
 // repository set to Latin-1 would otherwise have its commit messages stored as replacement characters. A `-c` option
 // applies to this one command only; nothing is written to the repository.
-const ENCODING = ["-c", "i18n.logOutputEncoding=UTF-8"] as const;
+//
+// core.fsmonitor names a program Git runs on `status` and friends; a repository's own config could set it, so reading
+// a project would run that program. Buddy turns it off for its own commands (it only makes large repositories faster).
+const ENCODING = ["-c", "i18n.logOutputEncoding=UTF-8", "-c", "core.fsmonitor=false"] as const;
+
+/** The subcommands Buddy may run against a project: all of them only read. */
+const READ_ONLY = new Set(["cat-file", "check-ignore", "check-mailmap", "diff", "for-each-ref", "log", "ls-files", "ls-tree", "merge-base", "rev-list", "rev-parse", "show", "status", "symbolic-ref", "version"]);
+
+/**
+ * Why these arguments are refused, or null when they only read: the subcommand (after any `-c key=value` options)
+ * must be on the read-only list, no `--output` (it writes a file), and `symbolic-ref` with a second name would move a
+ * ref. Checked before Git starts, so a mistake in Buddy can't change a user's repository.
+ */
+export function refusal(args: readonly string[]): string | null {
+  let i = 0;
+  while (args[i] === "-c" && i + 1 < args.length) i += 2;
+  const sub = args[i];
+  if (sub === undefined || !READ_ONLY.has(sub)) return `"${sub ?? ""}" is not a read-only git command`;
+  const rest = args.slice(i + 1);
+  if (rest.some((a) => a === "--output" || a.startsWith("--output="))) return "--output writes a file";
+  if (sub === "symbolic-ref" && rest.filter((a) => !a.startsWith("-")).length > 1) return "symbolic-ref with two names changes a ref";
+  return null;
+}
+const refused = (why: string): GitFailure => ({ ok: false, reason: "refused", stderr: `Buddy only reads repositories: ${why}` });
 const GIT_ENV = () => ({ ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" });
 
 type GitFailure = Extract<GitResult, { ok: false }>;
@@ -27,6 +50,8 @@ function failure(error: ExecFileException, stderr: string): GitFailure {
  * interpreted as shell syntax. Callers must only pass read-only subcommands.
  */
 export function runGit(cwd: string, args: readonly string[], timeoutMs = 10_000, maxBuffer = MAX_BUFFER): Promise<GitResult> {
+  const why = refusal(args);
+  if (why) return Promise.resolve(refused(why));
   return new Promise((resolve) => {
     execFile(
       "git",
@@ -49,6 +74,8 @@ export function runGit(cwd: string, args: readonly string[], timeoutMs = 10_000,
  * content (`cat-file --batch`). The same rule applies: read-only subcommands only.
  */
 export function runGitRaw(cwd: string, args: readonly string[], input: string, timeoutMs = 10_000, maxBuffer = MAX_BUFFER): Promise<{ ok: true; stdout: Buffer } | GitFailure> {
+  const why = refusal(args);
+  if (why) return Promise.resolve(refused(why));
   return new Promise((resolve) => {
     const child = execFile(
       "git",

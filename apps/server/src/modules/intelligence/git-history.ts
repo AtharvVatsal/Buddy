@@ -56,7 +56,8 @@ const BATCH_TIMEOUT_MS = 60_000;
 const BATCH_MAX_BUFFER = 32 * 1024 * 1024;
 
 function fail<T>(r: Extract<GitResult, { ok: false }>): GitRead<T> {
-  return { ok: false, reason: r.reason, detail: r.stderr.trim().slice(0, 500) };
+  // a refused command is Buddy's own mistake, reported as a failure with the refusal as its detail
+  return { ok: false, reason: r.reason === "refused" ? "failed" : r.reason, detail: r.stderr.trim().slice(0, 500) };
 }
 
 /** Local branches, remote-tracking branches and tags. Symbolic refs such as `origin/HEAD` are left out. */

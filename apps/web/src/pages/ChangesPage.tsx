@@ -35,9 +35,9 @@ function Content({ projectId }: { projectId: string }) {
             Refresh
           </Button>
         }
-        className="max-w-[1280px]"
+        className="max-w-[1560px]"
       />
-      <div className="max-w-[1280px] px-4 pb-16 pt-1 sm:px-6 lg:px-10">
+      <div className="max-w-[1560px] px-4 pb-16 pt-1 sm:px-6 lg:px-10 2xl:px-12">
         {q.isError ? (
           <State
             tone="danger"
@@ -81,11 +81,11 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
   const otherNotes = c.memories.filter((m) => !checked.has(m.id));
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       {c.risk?.level === "high" ? <RiskPanel risk={c.risk} /> : null}
 
       {c.analysisCompletedAt === null ? (
-        <p className="rounded-panel border border-signal/30 bg-signal-soft px-4 py-2.5 text-meta text-signal">
+        <p className="rounded-r-panel border-l-2 border-signal bg-signal-soft px-4 py-2.5 text-meta text-signal">
           The code hasn't been analysed yet, so what depends on these files is unknown.{" "}
           <Link to="/codebase" className="underline underline-offset-2">
             Open Codebase to analyse it
@@ -98,10 +98,10 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
 
       {c.risk && c.risk.level !== "high" ? <RiskPanel risk={c.risk} /> : null}
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_26rem]">
-      <div className="min-w-0 space-y-5">
-      <section aria-labelledby="changed-heading" className="rounded-panel border border-line bg-surface p-5 shadow-panel">
-        <h2 id="changed-heading" className="text-section font-semibold">
+      <div className="grid items-start gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,1fr)_26rem] 2xl:grid-cols-[minmax(0,1fr)_30rem]">
+      <div className="min-w-0 space-y-10">
+      <section aria-labelledby="changed-heading" className="min-w-0">
+        <h2 id="changed-heading" className="border-b border-line pb-3 text-section font-semibold">
           Changed ({c.changed.length}
           {c.changedTruncated ? "+" : ""})
         </h2>
@@ -113,8 +113,8 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
         {c.changedTruncated ? <p className="mt-2 text-meta text-muted">More files changed than are listed here.</p> : null}
       </section>
 
-      <section aria-labelledby="affected-heading" className="rounded-panel border border-line bg-surface p-5 shadow-panel">
-        <h2 id="affected-heading" className="text-section font-semibold">
+      <section aria-labelledby="affected-heading" className="min-w-0">
+        <h2 id="affected-heading" className="border-b border-line pb-3 text-section font-semibold">
           Files that depend on the change ({c.affected.length}
           {c.affectedTruncated ? "+" : ""})
         </h2>
@@ -129,9 +129,9 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
       </section>
       </div>
 
-      <div className="min-w-0 space-y-5">
-      <section aria-labelledby="tests-heading" className="rounded-panel border border-line bg-surface p-5 shadow-panel">
-        <h2 id="tests-heading" className="text-section font-semibold">
+      <div className="min-w-0 space-y-10 xl:border-l xl:border-line xl:pl-10">
+      <section aria-labelledby="tests-heading" className="min-w-0">
+        <h2 id="tests-heading" className="border-b border-line pb-3 text-section font-semibold">
           Tests worth running
         </h2>
         {c.relatedTests.length === 0 ? (
@@ -155,8 +155,8 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
       </section>
 
       {otherNotes.length > 0 ? (
-        <section aria-labelledby="notes-heading" className="rounded-panel border border-line bg-surface p-5 shadow-panel">
-          <h2 id="notes-heading" className="text-section font-semibold">
+        <section aria-labelledby="notes-heading" className="min-w-0">
+          <h2 id="notes-heading" className="border-b border-line pb-3 text-section font-semibold">
             Notes about these files
           </h2>
           <ul className="mt-3 divide-y divide-line text-ui">
@@ -175,7 +175,7 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
         </section>
       ) : null}
 
-      {c.analysisCompletedAt ? <p className="px-1 text-micro text-faint">Dependencies are from the code analysis made {timeAgo(c.analysisCompletedAt)}.</p> : null}
+      {c.analysisCompletedAt ? <p className="text-micro text-faint">Dependencies are from the code analysis made {timeAgo(c.analysisCompletedAt)}.</p> : null}
       </div>
       </div>
     </div>
@@ -184,7 +184,7 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
 
 function DecisionChecks({ checks }: { checks: DecisionCheck[] }) {
   return (
-    <section aria-labelledby="decisions-heading" className="rounded-panel border border-signal/30 bg-signal-soft px-5 py-4 shadow-panel">
+    <section aria-labelledby="decisions-heading" className="rounded-r-panel border-l-2 border-signal bg-signal-soft py-4 pl-5 pr-5 sm:pl-6">
       <h2 id="decisions-heading" className="text-section font-semibold">
         Decisions this change touches ({checks.length})
       </h2>

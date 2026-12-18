@@ -144,7 +144,7 @@ export function OriginTag({ origin }: { origin: "detected" | "inferred" }) {
   return (
     <span
       title={origin === "detected" ? "Found in the code (an import statement)" : "Guessed from file names; not found in the code"}
-      className={cn("shrink-0 rounded-full border px-1.5 text-micro", origin === "detected" ? "border-ok/40 text-ok" : "border-dashed border-interp/50 text-interp")}
+      className={cn("shrink-0 text-micro", origin === "detected" ? "text-ok" : "text-interp underline decoration-dashed decoration-interp/60 underline-offset-2")}
     >
       {origin}
     </span>

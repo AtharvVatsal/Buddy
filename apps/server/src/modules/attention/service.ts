@@ -1,4 +1,4 @@
-import { ATTENTION_SENSITIVE_DAYS, type AttentionItem, type AttentionList, type ChangeAnalysis } from "@buddy/shared";
+import { ATTENTION_SENSITIVE_DAYS, type AttentionItem, type AttentionList, type ChangeAnalysis, type Memory } from "@buddy/shared";
 import type { ChangeService } from "../codeintel/changes";
 import type { MemoryService } from "../memory/service";
 import type { SessionService } from "../sessions/service";
@@ -23,6 +23,13 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * Collects what needs the developer, from data Buddy already holds. Nothing is stored and nothing is inferred
  * beyond what each source says: an item is gone as soon as its cause is (see `AttentionListSchema`).
  */
+/** A missing file as Attention names it: with its new name when the history shows a rename. */
+function describeMissing(m: Memory, path: string): string {
+  const moved = m.movedFiles.find((f) => f.from === path);
+  return moved ? `${path} (renamed to ${moved.to})` : path;
+}
+const onlyRenamed = (m: Memory) => m.missingFiles.every((f) => m.movedFiles.some((x) => x.from === f));
+
 export class AttentionService {
   private readonly clock: () => number;
 
@@ -117,9 +124,13 @@ export class AttentionService {
       out.push({
         kind: "missing_files",
         tone: "warn",
-        title: `${plural(stale.length, "note")} ${stale.length === 1 ? "refers" : "refer"} to files that no longer exist`,
-        detail: "Their linked files are not in the latest index: they may have been renamed or deleted, and the note may be out of date.",
-        evidence: stale.slice(0, EVIDENCE_MAX).map((m) => ({ text: `${m.title} — ${m.missingFiles.join(", ")}`, to: `/memory?m=${m.id}` })),
+        title: stale.every(onlyRenamed)
+          ? `${plural(stale.length, "note")} ${stale.length === 1 ? "refers" : "refer"} to files that were renamed`
+          : `${plural(stale.length, "note")} ${stale.length === 1 ? "refers" : "refer"} to files that no longer exist`,
+        detail: stale.some((m) => m.movedFiles.length > 0)
+          ? "Their linked files are not in the latest index under those names. Where the Git history shows a rename, the new name is given; update the note so agents get the right file."
+          : "Their linked files are not in the latest index: they may have been renamed or deleted, and the note may be out of date.",
+        evidence: stale.slice(0, EVIDENCE_MAX).map((m) => ({ text: `${m.title} — ${m.missingFiles.map((f) => describeMissing(m, f)).join(", ")}`, to: `/memory?m=${m.id}` })),
         action: { label: "Open the first note", to: `/memory?m=${stale[0]!.id}` },
         at: null,
       });

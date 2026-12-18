@@ -114,6 +114,18 @@ describe("browsing memories", () => {
     await waitFor(() => expect(callsTo(calls, "PATCH")[0]?.body).toEqual({ status: "outdated" }));
   });
 
+  it("names the new file when the history shows a related file was renamed", async () => {
+    const moved = makeMemory({ id: "m-moved", title: "Rounding stays in one file", content: "x", relatedFiles: ["src/utils.ts"], missingFiles: ["src/utils.ts"], movedFiles: [{ from: "src/utils.ts", to: "src/format.ts" }] });
+    fakeApi([project], {}, [moved]);
+    renderApp("/memory?m=m-moved");
+
+    expect(await screen.findByText("This memory may be out of date")).toBeInTheDocument();
+    expect(screen.getByText("A file it refers to was renamed.")).toBeInTheDocument();
+    expect(screen.getByText("renamed to src/format.ts")).toBeInTheDocument();
+    expect(screen.queryByText("not in the index")).not.toBeInTheDocument();
+    expect(screen.getByText("1 file renamed")).toBeInTheDocument();
+  });
+
   it("switches between status views and shows real counts on the tabs", async () => {
     const user = userEvent.setup();
     const { calls } = fakeApi([project], {}, [auth, db, old, shelved]);

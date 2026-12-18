@@ -69,6 +69,7 @@ export const makeMemory = (over: Partial<Memory> = {}): Memory => ({
   sourceSession: null,
   relatedFiles: [],
   missingFiles: [],
+  movedFiles: [],
   snippet: null,
   givenToAgents: { count: 0, lastAt: null },
   createdAt: "2026-10-31T09:00:00.000Z",

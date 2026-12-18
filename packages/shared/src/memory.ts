@@ -67,6 +67,11 @@ export const MemorySchema = z.object({
    * always empty while the project has no index, because then nothing is known.
    */
   missingFiles: z.array(z.string()),
+  /**
+   * The missing files the collected Git history shows were renamed, with the name each has now (following renames
+   * of renames). Empty while the history hasn't been collected: then a rename can't be told from a deletion.
+   */
+  movedFiles: z.array(z.object({ from: z.string(), to: z.string() })),
   /** Search hits only: a short excerpt with matches wrapped in U+0002 … U+0003. Never contains HTML. */
   snippet: z.string().nullable(),
   /** How often Buddy has handed this note to an agent (not whether the agent acted on it). */

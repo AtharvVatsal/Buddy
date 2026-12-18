@@ -154,7 +154,9 @@ export class ContextService {
       else reasons.push(label);
     }
     if (m.status === "outdated") reasons.push("Marked outdated — check before relying on it");
-    if (m.missingFiles.length > 0) reasons.push(`Refers to ${m.missingFiles.length === 1 ? "a file" : `${m.missingFiles.length} files`} no longer in the project`);
+    for (const f of m.movedFiles) reasons.push(`Refers to ${f.from}, which was renamed to ${f.to}`);
+    const gone = m.missingFiles.length - m.movedFiles.length;
+    if (gone > 0) reasons.push(`Refers to ${gone === 1 ? "a file" : `${gone} files`} no longer in the project`);
 
     return {
       memoryId: m.id,

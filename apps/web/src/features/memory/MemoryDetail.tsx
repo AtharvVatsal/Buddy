@@ -87,7 +87,11 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
           <div className="flex-1">
             <p className="font-medium text-signal">This memory may be out of date</p>
             <p className="mt-0.5 text-muted">
-              {m.missingFiles.length === 1 ? "A file it refers to is" : `${m.missingFiles.length} files it refers to are`} not in the latest index.
+              {m.movedFiles.length === m.missingFiles.length
+                ? m.movedFiles.length === 1
+                  ? "A file it refers to was renamed."
+                  : `${m.movedFiles.length} files it refers to were renamed.`
+                : `${m.missingFiles.length === 1 ? "A file it refers to is" : `${m.missingFiles.length} files it refers to are`} not in the latest index.`}
             </p>
           </div>
           <Button size="sm" onClick={() => setStatus("outdated")} disabled={update.isPending}>
@@ -115,10 +119,11 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
           <ul className="mt-1.5 space-y-1">
             {m.relatedFiles.map((f) => {
               const missing = m.missingFiles.includes(f);
+              const moved = m.movedFiles.find((x) => x.from === f);
               return (
                 <li key={f} className="flex items-center gap-2 font-mono text-[13px]">
                   <span className={missing ? "text-signal line-through decoration-signal/50" : "text-fg/90"}>{f}</span>
-                  {missing ? <span className="font-sans text-xs text-signal">not in the index</span> : null}
+                  {moved ? <span className="font-sans text-xs text-signal">renamed to {moved.to}</span> : missing ? <span className="font-sans text-xs text-signal">not in the index</span> : null}
                 </li>
               );
             })}

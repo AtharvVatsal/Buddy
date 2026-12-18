@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { files, memories, memoryFiles, type BuddyDb, type MemoryRow } from "@buddy/database";
+import { files, kbCommitFiles, kbCommits, memories, memoryFiles, type BuddyDb, type MemoryRow } from "@buddy/database";
 import {
   MEMORY_CATEGORIES,
   MEMORY_STATUSES,
@@ -17,6 +17,7 @@ import { AppError } from "../../lib/errors";
 import { toMatchQuery, toTaskQuery, tokenize } from "./fts-query";
 
 export const DEFAULT_LIST_LIMIT = 200;
+const RENAME_HOPS = 10;
 const IN_CHUNK = 400;
 const MAX_SIMILAR = 3;
 
@@ -338,7 +339,49 @@ export class MemoryService {
     if (paths.length > 0) tx.insert(memoryFiles).values(paths.map((path) => ({ memoryId, path }))).run();
   }
 
-  /** Adds related files and the computed `missingFiles` to rows, in the order given. */
+  /**
+   * Where each of these paths went, for those the collected history shows were renamed to a file that is in the index
+   * now: renames are followed one after another (a → b → c gives c), newest first, only along commits still on a
+   * branch. A path renamed and then deleted, or never renamed, is left out.
+   */
+  private renamedTo(projectId: string, paths: string[]): Map<string, string> {
+    const out = new Map<string, string>();
+    if (paths.length === 0) return out;
+    const next = (from: string[]) => {
+      const step = new Map<string, string>();
+      for (const part of chunks(from, IN_CHUNK)) {
+        const rows = this.db
+          .select({ from: kbCommitFiles.oldPath, to: kbCommitFiles.path })
+          .from(kbCommitFiles)
+          .innerJoin(kbCommits, and(eq(kbCommits.projectId, kbCommitFiles.projectId), eq(kbCommits.sha, kbCommitFiles.sha)))
+          .where(and(eq(kbCommitFiles.projectId, projectId), eq(kbCommitFiles.changeKind, "R"), inArray(kbCommitFiles.oldPath, part), eq(kbCommits.reachable, true)))
+          .orderBy(desc(kbCommits.committedAt))
+          .all();
+        for (const r of rows) if (r.from && !step.has(r.from)) step.set(r.from, r.to);
+      }
+      return step;
+    };
+    // the current name of each path; a bounded number of hops keeps a rename cycle (a → b → a) from looping
+    let at = new Map(paths.map((p) => [p, p]));
+    for (let hop = 0; hop < RENAME_HOPS && at.size > 0; hop++) {
+      const step = next([...new Set(at.values())]);
+      const moved = new Map<string, string>();
+      for (const [origin, current] of at) {
+        const to = step.get(current);
+        if (to === undefined) continue;
+        if (this.isIndexed(projectId, to)) out.set(origin, to);
+        else moved.set(origin, to);
+      }
+      at = moved;
+    }
+    return out;
+  }
+
+  private isIndexed(projectId: string, path: string): boolean {
+    return !!this.db.select({ path: files.path }).from(files).where(and(eq(files.projectId, projectId), eq(files.path, path))).get();
+  }
+
+  /** Adds related files and the computed `missingFiles` and `movedFiles` to rows, in the order given. */
   private hydrate(projectId: string, rows: MemoryRow[], snippets?: Map<string, string>): Memory[] {
     if (rows.length === 0) return [];
 
@@ -373,8 +416,12 @@ export class MemoryService {
       }
     }
 
+    const missingOf = (relatedFiles: string[]) => (indexed ? relatedFiles.filter((p) => !present.has(p)) : []);
+    const movedTo = this.renamedTo(projectId, [...new Set(rows.flatMap((r) => missingOf(related.get(r.id) ?? [])))]);
+
     return rows.map((r) => {
       const relatedFiles = related.get(r.id) ?? [];
+      const missingFiles = missingOf(relatedFiles);
       return {
         id: r.id,
         projectId: r.projectId,
@@ -388,7 +435,8 @@ export class MemoryService {
         sourceAgent: r.sourceAgent,
         sourceSession: r.sourceSession,
         relatedFiles,
-        missingFiles: indexed ? relatedFiles.filter((p) => !present.has(p)) : [],
+        missingFiles,
+        movedFiles: missingFiles.flatMap((from) => (movedTo.has(from) ? [{ from, to: movedTo.get(from)! }] : [])),
         snippet: snippets?.get(r.id) ?? null,
         givenToAgents: { count: given.get(r.id)?.count ?? 0, lastAt: given.has(r.id) ? new Date(given.get(r.id)!.lastAt).toISOString() : null },
         createdAt: new Date(r.createdAt).toISOString(),

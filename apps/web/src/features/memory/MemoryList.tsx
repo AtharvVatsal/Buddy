@@ -11,6 +11,14 @@ interface Props {
   onSelect: (id: string) => void;
 }
 
+/** "1 file missing", "2 files renamed", "1 file missing, 1 renamed": a rename isn't counted as a missing file. */
+function missingLabel(gone: number, renamed: number): string {
+  const files = (n: number) => (n === 1 ? "1 file" : `${n} files`);
+  if (renamed === 0) return `${files(gone)} missing`;
+  if (gone === 0) return `${files(renamed)} renamed`;
+  return `${files(gone)} missing, ${renamed} renamed`;
+}
+
 export function MemoryList({ memories, selectedId, onSelect }: Props) {
   return (
     <ul aria-label="Memories" className="divide-y divide-line/70 border-y border-line/70">
@@ -46,7 +54,7 @@ export function MemoryList({ memories, selectedId, onSelect }: Props) {
                 {m.missingFiles.length > 0 ? (
                   <span className="inline-flex items-center gap-1 text-[12px] text-signal">
                     <AlertTriangle className="size-3" aria-hidden />
-                    {m.missingFiles.length === 1 ? "1 file missing" : `${m.missingFiles.length} files missing`}
+                    {missingLabel(m.missingFiles.length - m.movedFiles.length, m.movedFiles.length)}
                   </span>
                 ) : null}
                 <span className="text-[12px] text-faint">{timeAgo(m.updatedAt)}</span>

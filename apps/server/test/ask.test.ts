@@ -153,6 +153,28 @@ describe("asking about a project", () => {
     expect(out.claims.map((c) => [c.label, c.confidence, c.validation])).toEqual([["documented", "high", "valid"]]);
   });
 
+  it("answers from the counts Buddy worked out from the whole history, and keeps them as evidence", async () => {
+    const id = await project();
+    await t.call({ method: "PUT", url: "/api/model-provider", payload: { enabled: true } });
+    fake.answer = (items) => {
+      const counts = [...items].find(([, v]) => v.what === "facts · the whole history, as Buddy counted it")![0];
+      const people = [...items].find(([, v]) => v.what === "facts · people by commits, as Buddy counted them")![0];
+      return {
+        claims: [{ text: `Ada Lovelace made all 3 commits (${people}).`, label: "observed", confidence: "high", confidenceReason: `${counts} and ${people} count them.`, evidence: [counts, people], alternativeTo: null }],
+        cannotTell: [],
+      };
+    };
+    const out = AskResultSchema.parse((await ask(id, "Who has worked on the shop?")).json()).turn.answer;
+    expect(out.claims.map((c) => [c.text, c.label, c.validation])).toEqual([["Ada Lovelace made all 3 commits (the people-by-commits count).", "observed", "valid"]]);
+    expect(out.claims[0]!.confidenceReason).toBe("the history's counts and the people-by-commits count count them.");
+    expect(out.claims[0]!.evidence).toEqual([
+      { type: "fact", name: "history" },
+      { type: "fact", name: "contributors" },
+    ]);
+    const stored = t.database.db.select().from(kbClaimEvidence).all().filter((e) => e.refType === "fact");
+    expect(stored.map((e) => e.refName)).toEqual(["history", "contributors"]);
+  });
+
   it("refuses an empty or oversized question", async () => {
     const id = await project();
     await t.call({ method: "PUT", url: "/api/model-provider", payload: { enabled: true } });

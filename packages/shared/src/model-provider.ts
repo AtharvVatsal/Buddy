@@ -119,5 +119,7 @@ export const EvidenceRefSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("note"), memoryId: z.string() }),
   z.object({ type: z.literal("milestone"), nodeId: z.string() }),
   z.object({ type: z.literal("branch_line"), nodeId: z.string() }),
+  /** Counts Buddy worked out from the whole history (HistoryFacts): "history" for commits, merges, branches and tags, "contributors" for people by commits. */
+  z.object({ type: z.literal("fact"), name: z.enum(["history", "contributors"]) }),
 ]);
 export type EvidenceRef = z.infer<typeof EvidenceRefSchema>;

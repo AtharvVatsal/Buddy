@@ -1,10 +1,13 @@
 import { Link } from "react-router-dom";
-import type { EvidenceRef, MilestoneCandidate } from "@buddy/shared";
+import type { EvidenceRef, HistoryFacts, MilestoneCandidate } from "@buddy/shared";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { plural, timeAgo } from "@/lib/format";
-import { span } from "./dates";
-import { useCommit, useDocAt } from "./queries";
+import { formatNumber, plural, timeAgo } from "@/lib/format";
+import { day, span } from "./dates";
+import { useCommit, useDocAt, useFacts } from "./queries";
+
+/** How a reader knows each kind of count Buddy works out from the history. */
+export const FACT_NAMES = { history: "Counts from the whole history", contributors: "People by commits" } as const;
 
 /** What a piece of evidence is, opened: the commit, the doc as the answer saw it, a note, a milestone candidate. */
 export function EvidenceDialog({ projectId, evidence, milestones, onClose }: { projectId: string; evidence: EvidenceRef | null; milestones: MilestoneCandidate[]; onClose: () => void }) {
@@ -19,6 +22,7 @@ export function EvidenceDialog({ projectId, evidence, milestones, onClose }: { p
           </Link>
         </DialogContent>
       ) : null}
+      {evidence?.type === "fact" ? <FactEvidence projectId={projectId} name={evidence.name} /> : null}
       {evidence?.type === "milestone" ? <MilestoneEvidence m={milestones.find((x) => x.id === evidence.nodeId) ?? null} /> : null}
       {evidence?.type === "branch_line" || evidence?.type === "file" ? (
         <DialogContent title={evidence.type === "file" ? evidence.path : "A branch line"}>
@@ -80,6 +84,70 @@ function DocEvidence({ projectId, path, blob }: { projectId: string; path: strin
         </>
       )}
     </DialogContent>
+  );
+}
+
+/** The counts as collected now: the history may have grown since the answer cited them. */
+function FactEvidence({ projectId, name }: { projectId: string; name: keyof typeof FACT_NAMES }) {
+  const q = useFacts(projectId);
+  return (
+    <DialogContent title={FACT_NAMES[name]} description="Buddy counts these from the collected history (commits a branch or tag reaches). This is the history as collected now, which may have grown since the answer.">
+      {q.isError ? (
+        <p role="alert" className="text-sm text-danger">
+          Couldn't work out the counts.
+        </p>
+      ) : !q.data ? (
+        <Skeleton aria-label="Loading the counts" className="h-24 w-full" />
+      ) : name === "history" ? (
+        <HistoryCounts f={q.data} />
+      ) : (
+        <PeopleByCommits f={q.data} />
+      )}
+    </DialogContent>
+  );
+}
+
+function HistoryCounts({ f }: { f: HistoryFacts }) {
+  if (f.commits === 0 || !f.firstAt) return <p className="text-sm text-muted">No commit a branch or tag reaches.</p>;
+  const lines = [
+    `${plural(f.commits, "commit")} by ${plural(f.people, "person", "people")}${f.bots > 0 ? ` and ${plural(f.bots, "bot")}` : ""}, ${span(f.firstAt, f.lastAt)}.`,
+    f.merges > 0 ? `${plural(f.merges, "merge commit")}: ${f.mergesByYear.map((y) => `${y.year}: ${formatNumber(y.merges)}`).join(", ")}.` : "No merge commits.",
+    `${plural(f.branchCount, "branch", "branches")}: ${f.branches.join(", ")}${f.branchCount > f.branches.length ? `, and ${formatNumber(f.branchCount - f.branches.length)} more` : ""}.`,
+    f.latestTag ? `${plural(f.tags, "tag")}, the latest ${f.latestTag.name} (${day(f.latestTag.at)}).` : "No tags.",
+  ];
+  return (
+    <ul className="space-y-1.5 text-sm">
+      {lines.map((l) => (
+        <li key={l}>{l}</li>
+      ))}
+    </ul>
+  );
+}
+
+function PeopleByCommits({ f }: { f: HistoryFacts }) {
+  if (f.contributors.length === 0) return <p className="text-sm text-muted">No commit author is known.</p>;
+  return (
+    <>
+      <table className="w-full text-left text-[13px]">
+        <thead className="text-[12px] text-muted">
+          <tr>
+            <th className="py-1 font-normal">Person</th>
+            <th className="py-1 text-right font-normal">Commits</th>
+            <th className="py-1 pl-4 font-normal">First and last</th>
+          </tr>
+        </thead>
+        <tbody>
+          {f.contributors.map((c) => (
+            <tr key={`${c.name}-${c.firstAt}`} className="border-t border-line">
+              <td className="py-1">{`${c.name}${c.bot ? " (bot)" : ""}`}</td>
+              <td className="py-1 text-right font-mono tabular-nums">{formatNumber(c.commits)}</td>
+              <td className="py-1 pl-4 text-muted">{span(c.firstAt, c.lastAt)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {f.contributorsLeftOut > 0 ? <p className="mt-2 text-[12px] text-faint">{`And ${plural(f.contributorsLeftOut, "more person", "more people")}.`}</p> : null}
+    </>
   );
 }
 

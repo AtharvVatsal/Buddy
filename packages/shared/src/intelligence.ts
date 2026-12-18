@@ -199,6 +199,42 @@ export const HistoryActivitySchema = z.object({
 });
 export type HistoryActivity = z.infer<typeof HistoryActivitySchema>;
 
+/** One person's part of the history: commits a branch or tag reaches, and when the first and last were made. */
+export const ContributorFactSchema = z.object({
+  name: z.string(),
+  bot: z.boolean(),
+  commits: z.number().int().nonnegative(),
+  firstAt: z.string().datetime(),
+  lastAt: z.string().datetime(),
+});
+export type ContributorFact = z.infer<typeof ContributorFactSchema>;
+
+/**
+ * Counts Buddy works out from the whole collected history (commits a branch or tag reaches), so that questions such
+ * as who made the most commits or whether merges are used rest on the history itself and not on a few commits whose
+ * messages happen to match the question. Dates are author dates.
+ */
+export const HistoryFactsSchema = z.object({
+  commits: z.number().int().nonnegative(),
+  firstAt: z.string().datetime().nullable(),
+  lastAt: z.string().datetime().nullable(),
+  /** People and bots who authored commits. */
+  people: z.number().int().nonnegative(),
+  bots: z.number().int().nonnegative(),
+  merges: z.number().int().nonnegative(),
+  /** Years with at least one merge commit, oldest first. */
+  mergesByYear: z.array(z.object({ year: z.number().int(), merges: z.number().int().positive() })),
+  /** Branch names, the default branch first, then local and remote ones; at most 20. */
+  branches: z.array(z.string()),
+  branchCount: z.number().int().nonnegative(),
+  tags: z.number().int().nonnegative(),
+  latestTag: z.object({ name: z.string(), at: z.string().datetime() }).nullable(),
+  /** Most commits first; at most 10. */
+  contributors: z.array(ContributorFactSchema),
+  contributorsLeftOut: z.number().int().nonnegative(),
+});
+export type HistoryFacts = z.infer<typeof HistoryFactsSchema>;
+
 /** Full commit ids to describe, e.g. the commits an answer cites. */
 export const CommitRefsQuerySchema = z.object({
   sha: z

@@ -92,7 +92,7 @@ export interface ClaimCheck {
 function supports(item: EvidenceItem): { states: boolean; shows: boolean } {
   const sent = new Set(item.fields.map((f) => f.category));
   const states = sent.has("commitMessages") || sent.has("docText") || sent.has("noteText");
-  const shows = item.ref.type === "commit" || item.ref.type === "file" || item.ref.type === "milestone" || item.ref.type === "branch_line";
+  const shows = item.ref.type === "commit" || item.ref.type === "file" || item.ref.type === "milestone" || item.ref.type === "branch_line" || item.ref.type === "fact";
   return { states, shows };
 }
 
@@ -216,6 +216,8 @@ function evidenceName(item: EvidenceItem): string {
     case "milestone":
     case "branch_line":
       return item.heading.split(" · ")[0]!;
+    case "fact":
+      return item.ref.name === "history" ? "the history's counts" : "the people-by-commits count";
   }
 }
 

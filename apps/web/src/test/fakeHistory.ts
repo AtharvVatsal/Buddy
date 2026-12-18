@@ -1,4 +1,4 @@
-import type { BranchLine, CommitDetail, Conversation, DataControls, DocText, HistoryActivity, Insight, IntelligenceState, MilestoneCandidate, ModelCheck, ModelSettings } from "@buddy/shared";
+import type { BranchLine, CommitDetail, Conversation, DataControls, DocText, HistoryActivity, HistoryFacts, Insight, IntelligenceState, MilestoneCandidate, ModelCheck, ModelSettings } from "@buddy/shared";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const error = (code: string, message: string, status: number) => json({ error: { code, message } }, status);
@@ -14,6 +14,7 @@ export interface FakeHistory {
   controls: DataControls;
   milestones: MilestoneCandidate[];
   activity: HistoryActivity;
+  facts: HistoryFacts;
   branches: BranchLine[];
   commits: Record<string, CommitDetail>;
   docs: Record<string, DocText>;
@@ -157,6 +158,25 @@ export function makeFakeHistory(over: Partial<FakeHistory> = {}): FakeHistory {
     },
     milestones: [makeMilestone()],
     activity: { unit: "day", from: "2026-10-31T00:00:00.000Z", counts: [30, 17, 0, 0, 39] },
+    facts: {
+      commits: 86,
+      firstAt: "2026-10-31T09:00:00.000Z",
+      lastAt: "2026-11-04T18:00:00.000Z",
+      people: 2,
+      bots: 1,
+      merges: 3,
+      mergesByYear: [{ year: 2026, merges: 3 }],
+      branches: ["main", "feature/refunds", "origin/main"],
+      branchCount: 3,
+      tags: 1,
+      latestTag: { name: "v0.1.0", at: "2026-11-01T12:00:00.000Z" },
+      contributors: [
+        { name: "Ada Lovelace", bot: false, commits: 80, firstAt: "2026-10-31T09:00:00.000Z", lastAt: "2026-11-04T18:00:00.000Z" },
+        { name: "Grace Hopper", bot: false, commits: 5, firstAt: "2026-11-02T09:00:00.000Z", lastAt: "2026-11-03T09:00:00.000Z" },
+        { name: "dependabot[bot]", bot: true, commits: 1, firstAt: "2026-11-04T09:00:00.000Z", lastAt: "2026-11-04T09:00:00.000Z" },
+      ],
+      contributorsLeftOut: 0,
+    },
     branches: [],
     commits: { [SHA]: makeCommitDetail() },
     docs: { [`README.md@${BLOB}`]: { path: "README.md", blobSha: BLOB, current: false, text: "# Shop\n\nSells rare oolong tea.\n", truncated: false } },
@@ -197,6 +217,7 @@ export function historyRoute(url: string, method: string, body: Record<string, u
   if (rest === "milestones") return json(h.milestones);
   if (rest === "branches") return json(h.branches);
   if (rest === "activity") return json(h.activity);
+  if (rest === "facts") return json(h.facts);
   if (rest === "commit-refs") {
     const shas = new URLSearchParams(query).getAll("sha");
     return json(shas.flatMap((sha) => (h.commits[sha] ? [{ sha, subject: h.commits[sha].commit.subject, authoredAt: h.commits[sha].commit.authoredAt, person: h.commits[sha].commit.person }] : [])));

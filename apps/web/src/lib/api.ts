@@ -5,6 +5,7 @@ import {
   BranchLineSchema,
   CommitRefSchema,
   HistoryActivitySchema,
+  HistoryFactsSchema,
   CommitDetailSchema,
   ConversationSchema,
   ConversationSummarySchema,
@@ -162,6 +163,7 @@ export const api = {
   milestones: (projectId: string) => request(`${historyPath(projectId)}/milestones`, z.array(MilestoneCandidateSchema)),
   branchLines: (projectId: string) => request(`${historyPath(projectId)}/branches`, z.array(BranchLineSchema)),
   activity: (projectId: string) => request(`${historyPath(projectId)}/activity`, HistoryActivitySchema),
+  facts: (projectId: string) => request(`${historyPath(projectId)}/facts`, HistoryFactsSchema),
   commitRefs: (projectId: string, shas: readonly string[]) =>
     request(`${historyPath(projectId)}/commit-refs?${new URLSearchParams(shas.map((sha) => ["sha", sha]))}`, z.array(CommitRefSchema)),
   commit: (projectId: string, sha: string) => request(`${historyPath(projectId)}/commits/${encodeURIComponent(sha)}`, CommitDetailSchema),

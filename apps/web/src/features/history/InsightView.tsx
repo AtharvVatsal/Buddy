@@ -1,11 +1,11 @@
-import { AlertTriangle, FileText, GitCommitHorizontal, GitMerge, Milestone, StickyNote } from "lucide-react";
+import { AlertTriangle, FileText, GitCommitHorizontal, GitMerge, Milestone, Sigma, StickyNote } from "lucide-react";
 import { useState } from "react";
 import type { Claim, CommitRef, EvidenceRef, Insight, MilestoneCandidate } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { plural, timeAgo } from "@/lib/format";
 import { day, span } from "./dates";
-import { EvidenceDialog } from "./Evidence";
+import { EvidenceDialog, FACT_NAMES } from "./Evidence";
 import { CATEGORY_LABELS } from "./HistorySettings";
 import { useCommitRefs, useReviewInsight } from "./queries";
 
@@ -19,7 +19,7 @@ const LABELS: Record<Claim["label"], { text: string; help: string; edge: string;
 
 const CONFIDENCE: Record<Claim["confidence"], string> = { high: "High confidence", medium: "Medium confidence", low: "Low confidence" };
 const SHOWN_EVIDENCE = 3;
-const ICONS = { commit: GitCommitHorizontal, file: FileText, doc: FileText, note: StickyNote, milestone: Milestone, branch_line: GitMerge } as const;
+const ICONS = { commit: GitCommitHorizontal, file: FileText, doc: FileText, note: StickyNote, milestone: Milestone, branch_line: GitMerge, fact: Sigma } as const;
 
 const cites = (claim: Claim, milestoneId: string | null) => milestoneId !== null && claim.evidence.some((e) => e.type === "milestone" && e.nodeId === milestoneId);
 
@@ -186,7 +186,14 @@ function EvidenceRow({ evidence, milestones, commits, onOpen }: { evidence: Evid
       </button>
     );
   }
-  const name = evidence.type === "doc" || evidence.type === "file" ? evidence.path : evidence.type === "note" ? "A note in Memory" : "A branch line";
+  const name =
+    evidence.type === "doc" || evidence.type === "file"
+      ? evidence.path
+      : evidence.type === "note"
+        ? "A note in Memory"
+        : evidence.type === "fact"
+          ? FACT_NAMES[evidence.name]
+          : "A branch line";
   return (
     <button type="button" onClick={() => onOpen(evidence)} className={base}>
       {icon}

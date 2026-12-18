@@ -8,6 +8,7 @@ export const historyKeys = {
   milestones: (projectId: string) => ["projects", projectId, "history", "milestones"] as const,
   branchLines: (projectId: string) => ["projects", projectId, "history", "branch-lines"] as const,
   activity: (projectId: string) => ["projects", projectId, "history", "activity"] as const,
+  facts: (projectId: string) => ["projects", projectId, "history", "facts"] as const,
   commitRefs: (projectId: string, shas: readonly string[]) => ["projects", projectId, "history", "commit-refs", ...shas] as const,
   commit: (projectId: string, sha: string) => ["projects", projectId, "history", "commit", sha] as const,
   doc: (projectId: string, path: string, blob: string) => ["projects", projectId, "history", "doc", path, blob] as const,
@@ -55,6 +56,11 @@ export function useBranchLines(projectId: string, asOf: string | null) {
 
 export function useActivity(projectId: string, asOf: string | null) {
   return useQuery({ queryKey: [...historyKeys.activity(projectId), asOf], queryFn: () => api.activity(projectId), enabled: asOf !== null, retry: false });
+}
+
+/** The counts Buddy works out from the whole history, which answers cite; as collected now. */
+export function useFacts(projectId: string) {
+  return useQuery({ queryKey: historyKeys.facts(projectId), queryFn: () => api.facts(projectId), retry: false });
 }
 
 /** Subjects and dates of the commits an answer cites (up to 100, the route's limit), to name them readably. */

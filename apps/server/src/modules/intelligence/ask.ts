@@ -81,7 +81,7 @@ export class AskService {
     const asked = earlier.length > 0 ? `Earlier questions in this conversation:\n${earlier.map((e, i) => `${i + 1}. ${e}`).join("\n")}\n\nQuestion: ${q}` : `Question: ${q}`;
     const reasoned = await this.reason(projectId, SYSTEM_PROMPT, asked, () =>
       // the current question first, so its words win when the search keeps only the first few
-      this.deps.collector.candidates(projectId, this.deps.rootOf(projectId), [q, ...[...earlier].reverse()].join("\n")),
+      this.deps.collector.candidates(projectId, this.deps.rootOf(projectId), [q, ...[...earlier].reverse()].join("\n"), q),
     );
     // kept even when no claim survived: the conversation then shows what didn't hold up and why
     return conversations.record(conversationId ?? null, q, { ...reasoned, promptVersion: PROMPT_VERSION });
@@ -186,6 +186,8 @@ export class AskService {
         return !!db.select({ id: kbNodes.id }).from(kbNodes).where(and(eq(kbNodes.projectId, projectId), eq(kbNodes.id, ref.nodeId))).get();
       case "file":
         return true; // files are cited through commits; no evidence item is a bare file yet
+      case "fact":
+        return true; // worked out from the history whenever it's asked for
     }
   }
 }

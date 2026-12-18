@@ -11,7 +11,7 @@ const COMMON = new Set(
   just more most less least many much some any each every all both either neither very about after before during while since until up
   down out off again further once here other others same own via per use uses used using like including include includes included new
   first last one two several various if because though although whether yet still already now even ever never always often around
-  across along among within without upon onto
+  across along among within without upon make makes made making
   project projects commit commits evidence repository repo codebase milestone milestones candidate candidates readme documentation doc
   docs explicitly stated states state mention mentions mentioned show shows shown indicate indicates indicated suggest suggests
   suggested based according describe describes described appear appears appeared seem seems seemed likely possibly probably clearly`

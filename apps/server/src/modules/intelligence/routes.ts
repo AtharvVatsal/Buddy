@@ -23,6 +23,7 @@ import {
   type CommitDetail,
   type CommitRef,
   type HistoryActivity,
+  type HistoryFacts,
   type DataControls,
   type DocText,
   type FileHistory,
@@ -39,6 +40,7 @@ import type { AskService } from "./ask";
 import type { ConversationService } from "./conversations";
 import type { DataControlsService } from "./data-controls";
 import { readDocAt } from "./docs";
+import { historyFacts } from "./facts";
 import type { KnowledgeQueries } from "./queries";
 import type { IntelligenceService } from "./service";
 
@@ -93,6 +95,7 @@ export const intelligenceRoutes =
       const id = collectedProject(req.params);
       return queries.activity(id, intelligence.collectedAt(id)!);
     });
+    app.get("/projects/:id/intelligence/facts", async (req): Promise<HistoryFacts> => historyFacts(db, collectedProject(req.params)));
     app.get("/projects/:id/intelligence/commit-refs", async (req): Promise<CommitRef[]> => {
       const id = collectedProject(req.params);
       return queries.commitList(id, CommitRefsQuerySchema.parse(req.query).sha);

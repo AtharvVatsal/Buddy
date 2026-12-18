@@ -10,10 +10,15 @@ export type EvidenceRef =
   | { type: "doc"; path: string; blobSha: string }
   | { type: "note"; memoryId: string }
   | { type: "milestone"; nodeId: string }
-  | { type: "branch_line"; nodeId: string };
+  | { type: "branch_line"; nodeId: string }
+  | { type: "fact"; name: "history" | "contributors" };
 
 export interface EvidenceField {
-  category: DataCategory;
+  /**
+   * The kind of project text it carries, which the data controls switch on and off; "structure" for counts, dates and
+   * ref names worked out from the history, which go wherever evidence may go, like the headings that already carry them.
+   */
+  category: DataCategory | "structure";
   label: string;
   text?: string;
   paths?: string[];
@@ -79,7 +84,7 @@ export function gateEvidence(items: readonly EvidenceItem[], policy: OutboundPol
     }
     const fields: EvidenceField[] = [];
     for (const field of item.fields) {
-      if (!policy.allows(field.category)) {
+      if (field.category !== "structure" && !policy.allows(field.category)) {
         withheld.set(field.category, (withheld.get(field.category) ?? 0) + 1);
         continue;
       }

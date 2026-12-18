@@ -117,6 +117,8 @@ function evidenceColumns(ref: EvidenceRef) {
     case "branch_line":
       // which of the two is in the node itself; the role keeps it for reading back
       return { refType: "node" as const, nodeId: ref.nodeId, role: ref.type };
+    case "fact":
+      return { refType: "fact" as const, refName: ref.name };
   }
 }
 
@@ -132,6 +134,8 @@ function refFromColumns(e: typeof kbClaimEvidence.$inferSelect): EvidenceRef | n
       return e.memoryId ? { type: "note", memoryId: e.memoryId } : null;
     case "node":
       return e.nodeId ? { type: e.role === "branch_line" ? "branch_line" : "milestone", nodeId: e.nodeId } : null;
+    case "fact":
+      return e.refName === "history" || e.refName === "contributors" ? { type: "fact", name: e.refName } : null;
     default:
       return null;
   }

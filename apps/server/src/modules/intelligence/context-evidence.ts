@@ -3,6 +3,7 @@ import { kbCommitFiles, kbCommits, kbDocs, type BuddyDb } from "@buddy/database"
 import type { Memory } from "@buddy/shared";
 import type { MemoryService } from "../memory/service";
 import { toTaskQuery } from "../memory/fts-query";
+import { historyFacts, renderFacts } from "./facts";
 import { readObjects } from "./git-history";
 import { gateEvidence, type EvidenceItem, type GateResult, type OutboundPolicy } from "./outbound";
 import { personByIdentity } from "./people";
@@ -19,6 +20,23 @@ const MAX_NOTE_CHARS = 1_200;
 const MAX_DOCS = 12;
 const OVERVIEW_FIRST_COMMITS = 5;
 const OVERVIEW_LATEST_COMMITS = 8;
+const ASKED_FIRST_COMMITS = 3;
+const ASKED_LATEST_COMMITS = 5;
+
+/** What a question asks about the shape of the history, which commits matching its words can't answer. */
+export type HistoryIntent = "people" | "start" | "recent" | "merges" | "stages";
+const INTENTS: [HistoryIntent, RegExp][] = [
+  ["people", /\b(who|whom|whose|authors?|contribut\w*|people|persons?|team|maintainers?|committers?|developers?)\b/i],
+  ["start", /\b(start\w*|began|begin\w*|first|origins?|original\w*|initial\w*|founded|founders?|created?)\b/i],
+  ["recent", /\b(recent\w*|latest|lately|currently|current|now|today|newest|last)\b/i],
+  ["merges", /\b(merg\w*|branch\w*|pull requests?)\b/i],
+  ["stages", /\b(develop(ed|ment)?|evol\w*|stages?|phases?|timeline|over time|grew|grown|progress\w*|histor(y|ies))\b/i],
+];
+
+/** The history intents of a question, by its words (English only); they only change which evidence ranks first. */
+export function historyIntents(question: string): Set<HistoryIntent> {
+  return new Set(INTENTS.filter(([, re]) => re.test(question)).map(([intent]) => intent));
+}
 
 /** How much each kind of doc counts: for a question, and for explaining the whole project. */
 const QUESTION_DOC_SCORES: Record<string, number> = { readme: 80, instructions: 75, adr: 65, other: 50 };
@@ -69,11 +87,28 @@ export class EvidenceCollector {
     private readonly queries: Pick<KnowledgeQueries, "milestones" | "branchLines">,
   ) {}
 
-  async candidates(projectId: string, root: string, question: string): Promise<Candidate[]> {
+  /**
+   * Evidence for a question. `question` is searched for matching commits, docs and notes; `focus` (the current
+   * question, without earlier ones) says what it asks about the history's shape: who (people by commits), how it
+   * started (the first commits), what's recent (the latest commits), merges and branches, or how it developed
+   * (milestone candidates). The history's counts always go.
+   */
+  async candidates(projectId: string, root: string, question: string, focus = question): Promise<Candidate[]> {
     const query = toTaskQuery(question);
-    const out: Candidate[] = [...this.commits(projectId, query?.match ?? null), ...this.notes(projectId, query?.match ?? null), ...this.milestones(projectId), ...this.branches(projectId)];
+    const asks = historyIntents(focus);
+    const [counts, people] = this.facts(projectId);
+    const out: Candidate[] = [
+      ...this.commits(projectId, query?.match ?? null),
+      ...this.notes(projectId, query?.match ?? null),
+      ...this.milestones(projectId).map((m) => (asks.has("stages") ? { ...m, priority: 92 } : m)),
+      ...this.branches(projectId).map((b) => (asks.has("merges") ? { ...b, priority: b.priority + 46 } : b)),
+      ...(counts ? [{ ...counts, priority: 88 }] : []),
+      ...(people ? [{ ...people, priority: asks.has("people") ? 95 : 30 }] : []),
+    ];
+    if (asks.has("start")) out.push(...this.commitCandidates(projectId, this.ordered(projectId, "first", ASKED_FIRST_COMMITS), (rank) => 94 - rank));
+    if (asks.has("recent")) out.push(...this.commitCandidates(projectId, this.ordered(projectId, "latest", ASKED_LATEST_COMMITS), (rank) => 93 - rank));
     out.push(...(await this.docs(projectId, root, query?.terms ?? [], QUESTION_DOC_SCORES)));
-    return out;
+    return strongest(out);
   }
 
   /**
@@ -81,24 +116,36 @@ export class EvidenceCollector {
    * in order, the latest and the first commits, reviewed notes and merged branch lines.
    */
   async overview(projectId: string, root: string): Promise<Candidate[]> {
-    const select = { id: kbCommits.id, sha: kbCommits.sha, subject: kbCommits.subject, body: kbCommits.body, committedAt: kbCommits.committedAt, author: kbCommits.authorIdentityId };
-    const reachable = and(eq(kbCommits.projectId, projectId), eq(kbCommits.reachable, true));
-    const latest = this.db.select(select).from(kbCommits).where(reachable).orderBy(desc(kbCommits.committedAt), kbCommits.id).limit(OVERVIEW_LATEST_COMMITS).all();
-    const first = this.db.select(select).from(kbCommits).where(reachable).orderBy(kbCommits.committedAt, kbCommits.id).limit(OVERVIEW_FIRST_COMMITS).all();
-    const seen = new Set(latest.map((c) => c.sha));
+    const [counts, people] = this.facts(projectId);
     const out: Candidate[] = [
       ...this.milestones(projectId).map((m) => ({ ...m, priority: 78 })),
-      ...this.commitCandidates(projectId, latest, () => 72),
-      ...this.commitCandidates(
-        projectId,
-        first.filter((c) => !seen.has(c.sha)),
-        () => 68,
-      ),
+      ...(counts ? [{ ...counts, priority: 85 }] : []),
+      ...(people ? [{ ...people, priority: 60 }] : []),
+      ...this.commitCandidates(projectId, this.ordered(projectId, "latest", OVERVIEW_LATEST_COMMITS), () => 72),
+      ...this.commitCandidates(projectId, this.ordered(projectId, "first", OVERVIEW_FIRST_COMMITS), () => 68),
       ...this.memory.list(projectId, { statuses: ["active"], verified: true, limit: MAX_NOTES }).map((n) => ({ ...this.noteCandidate(n), priority: 55 })),
       ...this.branches(projectId),
     ];
     out.push(...(await this.docs(projectId, root, [], OVERVIEW_DOC_SCORES)));
-    return out;
+    return strongest(out);
+  }
+
+  /** The first or the latest commits a branch or tag reaches, by when they were written (author date). */
+  private ordered(projectId: string, end: "first" | "latest", limit: number): CommitRow[] {
+    const select = { id: kbCommits.id, sha: kbCommits.sha, subject: kbCommits.subject, body: kbCommits.body, committedAt: kbCommits.committedAt, author: kbCommits.authorIdentityId };
+    const reachable = and(eq(kbCommits.projectId, projectId), eq(kbCommits.reachable, true));
+    const order = end === "first" ? [kbCommits.authoredAt, kbCommits.id] : [desc(kbCommits.authoredAt), kbCommits.id];
+    return this.db.select(select).from(kbCommits).where(reachable).orderBy(...order).limit(limit).all();
+  }
+
+  /** The history's counts, and people by commits (either missing for a history without commits). */
+  private facts(projectId: string): [Candidate | undefined, Candidate | undefined] {
+    const items = renderFacts(historyFacts(this.db, projectId));
+    const pick = (name: "history" | "contributors") => {
+      const item = items.find((i) => i.ref.type === "fact" && i.ref.name === name);
+      return item ? { item, priority: 0 } : undefined;
+    };
+    return [pick("history"), pick("contributors")];
   }
 
   private commits(projectId: string, match: string | null): Candidate[] {
@@ -231,6 +278,17 @@ export class EvidenceCollector {
       ];
     });
   }
+}
+
+/** Each piece of evidence once, at the highest priority any reason gave it: a commit can be both matched and recent. */
+function strongest(candidates: readonly Candidate[]): Candidate[] {
+  const best = new Map<string, Candidate>();
+  for (const c of candidates) {
+    const key = JSON.stringify(c.item.ref);
+    const seen = best.get(key);
+    if (!seen || c.priority > seen.priority) best.set(key, c);
+  }
+  return [...best.values()];
 }
 
 /** One line of the evidence block. JSON, so text from the repository can't pose as structure or as another item. */

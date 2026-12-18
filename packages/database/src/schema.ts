@@ -363,7 +363,7 @@ export const KB_REVIEW_STATUS_VALUES = ["unreviewed", "confirmed", "rejected"] a
 export const KB_CLAIM_LABELS = ["documented", "observed", "inferred", "hypothetical"] as const;
 export const KB_CONFIDENCE_VALUES = ["low", "medium", "high"] as const;
 export const KB_CLAIM_VALIDATION_VALUES = ["valid", "relabelled", "downgraded"] as const;
-export const KB_EVIDENCE_TYPES = ["commit", "file", "doc", "memory", "session", "ref", "node"] as const;
+export const KB_EVIDENCE_TYPES = ["commit", "file", "doc", "memory", "session", "ref", "node", "fact"] as const;
 export const KB_MESSAGE_ROLES = ["user", "assistant"] as const;
 
 /** Per project: whether knowledge is collected (the AI-reasoning switch is app-wide and lives with the provider settings). */

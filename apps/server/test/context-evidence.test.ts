@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DataControls } from "@buddy/shared";
-import { buildContext, EvidenceCollector } from "../src/modules/intelligence/context-evidence";
+import { buildContext, EvidenceCollector, historyIntents } from "../src/modules/intelligence/context-evidence";
 import { HistoryIngestService } from "../src/modules/intelligence/ingest";
 import { outboundPolicy } from "../src/modules/intelligence/outbound";
 import { KnowledgeQueries } from "../src/modules/intelligence/queries";
@@ -25,10 +25,11 @@ beforeEach(async () => {
   git(dir, "config", "user.name", "Ada Lovelace");
   git(dir, "config", "user.email", "ada@example.com");
   git(dir, "config", "commit.gpgsign", "false");
+  let day = 0;
   const commit = (message: string, files: Record<string, string>) => {
     writeFiles(dir, files);
     git(dir, "add", "-A");
-    git(dir, "commit", "-q", "-m", message);
+    git(dir, "commit", "-q", "-m", message, "--date", `2026-11-0${++day}T10:00:00Z`); // a day apart, in order
   };
   commit("feat: start the shop", { "README.md": "# Shop\n\nA small shop that sells tea.\n", "src/app.ts": "app\n" });
   commit("feat: add payments through Stripe\n\nChose Stripe over PayPal for its API.", { "src/payments.ts": "pay\n", ".env": "KEY=1\n" });
@@ -80,7 +81,9 @@ describe("building the context for a question", () => {
     expect(ctx.prompt).not.toContain("sells tea"); // doc text
     expect(ctx.prompt).not.toContain("All payment code lives"); // note text
     expect(ctx.prompt).not.toContain("src/payments.ts"); // file paths
-    expect(ctx.items.every((i) => i.fields.every((f) => f.category === "commitMessages"))).toBe(true);
+    // counts, dates and branch names go wherever evidence may go, as the headings that carry them always have
+    expect(ctx.items.every((i) => i.fields.every((f) => f.category === "commitMessages" || f.category === "structure"))).toBe(true);
+    expect(ctx.prompt).toContain('"counts":"4 commits from');
   });
 
   it("fits a small budget by leaving out the least useful evidence, and says how much", async () => {
@@ -99,5 +102,39 @@ describe("building the context for a question", () => {
     const ctx = buildContext(await collector.candidates(id, dir, "tell me everything"), outboundPolicy(controls(), true), 4_000);
     expect(ctx.items.filter((i) => i.ref.type === "commit").length).toBeGreaterThan(0);
     expect(ctx.prompt).toContain("decide on Postgres");
+  });
+
+  const first = async (question: string) => {
+    const ctx = buildContext(await collector.candidates(id, dir, question), outboundPolicy(controls(), true), 4_000);
+    return ctx.items.map((i) => (i.ref.type === "commit" ? `commit ${(i.fields[0]!.text ?? "").split("\n")[0]}` : i.ref.type === "fact" ? `fact ${i.ref.name}` : i.ref.type));
+  };
+
+  it("always sends the history's counts, and people by commits first when a question asks who", async () => {
+    expect(await first("Why did we choose Stripe for payments?")).toContain("fact history");
+    expect((await first("Who has worked on the shop?"))[0]).toBe("fact contributors");
+  });
+
+  it("brings the first commits when a question asks how it started, and the latest when it asks what's recent", async () => {
+    expect((await first("How did the shop start?")).slice(0, 3)).toEqual(["commit feat: start the shop", "commit feat: add payments through Stripe", "commit fix: payments rounding"]);
+    expect((await first("What was worked on most recently?"))[0]).toBe("commit docs: decide on Postgres");
+  });
+
+  it("puts milestone candidates ahead of word matches when a question asks how the project developed", async () => {
+    expect((await first("How did payments develop over time?"))[0]).toBe("milestone");
+    expect((await first("Why did we choose Stripe for payments?"))[0]).toMatch(/^commit /);
+  });
+
+  it("reads what a question asks about the history's shape from its words", () => {
+    expect([...historyIntents("Who started Django?")]).toEqual(["people", "start"]);
+    expect([...historyIntents("Does the main branch use merge commits?")]).toEqual(["merges"]);
+    expect([...historyIntents("What has been worked on most recently?")]).toEqual(["recent"]);
+    expect([...historyIntents("How did it develop over time? Give the main stages in order.")]).toEqual(["stages"]);
+    expect([...historyIntents("Why is better-sqlite3 installed from prebuilds?")]).toEqual([]);
+  });
+
+  it("reads intents from the current question only, not the earlier ones sent with it", async () => {
+    const items = await collector.candidates(id, dir, "And what about refunds?\nWho has worked on the shop?", "And what about refunds?");
+    const people = items.find((c) => c.item.ref.type === "fact" && c.item.ref.name === "contributors")!;
+    expect(people.priority).toBeLessThan(50);
   });
 });

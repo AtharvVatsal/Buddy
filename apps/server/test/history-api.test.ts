@@ -6,6 +6,7 @@ import {
   CommitDetailSchema,
   CommitRefSchema,
   HistoryActivitySchema,
+  HistoryFactsSchema,
   FileHistorySchema,
   KnowledgeDocSchema,
   MemoryCommitsSchema,
@@ -112,6 +113,7 @@ describe("history over HTTP", () => {
       `/api/projects/${id}/intelligence/branches`,
       `/api/projects/${id}/intelligence/commits/abcdef0`,
       `/api/projects/${id}/intelligence/activity`,
+      `/api/projects/${id}/intelligence/facts`,
       `/api/projects/${id}/intelligence/commit-refs?sha=${"a".repeat(40)}`,
     ]) {
       const res = await get(url);
@@ -128,6 +130,15 @@ describe("history over HTTP", () => {
     const a = HistoryActivitySchema.parse(res.json());
     expect(a.unit).toBe("day");
     expect(a.counts.reduce((x, y) => x + y, 0)).toBe(3);
+  });
+
+  it("answers the counts Buddy works out from the whole history, which answers cite", async () => {
+    const { id } = await collected([{ "a.ts": "1\n" }, { "a.ts": "2\n" }, { "a.ts": "3\n" }]);
+    const res = await get(`/api/projects/${id}/intelligence/facts`);
+    expect(res.statusCode).toBe(200);
+    const f = HistoryFactsSchema.parse(res.json());
+    expect(f).toMatchObject({ commits: 3, people: 1, merges: 0, branches: ["main"], tags: 0, latestTag: null });
+    expect(f.contributors).toEqual([expect.objectContaining({ name: "Ada Lovelace", commits: 3, bot: false })]);
   });
 
   it("describes the commits an answer cites, skipping ids it doesn't know, and rejects bad ids", async () => {

@@ -200,6 +200,27 @@ describe("the History page", () => {
       expect(within(doc).getByText(/has changed since/)).toBeInTheDocument();
     });
 
+    it("opens counts Buddy worked out from the whole history, as collected now", async () => {
+      const user = userEvent.setup();
+      const claim = { text: "Ada Lovelace made most commits.", label: "observed" as const, confidence: "high" as const, confidenceReason: "Counted.", validation: "valid" as const, alternativeTo: null, evidence: [{ type: "fact" as const, name: "contributors" as const }, { type: "fact" as const, name: "history" as const }] };
+      open({ ...aiOn(), summary: makeInsight({ id: "s1", kind: "project_summary", claims: [claim] }) });
+      const s = await tab("Explanation");
+      await user.click(await s.findByRole("button", { name: "People by commits" }));
+      const people = await screen.findByRole("dialog", { name: "People by commits" });
+      expect(within(people).getByText(/Buddy counts these from the collected history/)).toBeInTheDocument();
+      const rows = within(people).getAllByRole("row").map((r) => r.textContent);
+      expect(rows[1]).toContain("Ada Lovelace");
+      expect(rows[1]).toContain("80");
+      expect(rows[3]).toContain("dependabot[bot] (bot)");
+      await user.click(within(people).getByRole("button", { name: "Close" }));
+      await user.click(s.getByRole("button", { name: "Counts from the whole history" }));
+      const counts = await screen.findByRole("dialog", { name: "Counts from the whole history" });
+      expect(within(counts).getByText(`86 commits by 2 people and 1 bot, ${span("2026-10-31T09:00:00.000Z", "2026-11-04T18:00:00.000Z")}.`)).toBeInTheDocument();
+      expect(within(counts).getByText("3 merge commits: 2026: 3.")).toBeInTheDocument();
+      expect(within(counts).getByText("3 branches: main, feature/refunds, origin/main.")).toBeInTheDocument();
+      expect(within(counts).getByText(`1 tag, the latest v0.1.0 (${day("2026-11-01T12:00:00.000Z")}).`)).toBeInTheDocument();
+    });
+
     it("names a commit it couldn't look up by its short id", async () => {
       open({ ...explained(), commits: {} });
       const s = await tab("Explanation");

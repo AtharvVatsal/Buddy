@@ -3,6 +3,8 @@ import {
   ApiErrorSchema,
   AskResultSchema,
   BranchLineSchema,
+  CommitRefSchema,
+  HistoryActivitySchema,
   CommitDetailSchema,
   ConversationSchema,
   ConversationSummarySchema,
@@ -159,6 +161,9 @@ export const api = {
   collectHistory: (projectId: string) => request(`${historyPath(projectId)}/collect`, IntelligenceStateSchema, { method: "POST" }),
   milestones: (projectId: string) => request(`${historyPath(projectId)}/milestones`, z.array(MilestoneCandidateSchema)),
   branchLines: (projectId: string) => request(`${historyPath(projectId)}/branches`, z.array(BranchLineSchema)),
+  activity: (projectId: string) => request(`${historyPath(projectId)}/activity`, HistoryActivitySchema),
+  commitRefs: (projectId: string, shas: readonly string[]) =>
+    request(`${historyPath(projectId)}/commit-refs?${new URLSearchParams(shas.map((sha) => ["sha", sha]))}`, z.array(CommitRefSchema)),
   commit: (projectId: string, sha: string) => request(`${historyPath(projectId)}/commits/${encodeURIComponent(sha)}`, CommitDetailSchema),
   docAt: (projectId: string, path: string, blob: string) => request(`${historyPath(projectId)}/doc?${new URLSearchParams({ path, blob })}`, DocTextSchema),
   dataControls: (projectId: string) => request(`${historyPath(projectId)}/data-controls`, DataControlsSchema),

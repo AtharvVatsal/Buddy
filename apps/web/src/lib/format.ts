@@ -20,12 +20,12 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
   return rtf.format(Math.round(seconds / 60), "minute");
 }
 
-/** "1 change", "3 changes". */
-export function plural(n: number, singular: string, pluralForm = `${singular}s`): string {
-  return `${n} ${n === 1 ? singular : pluralForm}`;
-}
-
 const nf = new Intl.NumberFormat("en");
+
+/** "1 change", "3 changes", "53,292 commits". */
+export function plural(n: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${nf.format(n)} ${n === 1 ? singular : pluralForm}`;
+}
 
 /** 12345 -> "12,345". */
 export function formatNumber(n: number): string {

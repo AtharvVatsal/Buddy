@@ -1,4 +1,4 @@
-import type { CommitDetail, Conversation, DataControls, DocText, Insight, IntelligenceState, MilestoneCandidate, ModelCheck, ModelSettings } from "@buddy/shared";
+import type { BranchLine, CommitDetail, Conversation, DataControls, DocText, HistoryActivity, Insight, IntelligenceState, MilestoneCandidate, ModelCheck, ModelSettings } from "@buddy/shared";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const error = (code: string, message: string, status: number) => json({ error: { code, message } }, status);
@@ -13,6 +13,8 @@ export interface FakeHistory {
   check: ModelCheck;
   controls: DataControls;
   milestones: MilestoneCandidate[];
+  activity: HistoryActivity;
+  branches: BranchLine[];
   commits: Record<string, CommitDetail>;
   docs: Record<string, DocText>;
   summary: Insight | null;
@@ -53,6 +55,20 @@ export const makeInsight = (over: Partial<Insight> = {}): Insight => ({
   createdAt: "2026-12-17T10:00:00.000Z",
   reviewStatus: "unreviewed",
   stale: null,
+  ...over,
+});
+
+export const makeBranchLine = (over: Partial<BranchLine> = {}): BranchLine => ({
+  id: "bl1",
+  state: "open",
+  branch: "feature/refunds",
+  nameFrom: "ref",
+  ref: "refs/heads/feature/refunds",
+  merge: null,
+  tip: { sha: "d".repeat(40), subject: "wip: refunds", authoredAt: "2026-12-16T10:00:00.000Z", person: "Ada" },
+  commits: 4,
+  divergedAt: ["b".repeat(40)],
+  partial: false,
   ...over,
 });
 
@@ -140,6 +156,8 @@ export function makeFakeHistory(over: Partial<FakeHistory> = {}): FakeHistory {
       excludedPaths: [],
     },
     milestones: [makeMilestone()],
+    activity: { unit: "day", from: "2026-10-31T00:00:00.000Z", counts: [30, 17, 0, 0, 39] },
+    branches: [],
     commits: { [SHA]: makeCommitDetail() },
     docs: { [`README.md@${BLOB}`]: { path: "README.md", blobSha: BLOB, current: false, text: "# Shop\n\nSells rare oolong tea.\n", truncated: false } },
     summary: null,
@@ -177,7 +195,12 @@ export function historyRoute(url: string, method: string, body: Record<string, u
   }
   if (rest === "collect") return json(h.state, 202);
   if (rest === "milestones") return json(h.milestones);
-  if (rest === "branches") return json([]);
+  if (rest === "branches") return json(h.branches);
+  if (rest === "activity") return json(h.activity);
+  if (rest === "commit-refs") {
+    const shas = new URLSearchParams(query).getAll("sha");
+    return json(shas.flatMap((sha) => (h.commits[sha] ? [{ sha, subject: h.commits[sha].commit.subject, authoredAt: h.commits[sha].commit.authoredAt, person: h.commits[sha].commit.person }] : [])));
+  }
   if (rest.startsWith("commits/")) {
     const found = h.commits[rest.slice("commits/".length)];
     return found ? json(found) : error("not_found", "No such commit", 404);

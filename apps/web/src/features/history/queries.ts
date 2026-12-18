@@ -7,6 +7,8 @@ export const historyKeys = {
   state: (projectId: string) => ["projects", projectId, "history", "state"] as const,
   milestones: (projectId: string) => ["projects", projectId, "history", "milestones"] as const,
   branchLines: (projectId: string) => ["projects", projectId, "history", "branch-lines"] as const,
+  activity: (projectId: string) => ["projects", projectId, "history", "activity"] as const,
+  commitRefs: (projectId: string, shas: readonly string[]) => ["projects", projectId, "history", "commit-refs", ...shas] as const,
   commit: (projectId: string, sha: string) => ["projects", projectId, "history", "commit", sha] as const,
   doc: (projectId: string, path: string, blob: string) => ["projects", projectId, "history", "doc", path, blob] as const,
   dataControls: (projectId: string) => ["projects", projectId, "history", "data-controls"] as const,
@@ -49,6 +51,16 @@ export function useMilestones(projectId: string, asOf: string | null) {
 
 export function useBranchLines(projectId: string, asOf: string | null) {
   return useQuery({ queryKey: [...historyKeys.branchLines(projectId), asOf], queryFn: () => api.branchLines(projectId), enabled: asOf !== null, retry: false });
+}
+
+export function useActivity(projectId: string, asOf: string | null) {
+  return useQuery({ queryKey: [...historyKeys.activity(projectId), asOf], queryFn: () => api.activity(projectId), enabled: asOf !== null, retry: false });
+}
+
+/** Subjects and dates of the commits an answer cites (up to 100, the route's limit), to name them readably. */
+export function useCommitRefs(projectId: string, shas: readonly string[]) {
+  const ids = [...new Set(shas)].sort().slice(0, 100);
+  return useQuery({ queryKey: historyKeys.commitRefs(projectId, ids), queryFn: () => api.commitRefs(projectId, ids), enabled: ids.length > 0, retry: false, staleTime: Infinity });
 }
 
 export function useCommit(projectId: string, sha: string) {

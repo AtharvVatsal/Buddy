@@ -178,6 +178,61 @@ export const ArchitectureComparisonSchema = z.object({
 });
 export type ArchitectureComparison = z.infer<typeof ArchitectureComparisonSchema>;
 
+// ---- Tracing a flow ----------------------------------------------------------------------------------------------
+
+export const TRACE_LIMITS = { question: 300, steps: 12, what: 200, cannotTell: 300 } as const;
+
+/**
+ * One step of a traced flow between two components of the diagram (the same one for a step inside it). The words are
+ * the model's; the origin is Buddy's, from the import graph: detected when `from` imports `to`; inside for a step within
+ * one component; otherwise inferred, with `reverse` set when the code shows `to` importing `from` instead (then
+ * `imports` and `evidence` are those of the other direction).
+ */
+export const TraceStepSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  what: z.string().max(TRACE_LIMITS.what),
+  origin: z.enum(["detected", "inferred", "inside"]),
+  reverse: z.boolean(),
+  imports: z.number().int().nonnegative(),
+  evidence: z.array(ArchitectureEvidenceSchema),
+});
+export type TraceStep = z.infer<typeof TraceStepSchema>;
+
+export const ArchitectureTraceSchema = z.object({
+  id: z.string(),
+  viewId: z.string(),
+  /** As asked, with anything secret-looking blanked. */
+  question: z.string(),
+  createdAt: z.string().datetime(),
+  model: z.string(),
+  steps: z.array(TraceStepSchema),
+  /** Steps left out because they named something that isn't a component of the diagram, in words. */
+  dropped: z.array(z.string()),
+  /** The model's own words on what the diagram can't show about the question. */
+  cannotTell: z.string().nullable(),
+  /** Why the steps may no longer fit: a newer diagram, or a diagram that is out of date; null when they do. */
+  stale: z.string().nullable(),
+  /** What was sent: counts only, never the text. */
+  context: z.object({ local: z.boolean(), components: z.number().int().nonnegative(), withheld: z.number().int().nonnegative(), attempts: z.number().int().nonnegative() }),
+});
+export type ArchitectureTrace = z.infer<typeof ArchitectureTraceSchema>;
+
+export const TraceStateSchema = z.object({
+  /** Flows traced on this diagram, newest first. */
+  traces: z.array(ArchitectureTraceSchema),
+  /** Set while a flow is being traced on this diagram. */
+  generating: z.object({ startedAt: z.string().datetime(), question: z.string() }).nullable(),
+  /** Why the last attempt on this diagram failed, until the next one starts. */
+  failure: z.object({ message: z.string(), at: z.string().datetime() }).nullable(),
+  /** Why a flow can't be traced on this diagram right now, or null when it can. */
+  blocked: z.string().nullable(),
+});
+export type TraceState = z.infer<typeof TraceStateSchema>;
+
+export const TraceQuestionSchema = z.object({ question: z.string().trim().min(1).max(TRACE_LIMITS.question) }).strict();
+export const TraceIdParamsSchema = z.object({ id: z.string().min(1), traceId: z.string().min(1).max(64) });
+
 export const GenerateArchitectureSchema = z
   .object({ path: ScopePathSchema.optional(), instructions: z.string().trim().max(ARCHITECTURE_LIMITS.instructions).optional() })
   .strict();

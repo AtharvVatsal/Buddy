@@ -7,12 +7,14 @@ import { isSecretPath } from "../indexing/exclusions";
 import { estimateTokens } from "../intelligence/context-evidence";
 import type { DataControlsService } from "../intelligence/data-controls";
 import type { ModelSettingsService } from "../intelligence/model-settings";
-import { endpointLocality, ProviderError, type ChatMessage } from "../intelligence/openai-compatible";
+import { endpointLocality } from "../intelligence/openai-compatible";
 import { matchesExclusion, outboundPolicy } from "../intelligence/outbound";
 import { redact } from "../intelligence/redaction";
 import { readmeDraft } from "../projects/readme";
 import { checkProposal, staleness, type Basis, type CodeFacts } from "./check";
+import { askJson } from "./ask";
 import { compareViews } from "./compare";
+import { ModelSlot } from "./slot";
 import { codeUnder, fileView, insideOf, neighbours } from "./levels";
 import { componentProfile } from "./profile";
 import { buildOutline, isArchitectureFile } from "./outline";
@@ -24,7 +26,6 @@ import { PROPOSAL_JSON_SCHEMA, readProposal } from "./proposal";
 const ANSWER_TOKENS = 2_500;
 /** Room kept for the note that goes with a retry. */
 const RETRY_NOTE_TOKENS = 120;
-const MAX_ATTEMPTS = 3;
 
 export interface ArchitectureDeps {
   db: BuddyDb;
@@ -41,6 +42,8 @@ export interface ArchitectureDeps {
   /** A failure that isn't the model's or the settings' (a bug): the developer sees a short message, the log the rest. */
   onError?: (projectId: string, err: unknown) => void;
   clock?: () => number;
+  /** The one model request per project, shared with traced flows; a private one when not given. */
+  slot?: ModelSlot;
 }
 
 type Graph = { groups: ArchitectureGroup[]; nodes: ArchitectureNode[]; edges: ArchitectureEdge[] };
@@ -87,11 +90,13 @@ const pathFilter = (controls: DataControls) => (path: string) => !isSecretPath(p
  * a time per project, in the background; the last good diagram stays until a new one has been made.
  */
 export class ArchitectureService {
-  /** The model request running for each project (one at a time, for the overview or a folder). */
-  private readonly active = new Map<string, { scope: string | null; startedAt: number; abort: AbortController; done: Promise<void> }>();
   private readonly failures = new Map<string, { message: string; at: number }>();
+  /** The model request running for each project: one at a time, diagram or traced flow. */
+  readonly slot: ModelSlot;
 
-  constructor(private readonly deps: ArchitectureDeps) {}
+  constructor(private readonly deps: ArchitectureDeps) {
+    this.slot = deps.slot ?? new ModelSlot(() => this.now());
+  }
 
   private now(): number {
     return (this.deps.clock ?? Date.now)();
@@ -107,14 +112,14 @@ export class ArchitectureService {
     const at = scope === null ? null : this.scopeOf(projectId, scope, facts, allowed);
     const row = viewId === null ? this.newest(projectId, at ?? "") : this.viewRow(projectId, viewId);
     if (row && row.scope !== (at ?? "")) throw AppError.notFound(GONE_VIEW);
-    const active = this.active.get(projectId);
+    const running = this.slot.running(projectId);
     const failure = this.failures.get(failureKey(projectId, at));
     const { trail, parent } = at === null ? { trail: [], parent: null } : await this.trail(projectId, at);
     return {
       scope: at,
       trail,
       diagram: row ? this.read(row, at, facts, parent) : null,
-      generating: active && active.scope === at ? { startedAt: new Date(active.startedAt).toISOString() } : null,
+      generating: running?.kind === "view" && running.scope === at ? { startedAt: new Date(running.startedAt).toISOString() } : null,
       failure: failure ? { message: failure.message, at: new Date(failure.at).toISOString() } : null,
       blocked: await this.blocked(projectId, at === null ? null : { scope: at, facts }),
       drawnBy: at !== null && codeUnder(at, facts).length <= FILE_VIEW_MAX ? "buddy" : "model",
@@ -215,7 +220,8 @@ export class ArchitectureService {
         return { state: await this.state(projectId, scope), background: false };
       }
     }
-    if (this.active.has(projectId)) throw AppError.conflict("A diagram is already being made for this project.");
+    const busy = this.slot.busyMessage(projectId);
+    if (busy) throw AppError.conflict(busy);
     const why = await this.blocked(projectId, null);
     if (why) throw AppError.conflict(why);
     const instructions = opts.instructions;
@@ -226,20 +232,19 @@ export class ArchitectureService {
       throw AppError.conflict(`An architecture diagram is made from the project's folder names, and file paths are switched off for ${local ? "local" : "cloud"} endpoints. Switch them on in the project's data controls.`);
     }
 
-    const abort = new AbortController();
     this.failures.delete(failureKey(projectId, scope));
-    const entry = { scope, startedAt: this.now(), abort, done: Promise.resolve() };
-    this.active.set(projectId, entry);
     // stored and sent as the question to an answer is: with anything secret-looking blanked
     const asked = instructions ? redact(instructions).text : null;
-    entry.done = this.generate(projectId, scope, asked, local, abort.signal)
-      .catch((err) => {
-        if (abort.signal.aborted) return;
+    this.slot.run(
+      projectId,
+      { kind: "view", scope },
+      (signal) => this.generate(projectId, scope, asked, local, signal),
+      (err) => {
         const known = err instanceof AppError;
         if (!known) this.deps.onError?.(projectId, err);
         this.failures.set(failureKey(projectId, scope), { message: known ? err.message : "Making the diagram failed unexpectedly. The server log has the details.", at: this.now() });
-      })
-      .finally(() => this.active.delete(projectId));
+      },
+    );
     return { state: await this.state(projectId, scope), background: true };
   }
 
@@ -321,14 +326,13 @@ export class ArchitectureService {
     return componentProfile(this.deps.db, projectId, path, this.now());
   }
 
-  /** Resolves when the project's current generation, if any, has finished. */
+  /** Resolves when the project's current model request, if any, has finished. */
   async settled(projectId: string): Promise<void> {
-    await this.active.get(projectId)?.done;
+    await this.slot.settled(projectId);
   }
 
   async shutdown(): Promise<void> {
-    for (const a of this.active.values()) a.abort.abort();
-    await Promise.all([...this.active.values()].map((a) => a.done));
+    await this.slot.shutdown();
   }
 
   /** The code as the diagram sees it, without what the data controls keep back. */
@@ -393,85 +397,64 @@ export class ArchitectureService {
     const budget = settings.contextTokens - answerTokens - estimateTokens(probe.system) - RETRY_NOTE_TOKENS - 50;
     const { prompt } = fittedPrompt(input, { readme, instructions, policy, budgetTokens: budget, answerTokens, ...inside });
 
-    const provider = await models.provider();
     const started = this.now();
-    let note: string | null = null;
-    let attempts = 0;
-    // each answer cut off at the length limit halves what the next attempt asks for
-    let shrink = 0;
-    let lastProblem = "";
-    while (attempts < MAX_ATTEMPTS) {
-      attempts++;
-      if (signal.aborted) return;
-      const messages: ChatMessage[] = [
-        { role: "system", content: prompt.system },
-        { role: "user", content: note ? `${prompt.user}\n\n${note}` : prompt.user },
-      ];
-      const logBase = { event: "model_request", purpose: "architecture", level: scope === null ? "overview" : "folder", model: settings.model, local, folders: prompt.folders, attempt: attempts, promptChars: messages.reduce((n, m) => n + m.content.length, 0) };
-      const t0 = this.now();
-      let value: unknown;
-      try {
-        const reply = await provider.chatJson(messages, PROPOSAL_JSON_SCHEMA, mode, { maxTokens: answerTokens, signal });
-        value = reply.value;
-        this.deps.log?.({ ...logBase, ms: reply.ms, outcome: "ok", promptTokens: reply.usage?.promptTokens, completionTokens: reply.usage?.completionTokens });
-      } catch (err) {
-        if (signal.aborted) return;
-        this.deps.log?.({ ...logBase, ms: this.now() - t0, outcome: err instanceof ProviderError ? err.kind : "error" });
-        // an unreadable reply is worth another try; an endpoint that's down or slow isn't
-        if (err instanceof ProviderError && err.kind === "malformed") {
-          lastProblem = err.message;
-          if (err.cutOff) {
-            shrink++;
-            const max = askedLimits(answerTokens);
-            const nodes = Math.max(3, Math.floor(max.nodes / 2 ** shrink));
-            const edges = Math.max(2, Math.floor(max.edges / 2 ** shrink));
-            note = `Your previous answer was cut off because it was too long. Answer again with at most ${nodes} components and ${edges} arrows, and keep each description to one short sentence.`;
-          } else note = "Your previous answer couldn't be read as JSON. Answer with the JSON object only.";
-          continue;
-        }
-        if (err instanceof ProviderError) throw AppError.model(err.message, err.kind === "timeout");
-        throw err;
-      }
-      const read = readProposal(value);
-      if ("problems" in read) {
-        lastProblem = read.problems.join(" ");
-        note = `Your previous answer couldn't be used: ${read.problems.join(" ")} Answer again with the whole JSON object.`;
-        continue;
-      }
-
-      const checked = checkProposal(read.proposal, facts);
-      const row: ArchitectureViewRow = {
-        id: randomUUID(),
-        projectId,
-        scope: scope ?? "",
-        madeBy: "model",
-        createdAt: this.now(),
-        model: settings.model!,
-        promptVersion: PROMPT_VERSION,
-        instructions: instructions ? instructions : null,
-        explanation: read.proposal.explanation,
-        graph: JSON.stringify({ groups: checked.groups, nodes: checked.nodes, edges: checked.edges } satisfies Graph),
-        adjustments: JSON.stringify(checked.adjustments),
-        coverage: JSON.stringify(checked.coverage),
-        context: JSON.stringify({
-          local,
-          folders: prompt.folders,
-          foldersLeftOut: prompt.foldersLeftOut,
-          readme: prompt.readme,
-          codeNames: prompt.codeNames,
-          withheld: prompt.withheld,
-          excludedPaths: facts.excluded.length,
-          attempts,
-          ms: this.now() - started,
-        } satisfies NonNullable<ArchitectureDiagram["context"]>),
-        basis: JSON.stringify(checked.basis),
-      };
-      if (signal.aborted) return;
-      // a new row: every view is kept, and the newest of a scope is the one shown
-      db.insert(architectureViews).values(row).run();
-      return;
-    }
-    throw AppError.model(`The model didn't give a usable diagram in ${MAX_ATTEMPTS} attempts. The last problem: ${lastProblem}`);
+    const answer = await askJson({
+      provider: await models.provider(),
+      mode,
+      system: prompt.system,
+      user: prompt.user,
+      schema: PROPOSAL_JSON_SCHEMA,
+      maxTokens: answerTokens,
+      signal,
+      read: (value) => {
+        const read = readProposal(value);
+        return "problems" in read ? read : { value: read.proposal };
+      },
+      // each answer cut off at the length limit halves what the next attempt asks for
+      cutOffNote: (shrink) => {
+        const max = askedLimits(answerTokens);
+        const nodes = Math.max(3, Math.floor(max.nodes / 2 ** shrink));
+        const edges = Math.max(2, Math.floor(max.edges / 2 ** shrink));
+        return `Your previous answer was cut off because it was too long. Answer again with at most ${nodes} components and ${edges} arrows, and keep each description to one short sentence.`;
+      },
+      noun: "diagram",
+      now: () => this.now(),
+      ...(this.deps.log ? { log: this.deps.log } : {}),
+      logBase: { event: "model_request", purpose: "architecture", level: scope === null ? "overview" : "folder", model: settings.model, local, folders: prompt.folders },
+    });
+    if (!answer) return;
+    const { attempts } = answer;
+    const proposal = answer.value;
+    const checked = checkProposal(proposal, facts);
+    const row: ArchitectureViewRow = {
+      id: randomUUID(),
+      projectId,
+      scope: scope ?? "",
+      madeBy: "model",
+      createdAt: this.now(),
+      model: settings.model!,
+      promptVersion: PROMPT_VERSION,
+      instructions: instructions ? instructions : null,
+      explanation: proposal.explanation,
+      graph: JSON.stringify({ groups: checked.groups, nodes: checked.nodes, edges: checked.edges } satisfies Graph),
+      adjustments: JSON.stringify(checked.adjustments),
+      coverage: JSON.stringify(checked.coverage),
+      context: JSON.stringify({
+        local,
+        folders: prompt.folders,
+        foldersLeftOut: prompt.foldersLeftOut,
+        readme: prompt.readme,
+        codeNames: prompt.codeNames,
+        withheld: prompt.withheld,
+        excludedPaths: facts.excluded.length,
+        attempts,
+        ms: this.now() - started,
+      } satisfies NonNullable<ArchitectureDiagram["context"]>),
+      basis: JSON.stringify(checked.basis),
+    };
+    if (signal.aborted) return;
+    // a new row: every view is kept, and the newest of a scope is the one shown
+    db.insert(architectureViews).values(row).run();
   }
 
   /**

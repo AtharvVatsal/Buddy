@@ -175,6 +175,18 @@ describe("asking about a project", () => {
     expect(stored.map((e) => e.refName)).toEqual(["history", "contributors"]);
   });
 
+  it("tells the model to question a question's premise and never to supply a reason the evidence doesn't state", async () => {
+    const id = await project();
+    await t.call({ method: "PUT", url: "/api/model-provider", payload: { enabled: true } });
+    const out = AskResultSchema.parse((await ask(id, "Why did the shop move from PayPal to Stripe?")).json()).turn.answer;
+    const system = chats().at(-1)!.body!.messages[0]!.content;
+    expect(system).toContain("If the question assumes something the evidence doesn't show");
+    expect(system).toContain("Give a reason (why) only when the evidence states it");
+    expect(system).toContain('Items whose "what" starts with "facts" are counts Buddy worked out from the whole history');
+    const stored = t.database.db.select().from(kbInsights).where(eq(kbInsights.id, out.id)).get()!;
+    expect(stored.promptVersion).toBe("answer-4");
+  });
+
   it("refuses an empty or oversized question", async () => {
     const id = await project();
     await t.call({ method: "PUT", url: "/api/model-provider", payload: { enabled: true } });

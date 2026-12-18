@@ -1,19 +1,21 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Check, ChevronRight, Copy, Download, Loader2, Network, ServerCrash, Sparkles, TriangleAlert, Workflow, X } from "lucide-react";
+import { Check, ChevronRight, Copy, Download, GitCompareArrows, Loader2, Network, ServerCrash, Sparkles, Trash2, TriangleAlert, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { toMermaid, type ArchitectureDiagram, type ArchitectureNode, type ArchitectureState } from "@buddy/shared";
+import { toMermaid, type ArchitectureDiagram, type ArchitectureNode, type ArchitectureState, type ArchitectureViewSummary } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
 import { FileInspector } from "@/features/codebase/FileInspector";
 import { ApiClientError } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { ArchitectureCanvas } from "./ArchitectureCanvas";
+import { compareMarks, WhatChanged } from "./Compare";
 import { Details } from "./Details";
 import { download, exportName, standaloneSvg, svgToPng } from "./export";
 import { layoutArchitecture } from "./layout";
-import { useArchitecture, useGenerateArchitecture } from "./queries";
+import { useArchitecture, useComparison, useDeleteArchitectureView, useGenerateArchitecture } from "./queries";
 import { Viewport } from "./Viewport";
 
 interface Props {
@@ -29,6 +31,17 @@ const errorText = (err: unknown) => (err instanceof ApiClientError && err.code !
 /** Where a level lives in the address: the overview has no path, a folder's inside has ?path=<folder>. */
 const levelSearch = (path: string | null) => (path === null ? "" : `?${new URLSearchParams({ path })}`);
 
+/** "17 Dec, 15:56": when a kept diagram was made, to tell it from the others. */
+const madeOn = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** Which kept diagram is shown and which older one it is compared with, both kept in the address. */
+interface Kept {
+  /** Shows a kept diagram by id, or the newest with null. */
+  show: (id: string | null) => void;
+  compareWith: string | null;
+  compare: (id: string | null) => void;
+}
+
 /** How to move between levels: opening a component's inside, or going back to a level above. */
 interface Levels {
   open: (node: ArchitectureNode) => void;
@@ -43,21 +56,39 @@ interface Levels {
 export function ArchitectureView({ projectId, projectName, missing, onShowStructure }: Props) {
   const [params, setParams] = useSearchParams();
   const scope = params.get("path") || null;
-  const q = useArchitecture(projectId, scope);
+  // "view" is taken by the page's tabs; an older diagram is "diagram", the one it's compared with "compare"
+  const shown = params.get("diagram") || null;
+  const q = useArchitecture(projectId, scope, shown);
   const go = (path: string | null) => setParams(path === null ? {} : { path });
+  const set = (changes: Record<string, string | null>) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      for (const [k, v] of Object.entries(changes)) {
+        if (v === null) next.delete(k);
+        else next.set(k, v);
+      }
+      return next;
+    });
+  const kept: Kept = { show: (id) => set({ diagram: id, compare: null }), compareWith: params.get("compare") || null, compare: (id) => set({ compare: id }) };
 
   if (q.isError)
     return (
       <State
         tone="danger"
         icon={ServerCrash}
-        title={scope === null ? "Couldn't load the architecture diagram" : `Couldn't open ${scope}`}
+        title={shown !== null ? "Couldn't open that diagram" : scope === null ? "Couldn't load the architecture diagram" : `Couldn't open ${scope}`}
         action={
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => void q.refetch()}>
-              Try again
-            </Button>
-            {scope !== null ? (
+            {shown !== null ? (
+              <Button size="sm" onClick={() => kept.show(null)}>
+                Show the newest
+              </Button>
+            ) : (
+              <Button size="sm" onClick={() => void q.refetch()}>
+                Try again
+              </Button>
+            )}
+            {scope !== null && shown === null ? (
               <Button size="sm" variant="secondary" onClick={() => go(null)}>
                 Back to the overview
               </Button>
@@ -83,7 +114,7 @@ export function ArchitectureView({ projectId, projectName, missing, onShowStruct
     <div className="space-y-4">
       {s.trail.length > 0 ? <Trail trail={s.trail} /> : null}
       {s.diagram ? (
-        <WithDiagram key={s.scope ?? ""} state={s} diagram={s.diagram} projectId={projectId} projectName={projectName} missing={missing} levels={levels} />
+        <WithDiagram key={s.scope ?? ""} state={s} diagram={s.diagram} projectId={projectId} projectName={projectName} missing={missing} levels={levels} kept={kept} />
       ) : (
         <NoDiagram key={s.scope ?? ""} state={s} projectId={projectId} missing={missing} onShowStructure={onShowStructure} />
       )}
@@ -273,7 +304,7 @@ function Generate({
   );
 }
 
-function Legend() {
+function Legend({ comparing }: { comparing: boolean }) {
   return (
     <div className="flex flex-col gap-1 rounded-control border border-line bg-surface/90 px-2.5 py-1.5 text-[11.5px] text-muted">
       <span className="flex items-center gap-2">
@@ -288,7 +319,115 @@ function Legend() {
         </svg>
         Inferred, not in the code
       </span>
+      {comparing ? (
+        <>
+          <span className="flex items-center gap-2">
+            <svg aria-hidden width="22" height="10">
+              <rect x="1" y="1" width="20" height="8" rx="2" fill="none" stroke="var(--color-teal)" strokeWidth="1.6" />
+            </svg>
+            Added since the older diagram
+          </span>
+          <span className="flex items-center gap-2">
+            <svg aria-hidden width="22" height="10">
+              <rect x="1" y="1" width="20" height="8" rx="2" fill="none" stroke="var(--color-warn)" strokeWidth="1.6" />
+            </svg>
+            Renamed
+          </span>
+          <span className="flex items-center gap-2">
+            <svg aria-hidden width="22" height="10">
+              <rect x="1" y="1" width="20" height="8" rx="2" fill="none" stroke="var(--color-danger)" strokeWidth="1.6" strokeDasharray="4 3" />
+            </svg>
+            Removed, or a dependency lost
+          </span>
+        </>
+      ) : null}
     </div>
+  );
+}
+
+/** Picks which kept diagram of this level is shown. */
+function Picker({ views, shown, onPick }: { views: ArchitectureViewSummary[]; shown: string; onPick: (id: string | null) => void }) {
+  if (views.length < 2) return null;
+  return (
+    <select
+      aria-label="Diagram shown"
+      value={shown}
+      onChange={(e) => onPick(e.target.value === views[0]!.id ? null : e.target.value)}
+      className="h-8 max-w-[20rem] rounded-control border border-line-strong bg-raised px-2 text-[13px] text-fg focus:border-accent focus:outline-none"
+    >
+      {views.map((v, i) => (
+        <option key={v.id} value={v.id}>
+          Made {madeOn(v.createdAt)} {v.model === null ? "by Buddy from the files" : `with ${v.model}`}
+          {i === 0 ? " (newest)" : ""}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Picks an older kept diagram to compare the shown one with; nothing when there is none. */
+function ComparePicker({ older, value, onPick }: { older: ArchitectureViewSummary[]; value: string | null; onPick: (id: string | null) => void }) {
+  if (older.length === 0) return null;
+  return (
+    <select
+      aria-label="Compare with an older diagram"
+      value={value ?? ""}
+      onChange={(e) => onPick(e.target.value || null)}
+      className="h-8 max-w-[20rem] rounded-control border border-line-strong bg-raised px-2 text-[13px] text-fg focus:border-accent focus:outline-none"
+    >
+      <option value="">Compare with…</option>
+      {older.map((v) => (
+        <option key={v.id} value={v.id}>
+          Made {madeOn(v.createdAt)} {v.model === null ? "by Buddy from the files" : `with ${v.model}`}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Deletes the shown diagram after asking. */
+function DeleteDiagram({ projectId, diagram, onDeleted }: { projectId: string; diagram: ArchitectureDiagram; onDeleted: () => void }) {
+  const [open, setOpen] = useState(false);
+  const remove = useDeleteArchitectureView(projectId);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) remove.reset();
+      }}
+    >
+      <Button size="sm" variant="ghost" className="text-danger hover:text-danger" onClick={() => setOpen(true)}>
+        <Trash2 className="size-3.5" />
+        Delete this diagram
+      </Button>
+      <DialogContent title="Delete this diagram?" description={`The diagram made ${timeAgo(diagram.createdAt)} and the flows traced on it are deleted for good. The code isn't touched. This can't be undone.`}>
+        {remove.isError ? (
+          <p role="alert" className="mb-3 text-[13px] text-danger">
+            {errorText(remove.error)}
+          </p>
+        ) : null}
+        <div className="flex justify-end gap-2">
+          <DialogClose asChild>
+            <Button variant="ghost">Cancel</Button>
+          </DialogClose>
+          <Button
+            variant="danger"
+            disabled={remove.isPending}
+            onClick={() =>
+              remove.mutate(diagram.id, {
+                onSuccess: () => {
+                  setOpen(false);
+                  onDeleted();
+                },
+              })
+            }
+          >
+            {remove.isPending ? "Deleting…" : "Delete diagram"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -341,6 +480,7 @@ function WithDiagram({
   projectName,
   missing,
   levels,
+  kept,
 }: {
   state: ArchitectureState;
   diagram: ArchitectureDiagram;
@@ -348,8 +488,15 @@ function WithDiagram({
   projectName: string;
   missing: boolean;
   levels: Levels;
+  kept: Kept;
 }) {
   const layout = useMemo(() => layoutArchitecture(diagram), [diagram]);
+  const at = s.views.findIndex((v) => v.id === diagram.id);
+  const older = at >= 0 ? s.views.slice(at + 1) : [];
+  const compareWith = older.some((v) => v.id === kept.compareWith) ? kept.compareWith : null;
+  const comparison = useComparison(projectId, compareWith, diagram.id);
+  const compared = useMemo(() => (compareWith !== null && comparison.data ? compareMarks(diagram, comparison.data) : null), [compareWith, comparison.data, diagram]);
+  const drawn = useMemo(() => (compared ? { diagram: compared.diagram, layout: layoutArchitecture(compared.diagram) } : { diagram, layout }), [compared, diagram, layout]);
   const [selected, setSelected] = useState<string | null>(null);
   const [inspect, setInspect] = useState<string | null>(null);
   const [full, setFull] = useState(false);
@@ -365,8 +512,8 @@ function WithDiagram({
   }, [full, inspect]);
 
   const view = (className: string, fullScreen: boolean) => (
-    <Viewport width={layout.width} height={layout.height} label="Architecture diagram" onBackground={() => setSelected(null)} onFullScreen={fullScreen ? undefined : () => setFull(true)} className={className} legend={<Legend />}>
-      <ArchitectureCanvas diagram={diagram} layout={layout} selected={valid} onSelect={setSelected} onOpen={levels.open} onUp={levels.up} />
+    <Viewport width={drawn.layout.width} height={drawn.layout.height} label="Architecture diagram" onBackground={() => setSelected(null)} onFullScreen={fullScreen ? undefined : () => setFull(true)} className={className} legend={<Legend comparing={compared !== null} />}>
+      <ArchitectureCanvas diagram={drawn.diagram} layout={drawn.layout} selected={valid} onSelect={setSelected} onOpen={levels.open} onUp={levels.up} {...(compared ? { marks: compared.marks } : {})} />
     </Viewport>
   );
   const navigate = useNavigate();
@@ -375,15 +522,27 @@ function WithDiagram({
     if (n.pathKind === "file") setInspect(n.path);
     else navigate({ pathname: "/codebase", search: `?${new URLSearchParams({ view: "structure", path: n.path })}` });
   };
-  const details = <Details projectId={projectId} diagram={diagram} selected={valid} onSelect={setSelected} onOpenFile={setInspect} onOpen={levels.open} onOpenCode={openCode} />;
+  const details = (
+    <div className="space-y-4">
+      {compared ? <WhatChanged diagram={diagram} diff={comparison.data!} /> : null}
+      <Details projectId={projectId} diagram={diagram} selected={valid} onSelect={setSelected} onOpenFile={setInspect} onOpen={levels.open} onOpenCode={openCode} />
+    </div>
+  );
   const place = placeName(s);
+  const olderShown = at > 0;
+  const comparedMade = older.find((v) => v.id === compareWith)?.createdAt;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="pt-1.5 text-[13px] text-muted">
-          Made {timeAgo(diagram.createdAt)} {diagram.model === null ? "by Buddy from the files" : `with ${diagram.model}`}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-[13px] text-muted">
+            Made {timeAgo(diagram.createdAt)} {diagram.model === null ? "by Buddy from the files" : `with ${diagram.model}`}
+          </p>
+          <Picker views={s.views} shown={diagram.id} onPick={kept.show} />
+          <ComparePicker older={older} value={compareWith} onPick={kept.compare} />
+          <DeleteDiagram projectId={projectId} diagram={diagram} onDeleted={() => kept.show(null)} />
+        </div>
         <div className="flex flex-wrap items-start gap-2">
           <Exports diagram={diagram} projectName={projectName} layout={layout} />
           {s.generating ? null : (
@@ -399,6 +558,33 @@ function WithDiagram({
         </div>
       </div>
 
+      {olderShown ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-2.5 text-sm text-muted">
+          <span>An older diagram, made {timeAgo(diagram.createdAt)}.</span>
+          <Button size="sm" variant="secondary" onClick={() => kept.show(null)}>
+            Show the newest
+          </Button>
+        </div>
+      ) : null}
+      {compareWith !== null ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-panel border border-accent/30 bg-accent-soft px-4 py-2.5 text-sm">
+          <GitCompareArrows aria-hidden className="size-4 shrink-0 text-accent-strong" />
+          <span>Comparing with the diagram made {comparedMade ? timeAgo(comparedMade) : "earlier"}.</span>
+          {comparison.isPending ? (
+            <span role="status" className="flex items-center gap-1.5 text-muted">
+              <Loader2 className="size-3.5 animate-spin" /> Comparing…
+            </span>
+          ) : null}
+          {comparison.isError ? (
+            <span role="alert" className="text-danger">
+              {errorText(comparison.error)}
+            </span>
+          ) : null}
+          <Button size="sm" variant="secondary" onClick={() => kept.compare(null)}>
+            Stop comparing
+          </Button>
+        </div>
+      ) : null}
       {s.generating ? <Generating startedAt={s.generating.startedAt} /> : null}
       {s.failure && !s.generating ? <Failure message={s.failure.message} again /> : null}
       {diagram.stale ? (

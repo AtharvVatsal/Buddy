@@ -1,4 +1,4 @@
-import type { ArchitectureDiagram, ArchitectureState, ComponentProfile } from "@buddy/shared";
+import type { ArchitectureComparison, ArchitectureDiagram, ArchitectureState, ArchitectureViewSummary, ComponentProfile } from "@buddy/shared";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -106,6 +106,15 @@ export function makeStoreProfile(over: Partial<ComponentProfile> = {}): Componen
   };
 }
 
+/** A kept diagram as the picker lists it. */
+export const viewSummary = (id: string, hoursAgo: number, model: string | null = "mistral:latest"): ArchitectureViewSummary => ({
+  id,
+  createdAt: new Date(Date.now() - hoursAgo * 3600_000).toISOString(),
+  madeBy: model === null ? "buddy" : "model",
+  model,
+  instructions: null,
+});
+
 export interface FakeArchitecture {
   state: ArchitectureState;
   /** What GET /architecture/profile?path= answers for each path; a path not listed is a 404. */
@@ -116,9 +125,17 @@ export interface FakeArchitecture {
   drawn: Record<string, ArchitectureState>;
   /** What a POST answers with when set (an error); otherwise the state switches to generating. */
   startError: { status: number; message: string } | null;
+  /** What GET ?view=<id> answers for an older kept diagram; an id not listed is a 404. */
+  kept: Record<string, ArchitectureState>;
+  /** What the level becomes once a diagram is deleted, by the deleted diagram's id. */
+  afterDelete: Record<string, ArchitectureState>;
+  /** What GET /architecture/compare answers, by "<from>><to>". */
+  comparisons: Record<string, ArchitectureComparison>;
 }
 
-export const makeFakeArchitecture = (over: Partial<FakeArchitecture> = {}): FakeArchitecture => ({ state: architectureState(), profiles: { store: makeStoreProfile() }, levels: {}, drawn: {}, startError: null, ...over });
+export const makeFakeArchitecture = (over: Partial<FakeArchitecture> = {}): FakeArchitecture => ({ state: architectureState(), profiles: { store: makeStoreProfile() }, levels: {}, drawn: {}, startError: null, kept: {}, afterDelete: {}, comparisons: {}, ...over });
+
+const gone = (message = "That diagram isn't kept any more.") => json({ error: { code: "not_found", message } }, 404);
 
 export function architectureRoute(url: string, method: string, body: { path?: string } | undefined, a: FakeArchitecture): Response | null {
   const u = new URL(url, "http://buddy.test");
@@ -126,9 +143,24 @@ export function architectureRoute(url: string, method: string, body: { path?: st
     const path = u.searchParams.get("path") ?? "";
     return a.profiles[path] ? json(a.profiles[path]) : json({ error: { code: "not_found", message: `"${path}" isn't in this project's index.` } }, 404);
   }
+  const deleted = /^\/api\/projects\/[^/]+\/architecture\/views\/([^/]+)$/.exec(u.pathname);
+  if (deleted && method === "DELETE") {
+    const id = decodeURIComponent(deleted[1]!);
+    const after = a.afterDelete[id];
+    if (!after) return gone();
+    if (after.scope === null) a.state = after;
+    else a.levels[after.scope] = after;
+    return new Response(null, { status: 204 });
+  }
+  if (/^\/api\/projects\/[^/]+\/architecture\/compare$/.test(u.pathname)) {
+    const diff = a.comparisons[`${u.searchParams.get("from")}>${u.searchParams.get("to")}`];
+    return diff ? json(diff) : gone();
+  }
   if (!/^\/api\/projects\/[^/]+\/architecture$/.test(u.pathname)) return null;
   const notFound = (path: string) => json({ error: { code: "not_found", message: `"${path}" isn't a folder of this project that holds code.` } }, 404);
   if (method === "GET") {
+    const kept = u.searchParams.get("view");
+    if (kept !== null) return a.kept[kept] ? json(a.kept[kept]) : gone();
     const path = u.searchParams.get("path");
     if (path === null) return json(a.state);
     return a.levels[path] ? json(a.levels[path]) : notFound(path);

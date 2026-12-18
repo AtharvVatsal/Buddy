@@ -22,6 +22,7 @@ import {
   DocSuggestionPreviewSchema,
   AttentionListSchema,
   AnalysisStatusSchema,
+  ArchitectureComparisonSchema,
   ArchitectureStateSchema,
   ComponentProfileSchema,
   FolderListingSchema,
@@ -184,9 +185,15 @@ export const api = {
   deleteAllSessions: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/sessions`, PurgeResultSchema, { method: "DELETE" }),
   codeSummary: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase`, CodeSummarySchema),
   analyzeCode: (projectId: string) => request(`/projects/${encodeURIComponent(projectId)}/codebase/analyze`, AnalysisStatusSchema, { method: "POST" }),
-  /** The overview, or with `path` the inside of a folder. */
-  architecture: (projectId: string, path: string | null = null) =>
-    request(`/projects/${encodeURIComponent(projectId)}/architecture${path === null ? "" : `?${new URLSearchParams({ path })}`}`, ArchitectureStateSchema),
+  /** The overview, or with `path` the inside of a folder; with `view` an older kept diagram of it instead of the newest. */
+  architecture: (projectId: string, path: string | null = null, view: string | null = null) => {
+    const q = new URLSearchParams({ ...(path !== null ? { path } : {}), ...(view !== null ? { view } : {}) }).toString();
+    return request(`/projects/${encodeURIComponent(projectId)}/architecture${q ? `?${q}` : ""}`, ArchitectureStateSchema);
+  },
+  deleteArchitectureView: (projectId: string, viewId: string) =>
+    request(`/projects/${encodeURIComponent(projectId)}/architecture/views/${encodeURIComponent(viewId)}`, z.undefined(), { method: "DELETE" }),
+  compareArchitecture: (projectId: string, from: string, to: string) =>
+    request(`/projects/${encodeURIComponent(projectId)}/architecture/compare?${new URLSearchParams({ from, to })}`, ArchitectureComparisonSchema),
   generateArchitecture: (projectId: string, input: { path: string | null; instructions: string | null }) =>
     request(`/projects/${encodeURIComponent(projectId)}/architecture`, ArchitectureStateSchema, {
       method: "POST",

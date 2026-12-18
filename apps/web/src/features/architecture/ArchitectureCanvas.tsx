@@ -1,5 +1,6 @@
 import { Box as BoxIcon, Database, Globe, Layers, PlugZap, User, type LucideIcon } from "lucide-react";
 import type { ArchitectureDiagram, ArchitectureKind, ArchitectureNode } from "@buddy/shared";
+import type { CompareMarks, NodeMark } from "./Compare";
 import { NODE_H, NODE_TEXT_INSET, OPEN_MARK_W, smoothPath, textWidth, whereText, type ArchitectureLayout, type Box } from "./layout";
 
 export const KIND_WORDS: Record<ArchitectureKind, string> = {
@@ -42,10 +43,14 @@ function fit(text: string, width: number, px: number, keepEnd: boolean): string 
   return keepEnd ? `…${text.slice(text.length - max + 1)}` : `${text.slice(0, max - 1)}…`;
 }
 
-function Shape({ kind, b, selected, hue, neighbour }: { kind: ArchitectureKind; b: Box; selected: boolean; hue: string | null; neighbour: boolean }) {
-  const fill = selected ? "var(--color-accent-soft)" : neighbour ? "var(--color-canvas)" : "var(--color-raised)";
-  const stroke = selected ? "var(--color-accent)" : (hue ?? "var(--color-line-strong)");
-  const common = { fill, stroke, strokeWidth: selected ? 1.6 : 1, className: "arch-shape" };
+/** How a comparison marks a component: added and renamed by their outline, a removed one as a dashed ghost. */
+const MARK_STROKE: Record<NodeMark, string> = { added: "var(--color-teal)", renamed: "var(--color-warn)", removed: "var(--color-danger)" };
+
+function Shape({ kind, b, selected, hue, neighbour, mark }: { kind: ArchitectureKind; b: Box; selected: boolean; hue: string | null; neighbour: boolean; mark: NodeMark | undefined }) {
+  const fill = selected ? "var(--color-accent-soft)" : neighbour || mark === "removed" ? "var(--color-canvas)" : "var(--color-raised)";
+  const stroke = selected ? "var(--color-accent)" : mark ? MARK_STROKE[mark] : (hue ?? "var(--color-line-strong)");
+  const common = { fill, stroke, strokeWidth: selected || mark ? 1.6 : 1, className: "arch-shape" };
+  if (mark === "removed") return <rect x={b.x} y={b.y} width={b.width} height={b.height} rx={8} {...common} strokeDasharray="4 3" />;
   // a box around an opened folder stands for a component of the level above: drawn faint and dashed, whatever it is
   if (neighbour) return <rect x={b.x} y={b.y} width={b.width} height={b.height} rx={8} {...common} strokeDasharray="3 3" />;
   switch (kind) {
@@ -85,13 +90,15 @@ interface Props {
   onOpen?: (node: ArchitectureNode) => void;
   /** Goes to the level above (a box around an opened folder). */
   onUp?: () => void;
+  /** While comparing with an older diagram: what was added, renamed or removed, and which dependencies came or went. */
+  marks?: CompareMarks;
 }
 
 /**
  * The diagram as SVG in the app's own colours. Arrows the imports show are solid teal; arrows only the model drew are
  * dashed and grey. Selecting a component lights its arrows and dims the rest.
  */
-export function ArchitectureCanvas({ diagram, layout, selected, onSelect, interactive = true, onOpen, onUp }: Props) {
+export function ArchitectureCanvas({ diagram, layout, selected, onSelect, interactive = true, onOpen, onUp, marks }: Props) {
   const groupLabel = new Map(diagram.groups.map((g) => [g.id, g.label]));
   const groupIndex = new Map(diagram.groups.map((g, i) => [g.id, i]));
   const touches = (from: string, to: string) => selected !== null && (from === selected || to === selected);
@@ -111,6 +118,7 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
             ["detected", "var(--color-teal)"],
             ["inferred", "var(--color-faint)"],
             ["active", "var(--color-accent-strong)"],
+            ["lost", "var(--color-danger)"],
           ] as const
         ).map(([k, color]) => (
           <marker key={k} id={`arch-arrow-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -140,16 +148,18 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
           if (!e || l.points.length < 2) return null;
           const lit = touches(l.from, l.to);
           const dim = selected !== null && !lit;
-          const kind = lit ? "active" : e.origin;
+          const mark = marks?.edges.get(`${l.from}>${l.to}`);
+          const kind = lit ? "active" : mark === "lost" ? "lost" : e.origin;
+          const stroke = lit ? "var(--color-accent-strong)" : mark === "lost" ? "var(--color-danger)" : e.origin === "detected" ? "var(--color-teal)" : "var(--color-faint)";
           return (
-            <g key={`${l.from}>${l.to}`} opacity={dim ? 0.18 : 1}>
+            <g key={`${l.from}>${l.to}`} data-edge={`${l.from}>${l.to}`} opacity={dim ? 0.18 : 1}>
               <path
                 d={smoothPath(l.points)}
                 fill="none"
-                stroke={lit ? "var(--color-accent-strong)" : e.origin === "detected" ? "var(--color-teal)" : "var(--color-faint)"}
-                strokeWidth={e.origin === "detected" ? Math.min(2.6, 1.3 + Math.log2(Math.max(1, e.imports)) / 3) : 1.3}
-                strokeDasharray={e.origin === "inferred" ? "5 4" : undefined}
-                opacity={lit ? 1 : e.origin === "detected" ? 0.75 : 0.85}
+                stroke={stroke}
+                strokeWidth={mark === "gained" ? 2.6 : e.origin === "detected" ? Math.min(2.6, 1.3 + Math.log2(Math.max(1, e.imports)) / 3) : 1.3}
+                strokeDasharray={mark === "lost" ? "4 3" : e.origin === "inferred" ? "5 4" : undefined}
+                opacity={lit || mark ? 1 : e.origin === "detected" ? 0.75 : 0.85}
                 markerEnd={`url(#arch-arrow-${kind})`}
               />
               {e.label && l.labelAt ? (
@@ -172,14 +182,17 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
         const dim = selected !== null && !isSelected && !diagram.edges.some((e) => touches(e.from, e.to) && (e.from === n.id || e.to === n.id));
         const neighbour = n.role === "neighbour";
         const hue = !neighbour && n.group !== null && groupIndex.has(n.group) ? groupHue(groupIndex.get(n.group)!) : null;
-        const openable = !neighbour && n.inside !== null;
+        const mark = marks?.nodes.get(n.id);
+        // a removed component is drawn where it was, to read, not to use
+        const ghost = mark === "removed";
+        const openable = !neighbour && !ghost && n.inside !== null;
         // a box around an opened folder isn't part of this view: choosing it goes back up
         const select = () => (neighbour ? onUp?.() : onSelect(isSelected ? null : n.id));
         return (
           <g
             key={n.id}
             data-node={n.id}
-            {...(interactive
+            {...(interactive && !ghost
               ? {
                   role: "button",
                   tabIndex: 0,
@@ -202,9 +215,9 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
                   className: "arch-node cursor-pointer outline-none",
                 }
               : {})}
-            opacity={dim ? 0.45 : neighbour ? 0.75 : 1}
+            opacity={dim ? 0.45 : neighbour ? 0.75 : ghost ? 0.55 : 1}
           >
-            <Shape kind={n.kind} b={b} selected={isSelected} hue={hue} neighbour={neighbour} />
+            <Shape kind={n.kind} b={b} selected={isSelected} hue={hue} neighbour={neighbour} mark={mark} />
             <Icon
               x={b.x + 12}
               y={b.y + 11}

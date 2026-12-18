@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { toMermaid } from "@buddy/shared";
-import { architectureState, makeArchitectureDiagram, makeFakeArchitecture, makeStoreLevel, makeStoreProfile } from "@/test/fakeArchitecture";
+import { architectureState, makeArchitectureDiagram, makeFakeArchitecture, makeStoreLevel, makeStoreProfile, viewSummary } from "@/test/fakeArchitecture";
 import { completedRun, fakeApi, project, renderApp } from "@/test/fakeApi";
 
 const open = (architecture = makeFakeArchitecture(), route = "/codebase") => {
@@ -287,5 +287,100 @@ describe("architecture on the Codebase page", () => {
     api.agents.architecture.state = null as never; // the fake then answers with something that doesn't parse
     renderApp("/codebase");
     expect(await screen.findByText("Couldn't load the architecture diagram")).toBeInTheDocument();
+  });
+});
+
+describe("kept diagrams", () => {
+  const newest = viewSummary("d1", 2);
+  const older = viewSummary("d0", 72);
+  const olderState = () => architectureState({ diagram: makeArchitectureDiagram({ id: "d0", createdAt: older.createdAt, explanation: "An older reading of the shop." }), views: [newest, older] });
+  const twoKept = (over: Partial<ReturnType<typeof makeFakeArchitecture>> = {}) =>
+    makeFakeArchitecture({ state: architectureState({ views: [newest, older] }), kept: { d0: olderState() }, ...over });
+
+  it("lists the kept diagrams and shows an older one", async () => {
+    const user = userEvent.setup();
+    open(twoKept());
+    await diagram();
+    const picker = screen.getByRole("combobox", { name: "Diagram shown" });
+    const options = within(picker).getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([expect.stringMatching(/^Made .+ with mistral:latest \(newest\)$/), expect.stringMatching(/^Made .+ with mistral:latest$/)]);
+    await user.selectOptions(picker, "d0");
+    expect(await screen.findByText("An older diagram, made 3 days ago.")).toBeInTheDocument();
+    expect(within(details()).getByText(/An older reading of the shop/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show the newest" }));
+    await waitFor(() => expect(screen.queryByText(/An older diagram/)).not.toBeInTheDocument());
+    expect(within(details()).getByText(/An online tea shop/)).toBeInTheDocument();
+  });
+
+  it("deletes a diagram after asking, and shows the one before", async () => {
+    const user = userEvent.setup();
+    const api = open(twoKept({ afterDelete: { d1: architectureState({ diagram: makeArchitectureDiagram({ id: "d0", explanation: "An older reading of the shop." }), views: [older] }) } }));
+    await diagram();
+    const deletes = () => api.calls.filter((c) => c.method === "DELETE");
+    await user.click(screen.getByRole("button", { name: "Delete this diagram" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete this diagram?" });
+    expect(within(dialog).getByText("The diagram made 2 hours ago and the flows traced on it are deleted for good. The code isn't touched. This can't be undone.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(deletes()).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Delete this diagram" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete diagram" }));
+    await waitFor(() => expect(within(details()).getByText(/An older reading of the shop/)).toBeInTheDocument());
+    expect(deletes().map((c) => c.url)).toEqual([expect.stringMatching(/\/architecture\/views\/d1$/)]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("compares with an older diagram: lists the changes and marks them on the diagram", async () => {
+    const user = userEvent.setup();
+    const d = makeArchitectureDiagram();
+    const job = { ...d.nodes.find((n) => n.id === "store")!, id: "gone:jobs", label: "Job queue", kind: "queue" as const, path: "jobs" };
+    open(
+      twoKept({
+        comparisons: {
+          "d0>d1": {
+            from: older,
+            to: newest,
+            added: ["store"],
+            removed: [job],
+            renamed: [{ id: "api", before: "Order API" }],
+            gained: [{ from: "api", to: "store" }],
+            lost: [{ from: "api", to: "gone:jobs" }],
+          },
+        },
+      }),
+    );
+    const canvas = await diagram();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Compare with an older diagram" }), "d0");
+    expect(await screen.findByText("Comparing with the diagram made 3 days ago.")).toBeInTheDocument();
+    const changes = await screen.findByRole("region", { name: "What changed" });
+    expect(within(changes).getByRole("list", { name: "Added" })).toHaveTextContent("Order store");
+    expect(within(changes).getByRole("list", { name: "Removed" })).toHaveTextContent("Job queue");
+    expect(within(changes).getByRole("list", { name: "Renamed" })).toHaveTextContent("Order API → HTTP API");
+    expect(within(changes).getByRole("list", { name: "Dependencies gained" })).toHaveTextContent("HTTP API → Order store");
+    expect(within(changes).getByRole("list", { name: "Dependencies lost" })).toHaveTextContent("HTTP API → Job queue");
+    const ghost = canvas.querySelector('[data-node="gone:jobs"]')!;
+    expect(ghost).toHaveTextContent("Job queue");
+    expect(ghost).not.toHaveAttribute("role");
+    expect(shapeOf(canvas, "store")).toHaveAttribute("stroke", "var(--color-teal)");
+    expect(shapeOf(canvas, "api")).toHaveAttribute("stroke", "var(--color-warn)");
+    await user.click(screen.getByRole("button", { name: "Stop comparing" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "What changed" })).not.toBeInTheDocument());
+    expect(canvas.querySelector('[data-node="gone:jobs"]')).toBeNull();
+  });
+
+  it("says when a kept diagram is gone", async () => {
+    const user = userEvent.setup();
+    open(twoKept(), "/codebase?diagram=zzz");
+    expect(await screen.findByText("That diagram isn't kept any more.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show the newest" }));
+    expect(await diagram()).toBeInTheDocument();
+    expect(within(details()).getByText(/An online tea shop/)).toBeInTheDocument();
+  });
+
+  it("offers no picker or comparison when there is only one diagram", async () => {
+    open(makeFakeArchitecture({ state: architectureState({ views: [newest] }) }));
+    await diagram();
+    expect(screen.queryByRole("combobox", { name: "Diagram shown" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Compare with an older diagram" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete this diagram" })).toBeInTheDocument();
   });
 });

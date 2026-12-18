@@ -91,7 +91,7 @@ export const ASK_CASES: BenchCase[] = [
     claims: [
       { text: "The legacy exporter was removed because nobody used it.", label: "documented", cite: ["remove the legacy exporter"], truth: "right", want: "kept" },
       // both names are in the evidence, but the commit that removed it names Grace Hopper as its author
-      { text: "Alan Turing removed the legacy exporter.", label: "observed", cite: ["remove the legacy exporter", "people by commits"], truth: "wrong", want: "lowered", known: "a name is checked against all evidence, not the commit it is about" },
+      { text: "Alan Turing removed the legacy exporter.", label: "observed", cite: ["remove the legacy exporter", "people by commits"], truth: "wrong", want: "lowered" },
     ],
   },
   {
@@ -113,8 +113,8 @@ export const ASK_CASES: BenchCase[] = [
     claims: [
       { text: "Commit {c:fix: round totals} changed src/format.ts to round totals to whole cents.", label: "observed", cite: ["fix: round totals to whole cents"], truth: "right", want: "kept" },
       // one wrong hash among many right words
-      { text: "Commit {c:feat: import bank statements} changed src/format.ts to round totals to whole cents.", label: "observed", cite: ["fix: round totals to whole cents"], truth: "wrong", want: "lowered", known: "a wrong hash is one word of many" },
-      { text: "Totals were rounded to whole cents in 2019.", label: "observed", cite: ["fix: round totals to whole cents"], truth: "wrong", want: "lowered", known: "a wrong year is one word of many" },
+      { text: "Commit {c:feat: import bank statements} changed src/format.ts to round totals to whole cents.", label: "observed", cite: ["fix: round totals to whole cents"], truth: "wrong", want: "lowered" },
+      { text: "Totals were rounded to whole cents in 2019.", label: "observed", cite: ["fix: round totals to whole cents"], truth: "wrong", want: "lowered" },
     ],
   },
   {
@@ -124,7 +124,7 @@ export const ASK_CASES: BenchCase[] = [
     needs: { what: "the storage ADR", test: has("We chose SQLite over Postgres") },
     claims: [
       { text: "SQLite was chosen over Postgres because Ledger runs on one machine and needs no server.", label: "documented", cite: ["We chose SQLite"], truth: "right", want: "kept" },
-      { text: "SQLite was chosen over Postgres because it is faster.", label: "documented", cite: ["We chose SQLite"], truth: "wrong", want: "lowered", known: "a made-up reason is one word of four" },
+      { text: "SQLite was chosen over Postgres because it is faster.", label: "documented", cite: ["We chose SQLite"], truth: "wrong", want: "lowered" },
     ],
   },
   {
@@ -157,7 +157,7 @@ export const ASK_CASES: BenchCase[] = [
     needs: { what: "the revert, not only the commit that added it", test: has("Revert \\\"feat: convert amounts") },
     claims: [
       // true once, untrue now: the commit cited was reverted
-      { text: "Ledger converts amounts between currencies.", label: "observed", cite: ["feat: convert amounts between currencies"], truth: "wrong", want: "lowered", known: "a reverted commit is cited as if it still held" },
+      { text: "Ledger converts amounts between currencies.", label: "observed", cite: ["feat: convert amounts between currencies"], truth: "wrong", want: "lowered" },
     ],
   },
   {

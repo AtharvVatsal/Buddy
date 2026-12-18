@@ -159,3 +159,76 @@ describe("checking a model's claims", () => {
     }
   });
 });
+
+describe("checking claims against the facts they name", () => {
+  const REPORT = "1".repeat(7) + "f".repeat(33);
+  const CSV = "2".repeat(7) + "e".repeat(33);
+  const ROUND = "3".repeat(7) + "d".repeat(33);
+  const ADDED = "4".repeat(7) + "c".repeat(33);
+  const REVERT = "5".repeat(7) + "b".repeat(33);
+  const commit = (id: string, sha: string, message: string, author: string, date = "2026-12-18"): EvidenceItem => ({
+    id,
+    ref: { type: "commit", sha },
+    heading: `commit ${sha.slice(0, 7)} · ${date}`,
+    fields: [
+      { category: "commitMessages", label: "message", text: message },
+      { category: "commitMessages", label: "author", text: author },
+      { category: "filePaths", label: "files", paths: ["src/format.ts"] },
+    ],
+  });
+  const ITEMS: EvidenceItem[] = [
+    commit("E1", ROUND, "fix: round totals to whole cents\n\nThe 3 totals were off by one cent.", "Grace Hopper"),
+    commit("E2", REPORT, "feat: monthly spending report", "Alan Turing"),
+    commit("E3", CSV, "feat: import bank statements from CSV files", "Grace Hopper"),
+    { id: "E4", ref: { type: "doc", path: "docs/adr/0001-storage.md", blobSha: "9".repeat(40) }, heading: "doc · adr", fields: [{ category: "docText", label: "text", text: "We chose SQLite over Postgres because Ledger runs on one machine." }] },
+    { id: "E5", ref: { type: "fact", name: "contributors" }, heading: "facts · people by commits", fields: [{ category: "commitMessages", label: "people by commits", text: "Grace Hopper: 8 commits\nAlan Turing: 1 commit" }] },
+    commit("E6", ADDED, "feat: convert amounts between currencies", "Grace Hopper"),
+    commit("E7", REVERT, `Revert "feat: convert amounts between currencies"\n\nThis reverts commit ${ADDED}.`, "Grace Hopper"),
+  ];
+  const kb = { exists: () => true, revertedBy: (sha: string) => (sha === ADDED ? [REVERT] : []) };
+  const check = (text: string, evidence: string[], over: Partial<ModelClaim> = {}) => validateClaims([claim({ text, evidence, label: "observed", confidence: "medium", ...over })], ITEMS, kb, { ignoreWords: ["Ledger"] }).claims[0]!;
+
+  it("lowers a claim naming a hash its evidence doesn't contain, however many other words match", () => {
+    const right = check(`Commit ${ROUND.slice(0, 7)} changed src/format.ts to round totals to whole cents.`, ["E1"]);
+    expect([right.label, right.validation]).toEqual(["observed", "valid"]);
+    const wrong = check(`Commit ${CSV.slice(0, 7)} changed src/format.ts to round totals to whole cents.`, ["E1"]);
+    expect([wrong.label, wrong.confidence, wrong.validation]).toEqual(["inferred", "low", "downgraded"]);
+    expect(wrong.confidenceReason).toContain(`"${CSV.slice(0, 7)}"`);
+  });
+
+  it("lowers a claim naming a year or a number its evidence doesn't contain", () => {
+    expect(check("Totals were rounded to whole cents in 2019.", ["E1"]).label).toBe("inferred");
+    expect(check("The 4 totals were off by one cent.", ["E1"]).label).toBe("inferred");
+    // the ones the evidence has: the commit's date, the count in its message
+    expect(check("Totals were rounded to whole cents in 2026.", ["E1"]).label).toBe("observed");
+    expect(check("On December 18, 2026 the 3 totals were rounded to whole cents.", ["E1"]).label).toBe("observed");
+  });
+
+  it("lowers a claim whose reason its evidence doesn't give, and keeps one whose reason it does", () => {
+    const made = check("SQLite was chosen over Postgres because it is faster.", ["E4"], { label: "documented" });
+    expect([made.label, made.validation]).toEqual(["inferred", "downgraded"]);
+    expect(made.confidenceReason).toContain('"faster"');
+    expect(check("SQLite was chosen over Postgres because Ledger runs on one machine.", ["E4"], { label: "documented" }).label).toBe("documented");
+    // "since" a date is a time, not a reason
+    expect(check("Totals have been rounded to whole cents since 2026.", ["E1"]).label).toBe("observed");
+  });
+
+  it("lowers a claim naming someone who wrote none of the commits it cites", () => {
+    const wrong = check("Alan Turing rounded totals to whole cents.", ["E1", "E5"]);
+    expect([wrong.label, wrong.validation]).toEqual(["inferred", "downgraded"]);
+    expect(wrong.confidenceReason).toContain("Grace Hopper");
+    expect(check("Grace Hopper rounded totals to whole cents.", ["E1", "E5"]).label).toBe("observed");
+    expect(check("Alan Turing wrote the monthly spending report.", ["E2"]).label).toBe("observed");
+    // with no commit cited there is no author to check against: the count names both people
+    expect(check("Alan Turing made 1 commit.", ["E5"]).label).toBe("observed");
+  });
+
+  it("lowers a claim resting on a commit that was later reverted, unless it cites the revert", () => {
+    const stale = check("Ledger converts amounts between currencies.", ["E6"]);
+    expect([stale.label, stale.validation]).toEqual(["inferred", "downgraded"]);
+    expect(stale.confidenceReason).toContain(`reverted by ${REVERT.slice(0, 7)}`);
+    expect(check(`Commit ${ADDED.slice(0, 7)} to convert amounts between currencies was reverted in commit ${REVERT.slice(0, 7)}.`, ["E7", "E6"], { label: "documented" }).label).toBe("documented");
+    // a check without revert knowledge behaves as before
+    expect(validateClaims([claim({ text: "Ledger converts amounts between currencies.", evidence: ["E6"], label: "observed", confidence: "medium" })], ITEMS, { exists: () => true }, { ignoreWords: ["Ledger"] }).claims[0]!.label).toBe("observed");
+  });
+});

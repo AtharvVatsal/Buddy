@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { wordCoverage } from "./claim-words";
+import { isPrecise, reasonCoverage, wordCoverage } from "./claim-words";
 import type { EvidenceItem, EvidenceRef } from "./outbound";
 
 const LABELS = ["documented", "observed", "inferred", "hypothetical"] as const;
@@ -106,6 +106,16 @@ const quoteList = (words: readonly string[]) => {
   const q = words.map((w) => `"${w}"`);
   return q.length === 1 ? q[0]! : `${q.slice(0, -1).join(", ")} or ${q[q.length - 1]}`;
 };
+const andList = (words: readonly string[]) => (words.length === 1 ? words[0]! : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
+
+/** Who wrote a commit, as sent with it. */
+const authorsOf = (item: EvidenceItem) => (item.ref.type === "commit" ? item.fields.filter((f) => f.label === "author" && f.text).map((f) => f.text!) : []);
+/** The people a people-by-commits count names ("Grace Hopper: 8 commits"). */
+const peopleIn = (item: EvidenceItem) => (item.ref.type === "fact" ? item.fields.flatMap((f) => [...(f.text ?? "").matchAll(/^(.+?): [\d,]+ commits?\b/gm)].map((m) => m[1]!.trim())) : []);
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const mentions = (text: string, name: string) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp(name)}(?:$|[^\\p{L}\\p{N}])`, "iu").test(text);
+/** Words that show a claim knows a change was undone. */
+const UNDONE = /\b(?:revert\w*|undo\w*|undid|rolled\s+back|roll\w*\s+back|backed\s+out|taken\s+out|removed\s+again)\b/i;
 
 /**
  * Checks each claim against what was actually supplied (§ provenance rules):
@@ -115,7 +125,11 @@ const quoteList = (words: readonly string[]) => {
  *    other kind is relabelled, and one citing neither is lowered to hypothetical;
  * 3. a documented or observed claim's evidence must mention most of what it says (its key words), or it is lowered to
  *    inferred with low confidence; high confidence, whatever the label, needs nearly all of them;
- * 4. inferred rests on two pieces (with one it keeps the label at low confidence); hypothetical must say what it is an
+ *    Words naming one exact thing (a hash, a number or date, a file name) must all be there: one wrong is enough;
+ * 4. a documented or observed claim is also lowered when the reason it states ("because …") isn't in its evidence,
+ *    when it names someone who wrote none of the commits it cites, or when it rests on a commit that was later
+ *    reverted without citing or mentioning the revert (`kb.revertedBy`);
+ * 5. inferred rests on two pieces (with one it keeps the label at low confidence); hypothetical must say what it is an
  *    alternative to.
  * A claim with no valid evidence is dropped. Every change says why in the confidence reason: nothing is kept silently.
  * `ignoreWords`: the project's own names, which evidence about it needn't repeat.
@@ -123,7 +137,7 @@ const quoteList = (words: readonly string[]) => {
 export function validateClaims(
   claims: readonly ModelClaim[],
   supplied: readonly EvidenceItem[],
-  kb: { exists(ref: EvidenceRef): boolean },
+  kb: { exists(ref: EvidenceRef): boolean; revertedBy?(sha: string): readonly string[] },
   opts: { ignoreWords?: readonly string[] } = {},
 ): ClaimCheck {
   const byId = new Map(supplied.map((i) => [i.id, i]));
@@ -190,13 +204,21 @@ export function validateClaims(
     }
     const firm = label === "documented" || label === "observed";
     if (firm || c.confidence === "high") {
-      const words = wordCoverage(c.text, valid.map(sentText), opts.ignoreWords ?? []);
-      if (firm && words.share < FIRM_WORDS) {
+      const texts = valid.map(sentText);
+      const ignore = opts.ignoreWords ?? [];
+      const words = wordCoverage(c.text, texts, ignore);
+      const wrongDetail = words.missing.some(isPrecise);
+      if (firm && (words.share < FIRM_WORDS || wrongDetail)) {
         keep("inferred", "low", "downgraded", `Marked ${c.label}, but its evidence doesn't mention ${quoteList(words.missing)}.`);
         continue;
       }
+      const lower = firm ? firmFault(c.text, valid, texts, ignore) : null;
+      if (lower) {
+        keep("inferred", "low", "downgraded", `Marked ${c.label}, but ${lower}`);
+        continue;
+      }
       // an inference may go beyond its evidence, but not with high confidence
-      if (c.confidence === "high" && words.share < HIGH_CONFIDENCE_WORDS) {
+      if (c.confidence === "high" && (words.share < HIGH_CONFIDENCE_WORDS || wrongDetail)) {
         keep(label, "medium", "downgraded", [relabelled, `High confidence, but its evidence doesn't mention ${quoteList(words.missing)}.`].filter(Boolean).join(" "));
         continue;
       }
@@ -204,6 +226,28 @@ export function validateClaims(
     keep(label, c.confidence, relabelled ? "relabelled" : "valid", relabelled);
   }
   return out;
+
+  /** What a firm claim says that its evidence contradicts or doesn't back, beyond its words; null when nothing. */
+  function firmFault(text: string, valid: readonly EvidenceItem[], texts: readonly string[], ignore: readonly string[]): string | null {
+    const reason = reasonCoverage(text, texts, ignore);
+    if (reason && reason.share < HIGH_CONFIDENCE_WORDS) return `its evidence doesn't give the reason it states: it doesn't mention ${quoteList(reason.missing)}.`;
+
+    const authors = [...new Set(valid.flatMap(authorsOf))];
+    if (authors.length > 0) {
+      const known = new Set([...supplied.flatMap(authorsOf), ...supplied.flatMap(peopleIn)]);
+      const others = [...known].filter((n) => !authors.includes(n) && mentions(text, n));
+      if (others.length > 0) return `the commits it cites are by ${andList(authors)}, not ${andList(others)}.`;
+    }
+
+    if (kb.revertedBy && !UNDONE.test(text)) {
+      const cited = new Set(valid.flatMap((i) => (i.ref.type === "commit" ? [i.ref.sha] : [])));
+      for (const sha of cited) {
+        const by = kb.revertedBy(sha).filter((r) => !cited.has(r));
+        if (by.length > 0) return `commit ${sha.slice(0, 7)} it cites was later reverted by ${andList(by.map((r) => r.slice(0, 7)))}.`;
+      }
+    }
+    return null;
+  }
 }
 
 /** How a reader knows a piece of evidence: the ids (E1, E2…) only mean something inside one request. */

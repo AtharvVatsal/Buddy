@@ -77,9 +77,19 @@ function spellDates(text: string): string {
   return text.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (all, y: string, m: string, d: string) => `${all} ${y} ${MONTHS[Number(m) - 1] ?? ""} ${Number(d)}`);
 }
 
+const isHash = (word: string) => /^[0-9a-f]{7,40}$/.test(word) && /\d/.test(word) && /[a-f]/.test(word);
+
+/**
+ * A word that names one exact thing — a commit hash, a number or year, a date, a file name — so it is either in the
+ * evidence or the claim is wrong about it: unlike other words, it can't be nearly right.
+ */
+export function isPrecise(word: string): boolean {
+  return isHash(word) || /^\d+(?:\.\d+)*$/.test(word) || /^\d{4}-\d{2}-\d{2}$/.test(word) || /^[a-z0-9_-]{2,}\.[a-z]{1,5}$/.test(word);
+}
+
 /**
  * The share of a claim's key words that appear in its evidence (1 when it has none to check), and those that don't,
- * as the claim wrote them.
+ * as the claim wrote them. A short hash counts as found when the evidence has the full one.
  */
 export function wordCoverage(claim: string, evidence: readonly string[], ignore: readonly string[]): { share: number; missing: string[] } {
   const words = keyWords(claim, ignore);
@@ -91,6 +101,26 @@ export function wordCoverage(claim: string, evidence: readonly string[], ignore:
     for (const part of t.split(/[^a-z0-9]+/)) if (part) found.add(stem(part));
     if (/^v\d/.test(t)) found.add(t.slice(1)); // a tag "v1.0" mentions version 1.0
   }
-  const missing = words.filter((w) => !found.has(stem(w)));
+  const hashes = [...found].filter(isHash);
+  const missing = words.filter((w) => !found.has(stem(w)) && !(isHash(w) && hashes.some((h) => h.startsWith(w))));
   return { share: 1 - missing.length / words.length, missing };
+}
+
+/**
+ * "because …", "due to …", "so that …": where a claim states why. "since" followed by a date or a time word is a
+ * time, not a reason.
+ */
+const REASON = new RegExp(
+  `\\b(?:because(?:\\s+of)?|due\\s+to|owing\\s+to|so\\s+that|in\\s+order\\s+to|as\\s+a\\s+result\\s+of|motivated\\s+by|driven\\s+by|since(?!\\s+(?:\\d|(?:then|the\\s+(?:start|beginning)|${MONTHS.join("|")}|${[...MONTH_BY_ABBREVIATION.keys()].join("|")})\\b)))\\b`,
+  "i",
+);
+
+/** The reason a claim states (to the end of its sentence) and how much of it its evidence mentions; null when it states none. */
+export function reasonCoverage(claim: string, evidence: readonly string[], ignore: readonly string[]): { share: number; missing: string[] } | null {
+  const m = REASON.exec(claim);
+  if (!m) return null;
+  // to the end of its sentence: a full stop inside "1.2.0" or "format.ts" doesn't end one
+  const reason = claim.slice(m.index + m[0].length).split(/[.;!?](?:\s|$)/)[0]!;
+  if (keyWords(reason, ignore).length === 0) return null;
+  return wordCoverage(reason, evidence, ignore);
 }

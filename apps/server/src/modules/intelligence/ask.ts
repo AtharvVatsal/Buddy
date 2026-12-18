@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { and, desc, eq, isNull, ne } from "drizzle-orm";
-import { kbCommits, kbDocs, kbInsights, kbNodes, memories, type BuddyDb } from "@buddy/database";
+import { kbCommits, kbDocs, kbEdges, kbInsights, kbNodes, memories, type BuddyDb } from "@buddy/database";
 import type { AskResult, Insight } from "@buddy/shared";
 import { AppError } from "../../lib/errors";
 import { ANSWER_JSON_SCHEMA, AnswerSchema, MAX_CANNOT_TELL, MAX_CLAIMS, nameEvidence, validateClaims } from "./claims";
@@ -161,7 +161,7 @@ export class AskService {
     if (!parsed.success) throw AppError.model("The model's answer didn't have the expected shape (a list of claims with labels and evidence).");
 
     const ignoreWords = [basename(this.deps.rootOf(projectId)), ...(this.deps.nameOf ? [await this.deps.nameOf(projectId)] : [])];
-    const check = validateClaims(parsed.data.claims, context.items, { exists: (ref) => this.exists(projectId, ref) }, { ignoreWords });
+    const check = validateClaims(parsed.data.claims, context.items, { exists: (ref) => this.exists(projectId, ref), revertedBy: (sha) => this.revertedBy(projectId, sha) }, { ignoreWords });
     const named = (text: string) => nameEvidence(text, context.items);
     return {
       projectId,
@@ -172,6 +172,16 @@ export class AskService {
       context: { local, items: context.items.length, leftOut: context.leftOut, withheld: context.gate.withheld, excludedPaths: context.gate.excludedPaths, redactions: context.gate.redactions, ms: reply.ms },
       createdAt: (this.deps.clock ?? Date.now)(),
     };
+  }
+
+  /** The commits whose message says they revert this one (Git's own revert message), as collected. */
+  private revertedBy(projectId: string, sha: string): string[] {
+    return this.deps.db
+      .select({ by: kbEdges.fromId })
+      .from(kbEdges)
+      .where(and(eq(kbEdges.projectId, projectId), eq(kbEdges.kind, "reverts"), eq(kbEdges.fromType, "commit"), eq(kbEdges.toType, "commit"), eq(kbEdges.toId, sha)))
+      .all()
+      .map((r) => r.by);
   }
 
   /** Whether cited evidence is (still) in the knowledge base. */

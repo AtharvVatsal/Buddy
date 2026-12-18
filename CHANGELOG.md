@@ -26,7 +26,18 @@ All notable changes to Buddy are recorded here. The format follows [Keep a Chang
 
 ### Changed
 
-- **A new look for the web app:** navigation moves from the sidebar to a top bar (icons and names, the project switcher showing the project's path, and the service status). The palette is olive and warm yellow instead of violet on navy, set in Schibsted Grotesk with Commit Mono for code (both self-hosted, OFL), with larger, higher-contrast text. Each colour has one job: yellow marks what needs you, green what's healthy, orange-red what failed. On every screen, what needs you comes first in large type with the button that resolves it — the first attention item on Overview, notes waiting for review on Memory, a high change score on Changes, a diagram that can't be made on Codebase, a failed test run in a session, a failed history collection, an agent connection that needs repair — and everything else sits quieter below. Suggested notes can be read and verified straight from Overview. Loading states say what is loading. Chart and diagram colours were rechecked for colour-blind readers. Nothing else changed: the same pages, data, actions and addresses.
+- **A workspace layout for the web app:**
+  - A sidebar replaces the top bar. It groups the screens as Workspace (Overview, Sessions, Memory), Intelligence (Codebase, Changes, History) and Configuration (Integrations, Settings), and it collapses to icons. On small screens it opens as a drawer. A "Skip to content" link comes first for the keyboard.
+  - New palette: deep blue-grey with a mint accent. Each colour has one job: mint for selection and actions, periwinkle for what a model said or inferred, amber for what needs you, green for healthy, coral for failures.
+  - What needs you is now a tinted callout sized to its importance, not a giant headline.
+  - Overview reads as a command centre. Memory is a three-pane library with a list of kinds. Changes puts tests and notes beside the files. Integrations shows one panel per agent. Settings has an index of its sections.
+  - **Exploring the architecture diagram:**
+    - Hover a component to light its neighbours and see a summary.
+    - Click an arrow to see whether the code shows it (the imports behind it) or only the model drew it, and why it might still be right.
+    - Find a component by name.
+    - A minimap shows while part of the diagram is out of view; Escape steps back.
+  - Every page, address, filter and action works as before.
+- **A new look for the web app (superseded above by the workspace layout, which keeps its fonts and its one-job-per-colour rule):** navigation moves from the sidebar to a top bar (icons and names, the project switcher showing the project's path, and the service status). The palette is olive and warm yellow instead of violet on navy, set in Schibsted Grotesk with Commit Mono for code (both self-hosted, OFL), with larger, higher-contrast text. Each colour has one job: yellow marks what needs you, green what's healthy, orange-red what failed. On every screen, what needs you comes first in large type with the button that resolves it — the first attention item on Overview, notes waiting for review on Memory, a high change score on Changes, a diagram that can't be made on Codebase, a failed test run in a session, a failed history collection, an agent connection that needs repair — and everything else sits quieter below. Suggested notes can be read and verified straight from Overview. Loading states say what is loading. Chart and diagram colours were rechecked for colour-blind readers. Nothing else changed: the same pages, data, actions and addresses.
 
 - **Stricter claim check:** a claim marked documented or observed is now lowered, with the reason shown, when its evidence lacks a commit hash, number, date or file name it states, doesn't give the reason it states ("because …"), names someone who wrote none of the commits it cites, or rests on a commit that was later reverted.
 

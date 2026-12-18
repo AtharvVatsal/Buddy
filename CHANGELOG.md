@@ -20,6 +20,10 @@ All notable changes to Buddy are recorded here. The format follows [Keep a Chang
 - **Decisions a change touches:** the Changes page and the change-impact tool list the decisions, restrictions, architecture notes and conventions linked to files you changed, quoting them, so the change can be checked against them.
 - **Automatic re-indexing:** Buddy watches project folders and re-indexes (and re-analyses) shortly after files change. Settings → Indexing turns it off.
 
+### Changed
+
+- **A new look for the web app:** navigation moves from the sidebar to a top bar (icons and names, the project switcher showing the project's path, and the service status). The palette is olive and warm yellow instead of violet on navy, set in Schibsted Grotesk with Commit Mono for code (both self-hosted, OFL), with larger, higher-contrast text. Each colour has one job: yellow marks what needs you, green what's healthy, orange-red what failed. On every screen, what needs you comes first in large type with the button that resolves it — the first attention item on Overview, notes waiting for review on Memory, a high change score on Changes, a diagram that can't be made on Codebase, a failed test run in a session, a failed history collection, an agent connection that needs repair — and everything else sits quieter below. Suggested notes can be read and verified straight from Overview. Loading states say what is loading. Chart and diagram colours were rechecked for colour-blind readers. Nothing else changed: the same pages, data, actions and addresses.
+
 ### Fixed
 
 - An AI reasoning endpoint set to Buddy's own address is refused when saved, and an address that answers with a web page is reported as such ("not a model server") instead of as a model that can't list its models or give structured output.

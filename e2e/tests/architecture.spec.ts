@@ -24,7 +24,17 @@ const PROPOSAL = {
   ],
 };
 
-async function fakeModel(): Promise<{ url: string; asked: () => number; close: () => Promise<void> }> {
+/** How the model answers a question about a flow through the diagram above. */
+const TRACE = {
+  steps: [
+    { from: "customer", to: "api", what: "sends a request" },
+    { from: "api", to: "auth", what: "checks who is signing in" },
+  ],
+  cannotTell: "The diagram doesn't show where sessions are kept.",
+};
+
+/** Answers the n-th diagram request with the n-th proposal (the last one again after that), and flow questions with TRACE. */
+async function fakeModel(proposals: unknown[] = [PROPOSAL]): Promise<{ url: string; asked: () => number; close: () => Promise<void> }> {
   let asked = 0;
   const server: Server = createServer((req, res) => {
     let raw = "";
@@ -35,8 +45,9 @@ async function fakeModel(): Promise<{ url: string; asked: () => number; close: (
       const body = JSON.parse(raw) as { messages: { role: string; content: string }[] };
       const reply = (content: unknown) => res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }));
       if (body.messages[0]!.content.includes('{"answer": <integer>}')) return reply({ answer: 4 });
+      if (body.messages[0]!.content.startsWith("You explain how something happens")) return reply(TRACE);
+      reply(proposals[Math.min(asked, proposals.length - 1)]);
       asked++;
-      reply(PROPOSAL);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -147,6 +158,57 @@ test("goes inside a component, sees its profile and opens its folder", async ({ 
     await page.getByRole("button", { name: "src/auth/token.ts" }).click();
     await expect(page.getByRole("dialog", { name: "src/auth/token.ts" })).toBeVisible();
     expect(model.asked()).toBe(1);
+  } finally {
+    await model.close();
+  }
+});
+
+test("traces a flow, then compares with an older diagram and deletes it", async ({ page }) => {
+  // the second answer renames Login and leaves out the report tool
+  const second = { ...PROPOSAL, nodes: PROPOSAL.nodes.filter((n) => n.id !== "report").map((n) => (n.id === "auth" ? { ...n, label: "Sign-in" } : n)), edges: PROPOSAL.edges.filter((e) => e.from !== "report") };
+  const model = await fakeModel([PROPOSAL, second]);
+  try {
+    await addProject(buddy.current, makeProject("shop"));
+    await buddy.current.api("/api/model-provider", { method: "PUT", body: { endpoint: model.url, model: "tiny", timeoutSeconds: 30, enabled: true } });
+    await page.goto(`${buddy.current.baseUrl}/codebase`);
+    await page.getByRole("button", { name: "Make a diagram" }).click();
+    const diagram = page.getByRole("group", { name: "Architecture diagram" });
+    await expect(diagram.getByRole("button", { name: /^Login:/ })).toBeVisible({ timeout: 15_000 });
+
+    const flows = page.getByRole("region", { name: "Trace a flow" });
+    await flows.getByRole("textbox", { name: "Question about a flow" }).fill("How does a request get signed in?");
+    await flows.getByRole("button", { name: "Trace" }).click();
+    await flows.getByRole("button", { name: "How does a request get signed in?", exact: true }).click({ timeout: 15_000 });
+    const panel = page.getByRole("complementary", { name: "Diagram details" });
+    await expect(panel.getByRole("heading", { name: "How does a request get signed in?" })).toBeVisible();
+    const steps = panel.getByRole("list", { name: "Steps" });
+    await expect(steps).toContainText("HTTP API → Login");
+    await expect(steps).toContainText(/Found in the code: \d+ imports?/);
+    await expect(steps).toContainText("Inferred, not in the code");
+    await expect(panel).toContainText("What the diagram can't show: The diagram doesn't show where sessions are kept.");
+    await expect(page.locator('[data-edge="api>auth"]')).toContainText("2");
+    await page.screenshot({ path: "test-results/architecture-trace.png", fullPage: true });
+    await panel.getByRole("button", { name: "Close the flow" }).click();
+
+    await page.getByRole("button", { name: "Make a new diagram" }).click();
+    await expect(diagram.getByRole("button", { name: /^Sign-in:/ })).toBeVisible({ timeout: 15_000 });
+    expect(model.asked()).toBe(2);
+
+    const older = page.getByRole("combobox", { name: "Compare with an older diagram" });
+    await older.selectOption({ index: 1 });
+    const changes = page.getByRole("region", { name: "What changed" });
+    await expect(changes.getByRole("list", { name: "Renamed" })).toContainText("Login → Sign-in");
+    await expect(changes.getByRole("list", { name: "Removed" })).toContainText("Report tool");
+    await expect(page.locator('[data-node="gone:report"]')).toContainText("Report tool");
+    await page.screenshot({ path: "test-results/architecture-compare.png", fullPage: true });
+    await page.getByRole("button", { name: "Stop comparing" }).click();
+
+    await page.getByRole("combobox", { name: "Diagram shown" }).selectOption({ index: 1 });
+    await expect(page.getByText(/^An older diagram, made /)).toBeVisible();
+    await page.getByRole("button", { name: "Delete this diagram" }).click();
+    await page.getByRole("dialog", { name: "Delete this diagram?" }).getByRole("button", { name: "Delete diagram" }).click();
+    await expect(page.getByRole("combobox", { name: "Diagram shown" })).toHaveCount(0);
+    await expect(diagram.getByRole("button", { name: /^Sign-in:/ })).toBeVisible();
   } finally {
     await model.close();
   }

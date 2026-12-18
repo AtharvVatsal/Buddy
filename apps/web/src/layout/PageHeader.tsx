@@ -1,19 +1,22 @@
 import type { ReactNode } from "react";
+import { cn } from "@/lib/cn";
 
 interface PageHeaderProps {
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
+  /** The page's content width, so the actions line up with what they act on. */
+  className?: string;
 }
 
-export function PageHeader({ title, description, actions }: PageHeaderProps) {
+export function PageHeader({ title, description, actions, className = "max-w-[1200px]" }: PageHeaderProps) {
   return (
-    <header className="flex max-w-[1200px] flex-wrap items-start justify-between gap-4 px-6 pb-4 pt-8 lg:px-10">
+    <header className={cn("flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-6 pb-5 pt-8 lg:px-10", className)}>
       <div className="min-w-0">
-        <h1 className="truncate text-[26px] font-[750] leading-tight tracking-[-0.01em]">{title}</h1>
-        {description ? <div className="mt-1 max-w-[72ch] text-[15px] text-muted">{description}</div> : null}
+        <h1 className="truncate text-title font-bold">{title}</h1>
+        {description ? <div className="mt-1.5 max-w-[72ch] text-body text-muted">{description}</div> : null}
       </div>
-      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
   );
 }

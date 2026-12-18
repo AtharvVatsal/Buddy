@@ -5,5 +5,5 @@ import type { ReactNode } from "react";
  * are already announced, and a second live region would read every load aloud.
  */
 export function LoadingNote({ children }: { children: ReactNode }) {
-  return <p className="text-sm text-muted">{children}</p>;
+  return <p className="text-meta text-muted">{children}</p>;
 }

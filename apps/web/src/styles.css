@@ -4,59 +4,103 @@
 @import "@fontsource/commit-mono/500.css";
 
 /*
- * Design tokens. Dark-first (D-011); a light theme would redefine these
- * variables under a `.light` class without touching components.
+ * Design tokens: "Aurora" (Midnight Graphite + Aurora Mint). Dark-first; a light theme would redefine these variables
+ * under a `.light` class without touching components.
  *
- * Colour jobs: signal = something needs you (and is worth a look); accent = selection, focus and the active
- * item, in the same yellow, never decoration; primary = the ordinary main button, off-white so that yellow
- * keeps meaning "needs you"; ok = confirmed or healthy; danger = failed, errors and destructive actions.
- * Every text colour is at least 4.5:1 on canvas, bar, surface and raised.
+ * Colour jobs, each kept to its meaning:
+ *   accent (mint)       brand, selection, focus, the active page, the ordinary main button, links
+ *   interp (periwinkle) what a model proposes or interprets, and inferred relations: never decoration
+ *   signal (amber)      something needs you; the one action that resolves it
+ *   ok (green)          confirmed or healthy        danger (coral) failed, errors, destructive actions
+ *   info (sky)          neutral information
+ * Status colour always comes with an icon or a word. Every text colour is at least 4.5:1 on bar, canvas, surface,
+ * raised and hover (faint, the weakest, is 4.7:1 on hover). `edge` outlines form controls at 3:1 or more on canvas
+ * and surface (WCAG 1.4.11); `line` is for dividers only. Green was moved off the proposed #72D5A5, which sat
+ * ΔE 3.8 from mint (hard to tell apart even with full colour vision); #6FC85F is 11.7 from mint, 16.7 from amber.
  */
 @theme {
   --font-sans: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Commit Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
 
-  --color-canvas: #1b1a12;
-  --color-bar: #15140d;
-  --color-surface: #201f16;
-  --color-raised: #25231a;
-  --color-line: #36332a;
-  --color-line-strong: #4a4637;
+  /* Surfaces, darkest first: the sidebar sits behind the page; panels and inputs sit above it. */
+  --color-bar: #0a1018;
+  --color-canvas: #0d131b;
+  --color-surface: #141e29;
+  --color-raised: #1c2936;
+  --color-hover: #223142;
+  --color-line: #2a3948;
+  --color-line-strong: #3b4d60;
+  --color-edge: #5d7086;
 
-  --color-fg: #f4f0dc;
-  --color-muted: #bcb698;
-  --color-faint: #9a9577;
+  --color-fg: #f0f4f7;
+  --color-muted: #a9b7c4;
+  --color-faint: #8c9cac;
 
-  --color-signal: #ffdf4f;
-  --color-signal-soft: #ffdf4f1a;
-  --color-signal-ink: #17140c;
-  --color-accent: #ffdf4f;
-  --color-accent-strong: #ffe97f;
-  --color-accent-soft: #ffdf4f1f;
-  --color-primary: #f4f0dc;
-  --color-primary-strong: #ffffff;
-  --color-ok: #9fd39a;
-  --color-ok-soft: #9fd39a1c;
-  --color-danger: #ff8a5c;
-  --color-danger-soft: #ff8a5c1c;
+  --color-accent: #60d6c1;
+  --color-accent-strong: #8be5d5;
+  --color-accent-soft: #60d6c11f;
+  --color-accent-ink: #0d131b;
+  --color-primary: #60d6c1;
+  --color-primary-strong: #8be5d5;
+
+  --color-interp: #93a9ff;
+  --color-interp-soft: #93a9ff17;
+
+  --color-signal: #f0c66c;
+  --color-signal-soft: #f0c66c17;
+  --color-signal-strong: #f6d690;
+  --color-signal-ink: #0d131b;
+  --color-ok: #6fc85f;
+  --color-ok-soft: #6fc85f1a;
+  --color-danger: #f18c91;
+  --color-danger-soft: #f18c911a;
+  --color-info: #83bdf1;
+  --color-info-soft: #83bdf117;
 
   /*
-   * Categorical series (language bar, note categories). Fills only; every segment and dot is also labelled in text.
-   * Order checked with the dataviz validator on canvas (dark): lightness band, chroma, adjacent colour-blind and
-   * normal-vision separation all pass. No purple, and no yellow (that means "needs you").
+   * Categorical series (language bar, note categories). Fills only; every segment and dot is also named in text.
+   * Order checked with the dataviz validator, dark, on surface and canvas: lightness band, chroma, adjacent
+   * colour-blind (worst ΔE 13.5) and normal-vision (worst 17.8) separation pass. No amber, green or coral: those are
+   * status colours.
    */
-  --color-chart-1: #00a888;
-  --color-chart-2: #e76624;
-  --color-chart-3: #338ced;
-  --color-chart-4: #e24d8b;
-  --color-chart-5: #0aac23;
-  --color-chart-other: #7d7963;
-  /* A chart with one series (commit activity): one validated hue that isn't the signal yellow. */
-  --color-series: #338ced;
-  --color-series-strong: #5ea6f2;
+  --color-chart-1: #22b3a0;
+  --color-chart-2: #e7773a;
+  --color-chart-3: #4c9df0;
+  --color-chart-4: #de5c9c;
+  --color-chart-5: #9b8cf5;
+  --color-chart-other: #6e7f91;
+  /* A chart with one series (commit activity). */
+  --color-series: #4c9df0;
+  --color-series-strong: #7db6f5;
 
-  --radius-control: 4px;
-  --radius-panel: 8px;
+  /* Type scale. 13px is the floor for reading text; 12px only for axis ticks and key hints. */
+  --text-display: 30px;
+  --text-display--line-height: 1.15;
+  --text-display--letter-spacing: -0.02em;
+  --text-title: 24px;
+  --text-title--line-height: 1.2;
+  --text-title--letter-spacing: -0.015em;
+  --text-lead: 20px;
+  --text-lead--line-height: 1.3;
+  --text-lead--letter-spacing: -0.01em;
+  --text-section: 16px;
+  --text-section--line-height: 1.35;
+  --text-body: 15px;
+  --text-body--line-height: 1.55;
+  --text-ui: 14px;
+  --text-ui--line-height: 1.45;
+  --text-meta: 13px;
+  --text-meta--line-height: 1.45;
+  --text-micro: 12px;
+  --text-micro--line-height: 1.35;
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
+
+  --shadow-pop: 0 18px 40px -12px rgb(0 0 0 / 0.65), 0 2px 8px rgb(0 0 0 / 0.35);
+  --shadow-panel: inset 0 1px 0 rgb(255 255 255 / 0.035);
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
   @keyframes shimmer {
@@ -67,28 +111,27 @@
 
 @theme static {
   /*
-   * Architecture layers: one hue per group of a diagram, in the group's order. Strokes and titles use the hue (each
-   * at least 4.5:1 against surface); fills use the soft form under text in fg. Every group is named in text. Checked
-   * with the dataviz validator on surface: neighbours pass colour-blind and normal-vision separation, the first five
-   * stay apart as a set; no purple, no yellow, and away from the change marks' danger and ok. Static, because the diagram names
-   * them by number at run time, so Tailwind can't see them in the source and would otherwise leave them out.
+   * Architecture layers: one hue per group of a diagram, in the group's order. Strokes and titles use the hue (each at
+   * least 3:1 against surface, and every group is also named in text); fills use the soft form under text in fg.
+   * Adjacent pairs checked with the dataviz validator on surface (colour-blind worst ΔE 13.5, normal-vision 17.8).
+   * Static, because the diagram names them by number at run time, so Tailwind can't see them in the source.
    */
-  --color-layer-1: #e548a4;
-  --color-layer-1-soft: #e548a414;
-  --color-layer-2: #858f14;
-  --color-layer-2-soft: #858f1414;
-  --color-layer-3: #1995ae;
-  --color-layer-3-soft: #1995ae14;
-  --color-layer-4: #e75555;
-  --color-layer-4-soft: #e7555514;
-  --color-layer-5: #6c81ea;
-  --color-layer-5-soft: #6c81ea14;
-  --color-layer-6: #16986c;
-  --color-layer-6-soft: #16986c14;
-  --color-layer-7: #1f8ddb;
-  --color-layer-7-soft: #1f8ddb14;
-  --color-layer-8: #169c2d;
-  --color-layer-8-soft: #169c2d14;
+  --color-layer-1: #22b3a0;
+  --color-layer-1-soft: #22b3a01a;
+  --color-layer-2: #e7773a;
+  --color-layer-2-soft: #e7773a1a;
+  --color-layer-3: #4c9df0;
+  --color-layer-3-soft: #4c9df01a;
+  --color-layer-4: #de5c9c;
+  --color-layer-4-soft: #de5c9c1a;
+  --color-layer-5: #9b8cf5;
+  --color-layer-5-soft: #9b8cf51a;
+  --color-layer-6: #ae8b3c;
+  --color-layer-6-soft: #ae8b3c1a;
+  --color-layer-7: #1ea6c6;
+  --color-layer-7-soft: #1ea6c61a;
+  --color-layer-8: #e07b5f;
+  --color-layer-8-soft: #e07b5f1a;
 }
 
 @layer base {
@@ -98,9 +141,10 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    color-scheme: dark;
   }
-  body { min-height: 100vh; margin: 0; font-size: 15px; line-height: 1.5; }
-  ::selection { background: var(--color-accent-soft); color: var(--color-fg); }
+  body { min-height: 100vh; margin: 0; font-size: 15px; line-height: 1.55; }
+  ::selection { background: #60d6c140; color: var(--color-fg); }
 
   :focus-visible {
     outline: 2px solid var(--color-accent-strong);
@@ -116,7 +160,23 @@
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
     }
+  }
+}
+
+@layer components {
+  /* The one atmospheric touch: a faint aurora behind the Overview's project identity. */
+  .aurora-glow {
+    background:
+      radial-gradient(70% 140% at 0% 0%, #60d6c114 0%, transparent 60%),
+      radial-gradient(55% 120% at 100% 0%, #93a9ff10 0%, transparent 62%);
+  }
+  /* The architecture canvas: a quiet dot grid. */
+  .canvas-grid {
+    background-color: var(--color-canvas);
+    background-image: radial-gradient(circle, #233243 1px, transparent 1.2px);
+    background-size: 22px 22px;
   }
 }
 
@@ -125,8 +185,16 @@
   to { opacity: 1; }
 }
 @keyframes dialog-in {
-  from { opacity: 0; transform: translate(-50%, 6px) scale(0.985); }
+  from { opacity: 0; transform: translate(-50%, 8px) scale(0.985); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+@keyframes drawer-in {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* Architecture diagram: a focused component gets the focus colour on its outline (SVG has no outline of its own). */

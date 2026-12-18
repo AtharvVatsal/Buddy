@@ -1,3 +1,4 @@
+import { AlertTriangle, CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
@@ -13,22 +14,35 @@ interface LeadProps {
   actions?: ReactNode;
 }
 
-/** The lead's type: the largest line in the app, used once per screen. */
-export const LEAD_TITLE = "max-w-[16em] text-[clamp(36px,4.6vw,60px)] font-extrabold leading-none tracking-[-0.03em] text-fg [overflow-wrap:anywhere]";
+/**
+ * The type of the one thing on a screen that needs the developer: clearly the first thing to read, sized to the
+ * finding rather than to the screen.
+ */
+export const LEAD_TITLE = "max-w-[40ch] text-lead font-semibold text-fg [overflow-wrap:anywhere]";
+
+const TONE = {
+  signal: { box: "border-signal/25 bg-signal-soft", text: "text-signal", icon: AlertTriangle },
+  danger: { box: "border-danger/30 bg-danger-soft", text: "text-danger", icon: CircleAlert },
+} as const;
 
 /**
- * The one thing on a screen that needs the developer, set large. Only for a signal the screen already computes;
- * a screen with nothing waiting shows no lead at all.
+ * The one thing on a screen that needs the developer, in a tinted panel. Only for a signal the screen already
+ * computes; a screen with nothing waiting shows no lead at all.
  */
 export function Lead({ id, label, title, tone = "signal", children, actions }: LeadProps) {
+  const t = TONE[tone];
+  const Icon = t.icon;
   return (
-    <section aria-labelledby={id} className="pb-10 pt-2">
-      <p className={cn("text-[14px] font-bold", tone === "danger" ? "text-danger" : "text-signal")}>{label}</p>
-      <h2 id={id} className={cn("mt-2.5", LEAD_TITLE)}>
+    <section aria-labelledby={id} className={cn("mb-8 rounded-panel border px-5 py-4 shadow-panel sm:px-6 sm:py-5", t.box)}>
+      <p className={cn("flex items-center gap-2 text-meta font-semibold", t.text)}>
+        <Icon aria-hidden className="size-4 shrink-0" strokeWidth={2} />
+        {label}
+      </p>
+      <h2 id={id} className={cn("mt-2", LEAD_TITLE)}>
         {title}
       </h2>
-      {children ? <div className="mt-4 max-w-[64ch] text-[15px] text-muted">{children}</div> : null}
-      {actions ? <div className="mt-6 flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {children ? <div className="mt-2 max-w-[70ch] text-ui leading-relaxed text-muted">{children}</div> : null}
+      {actions ? <div className="mt-4 flex flex-wrap items-center gap-2">{actions}</div> : null}
     </section>
   );
 }

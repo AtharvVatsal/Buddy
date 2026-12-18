@@ -11,9 +11,17 @@ export function Toggle({ on, labelledBy, describedBy, disabled, onChange }: { on
       aria-describedby={describedBy}
       disabled={disabled}
       onClick={() => onChange(!on)}
-      className={cn("relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-60", on ? "border-accent bg-accent" : "border-line-strong bg-raised")}
+      className={cn(
+        "relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-colors duration-[160ms] disabled:opacity-60",
+        on ? "border-accent bg-accent" : "border-edge bg-raised hover:border-faint",
+      )}
     >
-      <span className={cn("absolute top-0.5 size-[18px] rounded-full transition-all", on ? "bg-canvas" : "bg-fg", on ? "left-[22px]" : "left-0.5")} />
+      <span
+        className={cn(
+          "absolute top-[2px] size-[18px] rounded-full transition-[left,background-color] duration-[160ms] ease-(--ease-out)",
+          on ? "left-[21px] bg-accent-ink" : "left-[2px] bg-muted",
+        )}
+      />
     </button>
   );
 }

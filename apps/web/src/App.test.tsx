@@ -58,7 +58,8 @@ describe("with a registered project", () => {
     renderApp("/overview");
     expect(await screen.findByRole("heading", { level: 1, name: "my-app" })).toBeInTheDocument();
     expect(await screen.findByText("1 modified")).toBeInTheDocument();
-    expect(screen.getByText("main")).toBeInTheDocument();
+    // the branch shows on the Overview and on the sidebar's project card
+    expect(screen.getAllByText("main").length).toBeGreaterThan(0);
     expect(await screen.findByText("Buddy service running")).toBeInTheDocument();
   });
 

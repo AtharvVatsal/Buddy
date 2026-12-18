@@ -16,13 +16,16 @@ interface DialogContentProps {
 export function DialogContent({ title, description, children, wide = false }: DialogContentProps) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-canvas/80 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_120ms_ease-out]" />
-      <DialogPrimitive.Content className={cn("fixed left-1/2 top-[8vh] z-50 max-h-[84vh] w-[calc(100vw-2rem)] -translate-x-1/2 overflow-y-auto rounded-panel border border-line-strong bg-surface p-6 shadow-2xl shadow-black/50 data-[state=open]:animate-[dialog-in_140ms_ease-out]", wide ? "max-w-[36rem]" : "max-w-[30rem]")}>
-        <DialogPrimitive.Title className="text-base font-semibold tracking-tight">{title}</DialogPrimitive.Title>
+      <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-bar/75 backdrop-blur-[3px] data-[state=open]:animate-[fade-in_160ms_ease-out]" />
+      <DialogPrimitive.Content
+        className={cn(
+          "fixed left-1/2 top-[8vh] z-[60] max-h-[84vh] w-[calc(100vw-2rem)] -translate-x-1/2 overflow-y-auto rounded-panel border border-line-strong bg-surface p-6 shadow-pop data-[state=open]:animate-[dialog-in_200ms_var(--ease-out)]",
+          wide ? "max-w-[38rem]" : "max-w-[30rem]",
+        )}
+      >
+        <DialogPrimitive.Title className="pr-8 text-[17px] font-semibold leading-snug tracking-[-0.01em]">{title}</DialogPrimitive.Title>
         {description ? (
-          <DialogPrimitive.Description className="mt-1.5 text-sm leading-relaxed text-muted">
-            {description}
-          </DialogPrimitive.Description>
+          <DialogPrimitive.Description className="mt-1.5 text-ui leading-relaxed text-muted">{description}</DialogPrimitive.Description>
         ) : (
           <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>
         )}

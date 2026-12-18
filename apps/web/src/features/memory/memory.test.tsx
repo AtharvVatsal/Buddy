@@ -101,6 +101,21 @@ describe("browsing memories", () => {
     expect(within(detail).getByText("Added by you", { exact: false })).toBeInTheDocument();
   });
 
+  it("moves through the list with the arrow keys, opening each note it lands on", async () => {
+    const user = userEvent.setup();
+    fakeApi([project], {}, [auth, db]);
+    renderApp("/memory");
+    const list = await screen.findByRole("list", { name: "Memories" });
+
+    await user.click(within(list).getByText("Use PostgreSQL"));
+    expect(await screen.findByRole("heading", { level: 2, name: "Use PostgreSQL" })).toBeInTheDocument();
+    await user.keyboard("{ArrowDown}");
+    expect(await screen.findByRole("heading", { level: 2, name: "Don't replace the JWT authentication" })).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: /Don't replace the JWT authentication/ })).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(await screen.findByRole("heading", { level: 2, name: "Use PostgreSQL" })).toBeInTheDocument();
+  });
+
   it("warns when related files have disappeared and offers to mark the memory outdated", async () => {
     const user = userEvent.setup();
     const { calls } = fakeApi([project], {}, [auth]);

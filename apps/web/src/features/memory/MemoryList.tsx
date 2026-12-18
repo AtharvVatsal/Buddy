@@ -1,5 +1,6 @@
 import { AlertTriangle, Pin } from "lucide-react";
 import type { Memory } from "@buddy/shared";
+import type { KeyboardEvent } from "react";
 import { cn } from "@/lib/cn";
 import { timeAgo } from "@/lib/format";
 import { CategoryBadge } from "./CategoryBadge";
@@ -19,23 +20,38 @@ function missingLabel(gone: number, renamed: number): string {
   return `${files(gone)} missing, ${renamed} renamed`;
 }
 
+/**
+ * The index of notes. Up and Down move through it and open the note they land on, so a reader can go note by note
+ * from the keyboard without reaching for the pointer; the selection is the `?m=` in the address, as before.
+ */
 export function MemoryList({ memories, selectedId, onSelect }: Props) {
+  const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-memory]"));
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (at === -1) return;
+    e.preventDefault();
+    const next = buttons[Math.min(buttons.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))]!;
+    next.focus();
+    onSelect(next.dataset.memory!);
+  };
   return (
-    <ul aria-label="Memories" className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+    <ul aria-label="Memories" onKeyDown={onKeyDown} className="divide-y divide-line overflow-hidden rounded-panel bg-surface">
       {memories.map((m) => {
         const selected = m.id === selectedId;
         return (
           <li key={m.id}>
             <button
               type="button"
+              data-memory={m.id}
               aria-current={selected ? "true" : undefined}
               onClick={() => onSelect(m.id)}
               className={cn(
                 "relative block w-full px-4 py-3.5 text-left transition-colors duration-[120ms]",
-                selected ? "bg-accent-soft" : "hover:bg-raised",
+                selected ? "bg-accent-soft" : "hover:bg-raised focus-visible:bg-raised",
               )}
             >
-              {selected ? <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-accent" /> : null}
+              {selected ? <span aria-hidden className="absolute inset-y-0 left-0 w-[2px] bg-accent" /> : null}
               <span className="flex items-start justify-between gap-3">
                 <span className="min-w-0 break-words text-ui font-semibold leading-snug">{m.title}</span>
                 {m.pinned ? <Pin aria-label="Pinned" className="mt-0.5 size-3.5 shrink-0 text-accent" /> : null}

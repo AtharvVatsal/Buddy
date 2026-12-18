@@ -51,7 +51,7 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
 
   return (
     <article aria-labelledby="memory-title" className="space-y-6">
-      <header>
+      <header className="border-b border-line pb-5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <CategoryBadge category={m.category} />
           {m.status !== "active" ? (
@@ -63,13 +63,13 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
             </span>
           ) : null}
         </div>
-        <h2 id="memory-title" className="mt-2.5 break-words text-lead font-semibold">
+        <h2 id="memory-title" className="mt-2.5 max-w-[40ch] break-words text-title font-semibold">
           {m.title}
         </h2>
       </header>
 
       {!m.verified ? (
-        <div role="status" className="flex flex-wrap items-start gap-3 rounded-panel border border-signal/30 bg-signal-soft px-4 py-3 text-meta">
+        <div role="status" className="flex flex-wrap items-start gap-3 rounded-r-panel border-l-2 border-signal bg-signal-soft px-4 py-3 text-meta">
           <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-signal" />
           <div className="flex-1">
             <p className="font-medium text-signal">Needs your review</p>
@@ -82,7 +82,7 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
       ) : null}
 
       {m.missingFiles.length > 0 && m.status === "active" ? (
-        <div role="status" className="flex flex-wrap items-start gap-3 rounded-panel border border-signal/30 bg-signal-soft px-4 py-3 text-meta">
+        <div role="status" className="flex flex-wrap items-start gap-3 rounded-r-panel border-l-2 border-signal bg-signal-soft px-4 py-3 text-meta">
           <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-signal" />
           <div className="flex-1">
             <p className="font-medium text-signal">This memory may be out of date</p>
@@ -100,45 +100,53 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
         </div>
       ) : null}
 
-      <p className="max-w-[68ch] whitespace-pre-wrap break-words text-[15.5px] leading-[1.7] text-fg">{m.content}</p>
+      <div className="grid items-start gap-x-12 gap-y-8 2xl:grid-cols-[minmax(0,68ch)_minmax(15rem,1fr)]">
+        <div className="min-w-0 space-y-6">
+          <p className="max-w-[68ch] whitespace-pre-wrap break-words text-body leading-[1.7] text-fg">{m.content}</p>
 
-      {m.reason ? (
-        <section aria-labelledby="memory-why" className="max-w-[68ch] border-l-2 border-accent/50 pl-4">
-          <h3 id="memory-why" className="text-meta font-semibold text-muted">
-            Why
-          </h3>
-          <p className="mt-1 whitespace-pre-wrap break-words text-ui leading-relaxed text-fg/90">{m.reason}</p>
-        </section>
-      ) : null}
+          {m.reason ? (
+            <section aria-labelledby="memory-why" className="max-w-[68ch] border-l-2 border-accent/50 pl-4">
+              <h3 id="memory-why" className="text-meta font-semibold text-muted">
+                Why
+              </h3>
+              <p className="mt-1 whitespace-pre-wrap break-words text-ui leading-relaxed text-fg/90">{m.reason}</p>
+            </section>
+          ) : null}
+        </div>
+        <div className="min-w-0 space-y-6 2xl:sticky 2xl:top-6">
+          {m.relatedFiles.length > 0 ? (
+            <section aria-labelledby="memory-files">
+              <h3 id="memory-files" className="text-meta font-semibold text-muted">
+                Related files
+              </h3>
+              <ul className="mt-2 divide-y divide-line border-y border-line">
+                {m.relatedFiles.map((f) => {
+                  const missing = m.missingFiles.includes(f);
+                  const moved = m.movedFiles.find((x) => x.from === f);
+                  return (
+                    <li key={f} className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 py-2 font-mono text-micro">
+                      <FileCode2 aria-hidden className={missing ? "size-3.5 shrink-0 text-signal" : "size-3.5 shrink-0 text-faint"} />
+                      <span className={missing ? "break-all text-signal line-through decoration-signal/50" : "break-all text-fg/90"}>{f}</span>
+                      {moved ? <span className="font-sans text-micro text-signal">renamed to {moved.to}</span> : missing ? <span className="font-sans text-micro text-signal">not in the index</span> : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
 
-      {m.relatedFiles.length > 0 ? (
-        <section aria-labelledby="memory-files">
-          <h3 id="memory-files" className="text-meta font-semibold text-muted">
-            Related files
-          </h3>
-          <ul className="mt-2 divide-y divide-line overflow-hidden rounded-control border border-line bg-canvas/50">
-            {m.relatedFiles.map((f) => {
-              const missing = m.missingFiles.includes(f);
-              const moved = m.movedFiles.find((x) => x.from === f);
-              return (
-                <li key={f} className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-3 py-2 font-mono text-[12.5px]">
-                  <FileCode2 aria-hidden className={missing ? "size-3.5 shrink-0 text-signal" : "size-3.5 shrink-0 text-faint"} />
-                  <span className={missing ? "break-all text-signal line-through decoration-signal/50" : "break-all text-fg/90"}>{f}</span>
-                  {moved ? <span className="font-sans text-micro text-signal">renamed to {moved.to}</span> : missing ? <span className="font-sans text-micro text-signal">not in the index</span> : null}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
-
-      <div className="space-y-1 rounded-control bg-canvas/50 px-3.5 py-2.5">
-        <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-meta text-faint">
-          <span className="text-muted">{sourceLabel(m)}</span>
-          <span>Created {timeAgo(m.createdAt)}</span>
-          {m.updatedAt !== m.createdAt ? <span>Updated {timeAgo(m.updatedAt)}</span> : null}
-        </p>
-        {m.verified ? <GivenLine m={m} /> : null}
+          <section aria-labelledby="memory-source" className="space-y-1">
+            <h3 id="memory-source" className="text-meta font-semibold text-muted">
+              Where it came from
+            </h3>
+            <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-meta text-faint">
+              <span className="text-muted">{sourceLabel(m)}</span>
+              <span>Created {timeAgo(m.createdAt)}</span>
+              {m.updatedAt !== m.createdAt ? <span>Updated {timeAgo(m.updatedAt)}</span> : null}
+            </p>
+            {m.verified ? <GivenLine m={m} /> : null}
+          </section>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-5">

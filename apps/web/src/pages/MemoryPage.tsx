@@ -1,7 +1,7 @@
 import { ArrowLeft, Brain, Eye, FileText, Inbox, Plus, Search, SearchX, ServerCrash, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { Memory, MemoryCategory, MemoryStatus } from "@buddy/shared";
+import type { Memory, MemoryCategory, MemoryStatus, MemorySummary } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Lead } from "@/components/ui/lead";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -114,10 +114,10 @@ function MemoryContent({ projectId }: { projectId: string }) {
         title="Memory"
         description="What this project should remember, so every session starts informed."
         actions={noMemoriesAtAll ? null : actions}
-        className="max-w-[1440px]"
+        className="max-w-[1680px]"
       />
 
-      <div className="max-w-[1440px] px-4 pb-16 pt-1 sm:px-6 lg:px-10">
+      <div className="max-w-[1680px] px-4 pb-16 pt-1 sm:px-6 lg:px-10 2xl:px-12">
         {summary.isError || (list.isError && !list.data) ? (
           <State
             tone="danger"
@@ -159,7 +159,7 @@ function MemoryContent({ projectId }: { projectId: string }) {
               neverGivenCount={summary.data!.neverGiven}
             />
 
-            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] xl:grid-cols-[12.5rem_minmax(0,24rem)_minmax(0,1fr)]">
+            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] xl:grid-cols-[12rem_minmax(0,25rem)_minmax(0,1fr)] xl:gap-8">
               <KindRail byCategory={summary.data!.byCategory} category={category} onCategory={setCategory} />
               <div className={cn("min-w-0", selectedId && "hidden lg:block")}>
                 {list.isPending ? (
@@ -175,13 +175,23 @@ function MemoryContent({ projectId }: { projectId: string }) {
                 )}
               </div>
 
-              <div className={cn("min-w-0 lg:sticky lg:top-6", !selectedId && "hidden lg:block")}>
+              <div className={cn("min-w-0 lg:sticky lg:top-6 lg:border-l lg:border-line lg:pl-8 xl:pl-10", !selectedId && "hidden lg:block")}>
                 <DetailPane
                   projectId={projectId}
                   selectedId={selectedId}
                   hasMemories={(list.data?.length ?? 0) > 0}
                   onBack={() => select(null)}
                   onEdit={(memory) => setForm({ memory })}
+                  shelf={
+                    <Shelf
+                      summary={summary.data!}
+                      review={review}
+                      neverGiven={neverGiven}
+                      onReview={() => setReview(true)}
+                      onNeverGiven={() => setNeverGiven(true)}
+                      onPreview={() => setPreviewOpen(true)}
+                    />
+                  }
                 />
               </div>
             </div>
@@ -428,24 +438,21 @@ function DetailPane({
   hasMemories,
   onBack,
   onEdit,
+  shelf,
 }: {
   projectId: string;
   selectedId: string | null;
   hasMemories: boolean;
   onBack: () => void;
   onEdit: (m: Memory) => void;
+  /** What the reading pane shows before a note is chosen. */
+  shelf: ReactNode;
 }) {
   const one = useMemory(projectId, selectedId);
 
-  if (!selectedId) {
-    return hasMemories ? (
-      <div className="grid min-h-64 place-items-center rounded-panel border border-dashed border-line px-6 text-center">
-        <p className="text-ui text-faint">Select a memory to read it.</p>
-      </div>
-    ) : null;
-  }
+  if (!selectedId) return hasMemories ? shelf : null;
   return (
-    <div className="rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6 lg:p-7">
+    <div>
       <Button variant="ghost" size="sm" className="-ml-2 mb-3 lg:hidden" onClick={onBack}>
         <ArrowLeft className="size-4" /> All memories
       </Button>
@@ -494,13 +501,13 @@ function FirstMemory({ onStart, onSuggest }: { onStart: (category: MemoryCategor
       </State>
 
       <h3 className="mb-3 mt-10 text-meta font-semibold text-muted">Good places to start</h3>
-      <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+      <ul className="divide-y divide-line border-y border-line">
         {items.map((s) => (
           <li key={s.category}>
             <button
               type="button"
               onClick={() => onStart(s.category)}
-              className="group flex w-full items-start justify-between gap-6 px-4 py-3.5 text-left transition-colors hover:bg-raised"
+              className="group flex w-full items-start justify-between gap-6 px-2 py-3.5 text-left transition-colors hover:bg-surface"
             >
               <span>
                 <span className="block text-ui font-medium">{s.title}</span>
@@ -513,6 +520,78 @@ function FirstMemory({ onStart, onSuggest }: { onStart: (category: MemoryCategor
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * The reading pane before a note is chosen: what this project's memory holds and how it reaches agents, from the
+ * summary Buddy already keeps, with the actions that act on it. Nothing here is a sample: every number is a count.
+ */
+function Shelf({
+  summary,
+  review,
+  neverGiven,
+  onReview,
+  onNeverGiven,
+  onPreview,
+}: {
+  summary: MemorySummary;
+  review: boolean;
+  neverGiven: boolean;
+  onReview: () => void;
+  onNeverGiven: () => void;
+  onPreview: () => void;
+}) {
+  const { active, outdated, archived } = summary.byStatus;
+  return (
+    <section aria-labelledby="shelf-heading" className="max-w-[60ch] py-1">
+      <h2 id="shelf-heading" className="text-title font-semibold">
+        {summary.total === 1 ? "1 note" : `${summary.total} notes`} in this project's memory
+      </h2>
+      <p className="mt-2 text-body leading-relaxed text-muted">
+        {active} active, {outdated} outdated and {archived} archived{summary.pinned > 0 ? `; ${summary.pinned} pinned` : ""}.
+      </p>
+
+      <dl className="mt-6 divide-y divide-line border-y border-line">
+        {summary.unreviewed > 0 && !review ? (
+          <ShelfRow term="Waiting for your review" value={summary.unreviewed} tone="signal">
+            <button type="button" onClick={onReview} className="font-medium text-signal underline-offset-2 hover:underline">
+              Review
+            </button>
+          </ShelfRow>
+        ) : null}
+        <ShelfRow term="Never given to an agent" value={summary.neverGiven}>
+          {summary.neverGiven > 0 && !neverGiven ? (
+            <button type="button" onClick={onNeverGiven} className="font-medium text-accent underline-offset-2 hover:underline">
+              Show them
+            </button>
+          ) : null}
+        </ShelfRow>
+        <ShelfRow term="Pinned" value={summary.pinned} />
+      </dl>
+
+      <p className="mt-6 text-ui leading-relaxed text-muted">
+        Agents search these notes themselves through Buddy's tools, and restrictions and pinned notes go into the briefing at session start
+        when briefings are on.{" "}
+        <button type="button" onClick={onPreview} className="font-medium text-accent underline-offset-2 hover:underline">
+          Preview what they get
+        </button>
+      </p>
+      <p className="mt-8 text-meta text-faint">
+        <span>Select a memory to read it.</span> <kbd className="font-mono text-micro text-muted">↑</kbd>{" "}
+        <kbd className="font-mono text-micro text-muted">↓</kbd> move through the list.
+      </p>
+    </section>
+  );
+}
+
+function ShelfRow({ term, value, tone, children }: { term: string; value: number; tone?: "signal"; children?: ReactNode }) {
+  return (
+    <div className="flex items-baseline gap-4 py-3 text-ui">
+      <dt className="flex-1 text-muted">{term}</dt>
+      <dd className={cn("font-semibold tabular-nums", tone === "signal" ? "text-signal" : "text-fg")}>{value}</dd>
+      <dd className="w-24 text-right text-meta">{children}</dd>
     </div>
   );
 }

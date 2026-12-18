@@ -1,11 +1,22 @@
 import type { FastifyPluginAsync } from "fastify";
-import { ArchitectureQuerySchema, CompareQuerySchema, ComponentProfileQuerySchema, GenerateArchitectureSchema, ProjectIdParamsSchema, ViewIdParamsSchema, type ArchitectureComparison, type ArchitectureState, type ComponentProfile } from "@buddy/shared";
+import {
+  ArchitectureQuerySchema,
+  CompareQuerySchema,
+  ComponentProfileQuerySchema,
+  GenerateArchitectureSchema,
+  ProjectIdParamsSchema,
+  TraceIdParamsSchema,
+  TraceQuestionSchema,
+  ViewIdParamsSchema,
+  type TraceState, type ArchitectureComparison, type ArchitectureState, type ComponentProfile } from "@buddy/shared";
 import type { ProjectService } from "../projects/service";
 import type { ArchitectureService } from "./service";
+import type { TraceService } from "./traces";
 
 export interface ArchitectureRoutesDeps {
   projects: Pick<ProjectService, "getRootPath">;
   architecture: ArchitectureService;
+  traces: TraceService;
 }
 
 /**
@@ -13,7 +24,7 @@ export interface ArchitectureRoutesDeps {
  * code as it is now), or make a new one.
  */
 export const architectureRoutes =
-  ({ projects, architecture }: ArchitectureRoutesDeps): FastifyPluginAsync =>
+  ({ projects, architecture, traces }: ArchitectureRoutesDeps): FastifyPluginAsync =>
   async (app) => {
     const projectOf = (params: unknown): string => {
       const { id } = ProjectIdParamsSchema.parse(params);
@@ -25,6 +36,25 @@ export const architectureRoutes =
       const id = projectOf(req.params);
       const { path, view } = ArchitectureQuerySchema.parse(req.query ?? {});
       return architecture.state(id, path ?? null, view ?? null);
+    });
+
+    /** The flows traced on one kept diagram, and whether one is being traced. */
+    app.get("/projects/:id/architecture/views/:viewId/traces", async (req): Promise<TraceState> => {
+      const id = projectOf(req.params);
+      return traces.state(id, ViewIdParamsSchema.parse(req.params).viewId);
+    });
+
+    /** Starts tracing a flow on the newest diagram of a level (202); GET above follows it. */
+    app.post("/projects/:id/architecture/views/:viewId/traces", async (req, reply) => {
+      const id = projectOf(req.params);
+      const { question } = TraceQuestionSchema.parse(req.body ?? {});
+      return reply.code(202).send(await traces.start(id, ViewIdParamsSchema.parse(req.params).viewId, question));
+    });
+
+    app.delete("/projects/:id/architecture/traces/:traceId", async (req, reply) => {
+      const id = projectOf(req.params);
+      traces.remove(id, TraceIdParamsSchema.parse(req.params).traceId);
+      return reply.code(204).send();
     });
 
     /** What changed between two kept diagrams of the same level. */

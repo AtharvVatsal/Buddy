@@ -155,6 +155,13 @@
       "when": 1797527065647,
       "tag": "0021_wise_betty_ross",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1797564731416,
+      "tag": "0022_old_energizer",
+      "breakpoints": true
     }
   ]
 }

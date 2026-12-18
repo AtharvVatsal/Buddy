@@ -35,8 +35,8 @@ export const PROPOSAL = {
 };
 
 /** The shop registered, indexed and analysed, pointed at the fake model with AI reasoning still off. */
-export async function shopApp(fake: FakeModel): Promise<{ t: TestApp; id: string; dir: string }> {
-  const t = await createTestApp();
+export async function shopApp(fake: FakeModel, logStream?: NodeJS.WritableStream): Promise<{ t: TestApp; id: string; dir: string }> {
+  const t = await createTestApp({}, logStream ? { logStream } : {});
   const dir = join(t.workDir, "shop");
   mkdirSync(dir);
   writeFiles(dir, SHOP);

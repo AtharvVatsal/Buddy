@@ -138,9 +138,22 @@ export class ArchitectureService {
     return row;
   }
 
-  /** Deletes a kept view; the level then shows the one before it, if any. */
+  /** A kept view as a flow is traced on it: read against the code as it is now, and whether it is its level's newest. */
+  async viewForTrace(projectId: string, viewId: string): Promise<{ diagram: ArchitectureDiagram; newest: boolean; scope: { path: string; label: string } | null }> {
+    const row = this.viewRow(projectId, viewId);
+    const s = await this.state(projectId, row.scope === "" ? null : row.scope, viewId);
+    return {
+      diagram: s.diagram!,
+      newest: s.views[0]?.id === viewId,
+      scope: s.scope === null ? null : { path: s.scope, label: s.trail.at(-1)!.label },
+    };
+  }
+
+  /** Deletes a kept view, and the flows traced on it; the level then shows the one before it, if any. */
   removeView(projectId: string, viewId: string): void {
     this.viewRow(projectId, viewId);
+    const running = this.slot.running(projectId);
+    if (running?.kind === "trace" && running.viewId === viewId) throw AppError.conflict("A flow is being traced on this diagram. Delete it when that finishes.");
     this.deps.db.delete(architectureViews).where(and(eq(architectureViews.projectId, projectId), eq(architectureViews.id, viewId))).run();
   }
 

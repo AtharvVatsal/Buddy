@@ -799,3 +799,32 @@ export const architectureViews = sqliteTable(
 );
 
 export type ArchitectureViewRow = typeof architectureViews.$inferSelect;
+
+/** A flow traced through one architecture view: the model's steps, each checked against that view's arrows. */
+export const architectureTraces = sqliteTable(
+  "architecture_traces",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** Deleted with its view: the steps name that view's components. */
+    viewId: text("view_id")
+      .notNull()
+      .references(() => architectureViews.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at").notNull(),
+    model: text("model").notNull(),
+    /** As asked, with anything secret-looking blanked. */
+    question: text("question").notNull(),
+    /** JSON: the checked steps. */
+    steps: text("steps").notNull(),
+    /** JSON list: steps left out, in words. */
+    dropped: text("dropped").notNull(),
+    cannotTell: text("cannot_tell"),
+    /** JSON: what was sent (counts only, never the text). */
+    context: text("context").notNull(),
+  },
+  (t) => [index("architecture_traces_view_idx").on(t.viewId, t.createdAt)],
+);
+
+export type ArchitectureTraceRow = typeof architectureTraces.$inferSelect;

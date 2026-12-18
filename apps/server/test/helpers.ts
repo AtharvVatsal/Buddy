@@ -30,7 +30,7 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-export async function createTestApp(overrides: Partial<Config> = {}, extra: { watchFiles?: WatchFn; modelLocality?: AppDeps["modelLocality"] } = {}): Promise<TestApp> {
+export async function createTestApp(overrides: Partial<Config> = {}, extra: { watchFiles?: WatchFn; modelLocality?: AppDeps["modelLocality"]; logStream?: NodeJS.WritableStream } = {}): Promise<TestApp> {
   const workDir = realpathSync.native(mkdtempSync(join(tmpdir(), "buddy-test-")));
   const config: Config = {
     host: "127.0.0.1",
@@ -47,7 +47,7 @@ export async function createTestApp(overrides: Partial<Config> = {}, extra: { wa
   const codexDir = join(workDir, "codex-home");
   // Folders are "watched" by a no-op unless a test supplies its own: a real watcher would re-index behind a test's back.
   const watchFiles = extra.watchFiles ?? (() => ({ close: () => undefined }));
-  const app = await createApp({ config, database, agentToken: TEST_TOKEN, claudeCli: claude, codexCli: codex, codexConfigDir: codexDir, watchFiles, logger: false, ...(extra.modelLocality ? { modelLocality: extra.modelLocality } : {}) });
+  const app = await createApp({ config, database, agentToken: TEST_TOKEN, claudeCli: claude, codexCli: codex, codexConfigDir: codexDir, watchFiles, logger: extra.logStream ? { level: "info", stream: extra.logStream } : false, ...(extra.modelLocality ? { modelLocality: extra.modelLocality } : {}) });
 
   return {
     app,

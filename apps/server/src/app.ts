@@ -34,6 +34,7 @@ import { recordStaleness } from "./modules/intelligence/staleness";
 import { EvidenceCollector } from "./modules/intelligence/context-evidence";
 import { architectureRoutes } from "./modules/architecture/routes";
 import { ArchitectureService } from "./modules/architecture/service";
+import { TraceService } from "./modules/architecture/traces";
 import { CodeQueries } from "./modules/codeintel/graph";
 import { codeIntelRoutes } from "./modules/codeintel/routes";
 import { CodeIntelService } from "./modules/codeintel/service";
@@ -207,6 +208,16 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
     log: (entry) => app.log.info(entry, "model request"),
     onError: (projectId, err) => app.log.error({ err, projectId }, "making an architecture diagram failed"),
   });
+  // shares the diagrams' model slot: one architecture request per project at a time
+  const traces = new TraceService({
+    db: database.db,
+    models,
+    dataControls,
+    architecture,
+    ...(modelLocality ? { locality: modelLocality } : {}),
+    log: (entry) => app.log.info(entry, "model request"),
+    onError: (projectId, err) => app.log.error({ err, projectId }, "tracing an architecture flow failed"),
+  });
   const history = new HistoryIngestService(database.db, (id) => projects.getRootPath(id), {
     onError: (projectId, err) => app.log.error({ err, projectId }, "collecting the Git history failed"),
     // answers citing what just changed are marked, so lists and later readers see it without recomputing
@@ -272,7 +283,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
         }),
       );
       await api.register(codeIntelRoutes({ projects, codeIntel, queries: codeQueries, changes }));
-      await api.register(architectureRoutes({ projects, architecture }));
+      await api.register(architectureRoutes({ projects, architecture, traces }));
       await api.register(attentionRoutes({ projects, attention }));
       await api.register(modelProviderRoutes({ models }));
       await api.register(intelligenceRoutes({ projects, intelligence, queries: knowledge, dataControls, ask, conversations, db: database.db, collect: (id) => history.start(id), onChanged: followCollection }));

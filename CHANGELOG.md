@@ -26,6 +26,16 @@ All notable changes to Buddy are recorded here. The format follows [Keep a Chang
 
 ### Changed
 
+- **A quieter, more open web app** (keeps the workspace layout below, its sidebar and its one-job-per-colour rule):
+  - A neutral graphite palette. Primary buttons are off-white ink; a glacier blue marks selection, focus and links. Periwinkle still marks what a model said or inferred, amber what needs you, green what is healthy and rose what failed.
+  - Pages are open instead of stacked in boxes. Sections sit under a heading and a hairline, columns meet at a hairline, and what needs you is a band ruled down its left side. Counts read as figures, not tiles, and tags are words, not pills.
+  - The sidebar recedes, with smaller icons and a dimmer ground.
+  - Overview uses the whole width at large sizes, with recent commits grouped by day beside Codebase, Memory and Agents.
+  - Memory reads like a document. Before a note is chosen, it shows how many notes there are, how many wait for review or were never given to an agent, and how agents get them.
+  - Codebase puts the find box, the diagram and its details in one frame, and a component's group colour is a mark inside its left edge.
+  - Changes shows the attention score's reasons beside it. Integrations shows both agents side by side. Settings reads as one page beside its section list.
+  - Up and Down move through the Memory and Sessions lists, opening each one. A session's timeline can show times as the clock or as time since it started.
+  - Every page, address, filter and action works as before.
 - **A workspace layout for the web app:**
   - A sidebar replaces the top bar. It groups the screens as Workspace (Overview, Sessions, Memory), Intelligence (Codebase, Changes, History) and Configuration (Integrations, Settings), and it collapses to icons. On small screens it opens as a drawer. A "Skip to content" link comes first for the keyboard.
   - New palette: deep blue-grey with a mint accent. Each colour has one job: mint for selection and actions, periwinkle for what a model said or inferred, amber for what needs you, green for healthy, coral for failures.

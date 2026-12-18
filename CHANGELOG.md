@@ -15,7 +15,11 @@ All notable changes to Buddy are recorded here. The format follows [Keep a Chang
 - **Earlier diagrams and comparison:** every diagram of a level can be picked from a list, deleted (after a confirmation), or compared with an older one of the same level: added, renamed and removed components are marked on the diagram (removed ones drawn back faint) and listed with the dependencies the imports showed in one and not the other. No model is involved.
 - **Trace a flow:** ask how something happens across a diagram's components; the model names the steps and Buddy checks each one against the imports (found in the code, inferred, or the code shows the reverse), leaves out steps naming something that isn't a component, and lights the path on the diagram. Flows are kept with their diagram until deleted and say when it has been replaced. Not exposed to agents.
 
-- **Needs your attention:** one list on Overview of what needs you — the latest recorded test run when it failed, an agent touching a secret-looking file, uncommitted changes that score high or touch a recorded decision, suggested notes awaiting review, and notes whose files are gone. Computed on request; nothing is stored.
+- **Needs your attention:** one list on Overview of what needs you — the latest recorded test run when it failed, an agent touching a secret-looking file, uncommitted changes that score high or touch a recorded decision, suggested notes awaiting review, and notes whose files are gone. Computed on request; only dismissals are stored.
+- **Dismiss an attention item:** each item has *Dismiss* with a reason (dealt with, not useful, wrong). A dismissed item stays hidden while its evidence is unchanged, is listed under *Show dismissed* with its reason and can be restored, and comes back, marked as such, when its evidence changes. A dismissal of an item that changed since it was shown is refused.
+- **Renamed files in notes:** when the collected history shows that a file a note names was renamed, the note, Attention and the context given to agents say "renamed to …" with the file's current name, instead of calling it gone.
+- **Unrecorded activity:** when Buddy isn't running and the hook's 2 MB backlog fills up, the hook counts the events it drops (counts and times only), and the Integrations page says how many weren't recorded and when.
+- **Answer-quality benchmark for contributors:** `pnpm --filter @buddy/server bench` checks the claim check and the evidence answers get on a fixed repository, with a scripted model, in about ten seconds.
 - **Suggest notes from your docs:** Memory → *Suggest from docs* offers sections of `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, design sections of the README and accepted ADRs as notes. Rule-based, read-only; chosen ones wait for your review like an agent's suggestion.
 - **Decisions a change touches:** the Changes page and the change-impact tool list the decisions, restrictions, architecture notes and conventions linked to files you changed, quoting them, so the change can be checked against them.
 - **Automatic re-indexing:** Buddy watches project folders and re-indexes (and re-analyses) shortly after files change. Settings → Indexing turns it off.
@@ -24,12 +28,21 @@ All notable changes to Buddy are recorded here. The format follows [Keep a Chang
 
 - **A new look for the web app:** navigation moves from the sidebar to a top bar (icons and names, the project switcher showing the project's path, and the service status). The palette is olive and warm yellow instead of violet on navy, set in Schibsted Grotesk with Commit Mono for code (both self-hosted, OFL), with larger, higher-contrast text. Each colour has one job: yellow marks what needs you, green what's healthy, orange-red what failed. On every screen, what needs you comes first in large type with the button that resolves it — the first attention item on Overview, notes waiting for review on Memory, a high change score on Changes, a diagram that can't be made on Codebase, a failed test run in a session, a failed history collection, an agent connection that needs repair — and everything else sits quieter below. Suggested notes can be read and verified straight from Overview. Loading states say what is loading. Chart and diagram colours were rechecked for colour-blind readers. Nothing else changed: the same pages, data, actions and addresses.
 
+- **Stricter claim check:** a claim marked documented or observed is now lowered, with the reason shown, when its evidence lacks a commit hash, number, date or file name it states, doesn't give the reason it states ("because …"), names someone who wrote none of the commits it cites, or rests on a commit that was later reverted.
+
 ### Fixed
+
+- Commit messages of a repository whose Git log output is set to Latin-1 were stored as replacement characters.
 
 - An AI reasoning endpoint set to Buddy's own address is refused when saved, and an address that answers with a web page is reported as such ("not a model server") instead of as a model that can't list its models or give structured output.
 - An architecture answer cut off at the model's length limit is asked for again with fewer parts, instead of the same request failing three times.
 - AI reasoning no longer gives up on a model that takes more than five minutes to answer: requests now wait as long as the timeout set in Settings (up to 600 s).
 - `pnpm install` no longer compiles `better-sqlite3` from source; its bundled prebuilt binaries are used, so no C++ toolchain is needed.
+
+### Security
+
+- Read-only Git access is now enforced in code: only read-only subcommands run, and options that would write (`--output`, a ref-moving `symbolic-ref`) are refused before Git starts.
+- A repository's own `core.fsmonitor`, diff `textconv` or `diff.external` setting could make Git run a program while Buddy read the repository. Buddy now turns these off for its own Git commands. See [the security and privacy review](docs/SECURITY_AND_PRIVACY_REVIEW.md).
 
 ## [0.1.0] — 2026-11-02
 

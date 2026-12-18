@@ -323,7 +323,7 @@ Open **Integrations** and press **Connect** on the agent's card. The wizard:
 
 ## Privacy and security
 
-Buddy is built to be safe to leave running next to your work.
+Buddy is built to be safe to leave running next to your work. The [security and privacy review](docs/SECURITY_AND_PRIVACY_REVIEW.md) lists each threat, the control and the test that checks it.
 
 | | |
 |---|---|

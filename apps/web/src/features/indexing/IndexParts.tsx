@@ -78,7 +78,7 @@ export function ReindexButton({ onStart, disabled }: { onStart: () => void; disa
 export function Stat({ value, label }: { value: ReactNode; label: string }) {
   return (
     <div>
-      <dd className="text-[22px] font-semibold leading-none tracking-[-0.02em] tabular-nums">{value}</dd>
+      <dd className="text-lead font-semibold leading-none tracking-[-0.02em] tabular-nums">{value}</dd>
       <dt className="mt-1.5 text-meta text-muted">{label}</dt>
     </div>
   );

@@ -172,7 +172,7 @@ function BriefingPreview({ projectId }: { projectId: string }) {
         <p className="text-sm leading-relaxed text-muted">Nothing to send yet. Write a description, or add restrictions or pinned notes on the Memory page.</p>
       ) : (
         <>
-          <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-control border border-line bg-canvas p-3.5 font-mono text-[12.5px] leading-relaxed text-fg">{data.text}</pre>
+          <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-control border border-line bg-canvas p-3.5 font-mono text-micro leading-relaxed text-fg">{data.text}</pre>
           <p className="text-meta leading-relaxed text-faint">
             {formatNumber(data.text.length)} characters. Checked with Claude Code; Codex documents the same mechanism but Buddy hasn't yet seen it work there.
           </p>

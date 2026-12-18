@@ -23,7 +23,7 @@ export function DialogContent({ title, description, children, wide = false }: Di
           wide ? "max-w-[38rem]" : "max-w-[30rem]",
         )}
       >
-        <DialogPrimitive.Title className="pr-8 text-[17px] font-semibold leading-snug tracking-[-0.01em]">{title}</DialogPrimitive.Title>
+        <DialogPrimitive.Title className="pr-8 text-section font-semibold leading-snug tracking-[-0.01em]">{title}</DialogPrimitive.Title>
         {description ? (
           <DialogPrimitive.Description className="mt-1.5 text-ui leading-relaxed text-muted">{description}</DialogPrimitive.Description>
         ) : (

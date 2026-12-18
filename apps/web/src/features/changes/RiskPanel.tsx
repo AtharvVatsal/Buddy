@@ -35,7 +35,7 @@ export function RiskPanel({ risk }: { risk: RiskAssessment }) {
               {level.label}
             </h2>
             <p className="tabular-nums text-ui text-muted">
-              <span className="text-[22px] font-semibold leading-none text-fg">{risk.score}</span> of 100
+              <span className="text-lead font-semibold leading-none text-fg">{risk.score}</span> of 100
             </p>
           </div>
           <div

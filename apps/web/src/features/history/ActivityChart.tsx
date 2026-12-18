@@ -51,7 +51,7 @@ export function ActivityChart({
       </figcaption>
 
       <div className="relative">
-        <span aria-hidden className="absolute -top-0.5 left-0 font-mono text-[10px] text-faint">
+        <span aria-hidden className="absolute -top-0.5 left-0 font-mono text-micro text-faint">
           {formatNumber(max)}
         </span>
         <div role="img" aria-label={summary} className="relative ml-8 flex h-28 items-end border-b border-line-strong" onMouseLeave={() => setHover(null)}>
@@ -67,7 +67,7 @@ export function ActivityChart({
           {hover !== null ? (
             <div
               aria-hidden
-              className="pointer-events-none absolute -top-8 z-10 -translate-x-1/2 whitespace-nowrap rounded-control border border-line-strong bg-raised px-2 py-1 text-[11px] text-fg shadow-lg"
+              className="pointer-events-none absolute -top-8 z-10 -translate-x-1/2 whitespace-nowrap rounded-control border border-line-strong bg-raised px-2 py-1 text-micro text-fg shadow-lg"
               style={{ left: `${((hover + 0.5) / n) * 100}%` }}
             >
               {`${bucketName(activity, hover)}: ${plural(counts[hover]!, "commit")}`}
@@ -89,7 +89,7 @@ export function ActivityChart({
                 aria-pressed={selected === m.id}
                 onClick={() => onSelect(m.id)}
                 className={cn(
-                  "absolute inset-y-0 overflow-hidden rounded-[3px] border text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                  "absolute inset-y-0 overflow-hidden rounded-[3px] border text-micro font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent",
                   selected === m.id ? "border-accent bg-accent-soft text-fg" : "border-line-strong bg-raised text-muted hover:border-faint hover:text-fg",
                 )}
                 style={{ left: `${left * 100}%`, width: `${width * 100}%` }}
@@ -100,7 +100,7 @@ export function ActivityChart({
           })}
         </div>
 
-        <div aria-hidden className="relative ml-8 mt-1 h-4 font-mono text-[10px] text-faint">
+        <div aria-hidden className="relative ml-8 mt-1 h-4 font-mono text-micro text-faint">
           {ticks.map((i) => (
             <span key={i} className="absolute whitespace-nowrap" style={{ left: `${(i / n) * 100}%` }}>
               {tickName(activity, i)}

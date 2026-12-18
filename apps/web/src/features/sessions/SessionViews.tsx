@@ -110,10 +110,10 @@ export function Timeline({ events, filter }: { events: SessionEvent[]; filter: F
             <span className={cn("relative z-10 mt-[1px] grid size-[22px] shrink-0 place-items-center rounded-full border border-line-strong bg-surface", TONE_CLASS[v.tone], v.tone === "bad" && "border-danger/50 bg-danger-soft", v.tone === "warn" && "border-signal/45 bg-signal-soft")}>
               <Icon className="size-[13px]" strokeWidth={1.8} aria-hidden />
             </span>
-            <p className={cn("min-w-0 flex-1 break-words pt-[2px] text-[13.5px] leading-snug", TONE_CLASS[v.tone], v.marker && "text-meta")}>
+            <p className={cn("min-w-0 flex-1 break-words pt-[2px] text-meta leading-snug", TONE_CLASS[v.tone], v.marker && "text-meta")}>
               {v.text}
-              {v.path ? <> <code className="rounded-control bg-raised px-1.5 py-0.5 font-mono text-[12.5px] text-fg">{v.path}</code></> : null}
-              {v.result ? <span className={cn("ml-2 text-[12.5px]", v.tone === "bad" ? "font-medium text-danger" : "text-faint")}>{v.result}</span> : null}
+              {v.path ? <> <code className="rounded-control bg-raised px-1.5 py-0.5 font-mono text-micro text-fg">{v.path}</code></> : null}
+              {v.result ? <span className={cn("ml-2 text-micro", v.tone === "bad" ? "font-medium text-danger" : "text-faint")}>{v.result}</span> : null}
             </p>
           </li>
         );
@@ -153,7 +153,7 @@ function GivenContext({ detail }: { detail: SessionDetail }) {
       ) : (
         <ul className="mt-1.5 space-y-2">
           {given.map((d) => (
-            <li key={d.id} className="text-[13.5px]">
+            <li key={d.id} className="text-meta">
               <span className="text-muted">
                 <time dateTime={d.at}>{new Date(d.at).toLocaleTimeString()}</time> · {CHANNEL_LABEL[d.channel]} · {d.noteCount === 0 ? "no notes matched" : plural(d.noteCount, "note")}
                 {d.noteCount > d.notes.length ? ` (${d.noteCount - d.notes.length} deleted since)` : ""}
@@ -262,7 +262,7 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
           </h3>
           <ul className="mt-1.5 space-y-1">
             {detail.suggestedMemories.map((m) => (
-              <li key={m.id} className="text-[13.5px]">
+              <li key={m.id} className="text-meta">
                 <Link to={`/memory?m=${m.id}`} className="text-fg underline decoration-line-strong underline-offset-2 hover:text-accent hover:decoration-accent">
                   {m.title}
                 </Link>

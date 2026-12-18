@@ -189,7 +189,7 @@ function Questions(shared: Shared) {
               </option>
             ))}
           </select>
-          {current ? <span className="text-[11px] text-faint">{`${plural(current.turns, "question")}, ${timeAgo(current.updatedAt)}`}</span> : null}
+          {current ? <span className="text-micro text-faint">{`${plural(current.turns, "question")}, ${timeAgo(current.updatedAt)}`}</span> : null}
         </div>
       ) : null}
 

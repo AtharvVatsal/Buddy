@@ -172,7 +172,7 @@ function EvidenceRow({ evidence, milestones, commits, onOpen }: { evidence: Evid
       <button type="button" onClick={() => onOpen(evidence)} className={base}>
         {icon}
         {ref ? <span className="truncate text-fg/90">{ref.subject}</span> : <span className="truncate">{`commit ${evidence.sha.slice(0, 7)}`}</span>}
-        {ref ? <span className="shrink-0 font-mono text-[11px] text-faint">{`${evidence.sha.slice(0, 7)} · ${day(ref.authoredAt)}`}</span> : null}
+        {ref ? <span className="shrink-0 font-mono text-micro text-faint">{`${evidence.sha.slice(0, 7)} · ${day(ref.authoredAt)}`}</span> : null}
       </button>
     );
   }
@@ -197,7 +197,7 @@ function EvidenceRow({ evidence, milestones, commits, onOpen }: { evidence: Evid
   return (
     <button type="button" onClick={() => onOpen(evidence)} className={base}>
       {icon}
-      <span className={cn("truncate", (evidence.type === "doc" || evidence.type === "file") && "font-mono text-[11px]")}>{name}</span>
+      <span className={cn("truncate", (evidence.type === "doc" || evidence.type === "file") && "font-mono text-micro")}>{name}</span>
     </button>
   );
 }

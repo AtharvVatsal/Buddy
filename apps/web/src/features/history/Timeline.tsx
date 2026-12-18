@@ -142,11 +142,11 @@ function Stretch({
             <ul className="mt-2 space-y-1">
               {m.modules.slice(0, 3).map((x) => (
                 <li key={x.module} className="grid grid-cols-[minmax(0,11rem)_1fr_auto] items-center gap-2 text-micro">
-                  <span className="truncate font-mono text-[11px] text-muted">{x.module}</span>
+                  <span className="truncate font-mono text-micro text-muted">{x.module}</span>
                   <span role="img" aria-label={`${x.module}: ${formatNumber(x.commits)} of ${plural(m.commits, "commit")}`} className="h-1.5 rounded-full bg-line">
                     <span className="block h-full rounded-full bg-series/70" style={{ width: `${Math.min(100, (x.commits / Math.max(m.commits, 1)) * 100)}%` }} />
                   </span>
-                  <span className="font-mono text-[11px] text-faint">{formatNumber(x.commits)}</span>
+                  <span className="font-mono text-micro text-faint">{formatNumber(x.commits)}</span>
                 </li>
               ))}
             </ul>
@@ -253,7 +253,7 @@ function Now({ projectId, branches, mainBranch }: { projectId: string; branches:
               {open.slice(0, OPEN_BRANCHES_SHOWN).map((b) => (
                 <li key={b.id} className="flex min-w-0 items-baseline gap-2">
                   <GitBranch aria-hidden className="size-3 shrink-0 translate-y-0.5 text-faint" />
-                  <span className="truncate font-mono text-[11px]">{b.branch ?? b.ref ?? b.tip.sha.slice(0, 7)}</span>
+                  <span className="truncate font-mono text-micro">{b.branch ?? b.ref ?? b.tip.sha.slice(0, 7)}</span>
                   <span className="shrink-0 text-faint">{`${plural(b.commits, "commit")}${b.partial ? " or more" : ""}, last ${timeAgo(b.tip.authoredAt)}`}</span>
                 </li>
               ))}

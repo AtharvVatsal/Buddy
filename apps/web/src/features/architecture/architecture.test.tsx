@@ -147,14 +147,16 @@ describe("architecture on the Codebase page", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("The last attempt to make a new diagram failed: The model endpoint answered HTTP 500.");
   });
 
-  it("colours each group's components with that group's colour", async () => {
+  it("marks each group's components with that group's colour", async () => {
     open();
     const d = await diagram();
-    // groups take colours in their order: Backend first, Frontend second
-    expect(shapeOf(d, "api").getAttribute("stroke")).toBe("var(--color-layer-1)");
-    expect(shapeOf(d, "store").getAttribute("stroke")).toBe("var(--color-layer-1)");
-    expect(shapeOf(d, "web").getAttribute("stroke")).toBe("var(--color-layer-2)");
-    expect(shapeOf(d, "customer").getAttribute("stroke")).toBe("var(--color-line-strong)");
+    const spineOf = (id: string) => d.querySelector(`[data-node="${id}"] .arch-spine`);
+    // groups take colours in their order: Backend first, Frontend second; the colour is the spine, the outline stays neutral
+    expect(spineOf("api")?.getAttribute("stroke")).toBe("var(--color-layer-1)");
+    expect(spineOf("store")?.getAttribute("stroke")).toBe("var(--color-layer-1)");
+    expect(spineOf("web")?.getAttribute("stroke")).toBe("var(--color-layer-2)");
+    expect(spineOf("customer")).toBeNull(); // in no group
+    expect(shapeOf(d, "api").getAttribute("stroke")).toBe("var(--color-line-strong)");
   });
 
   it("goes inside a component and back through the breadcrumb", async () => {

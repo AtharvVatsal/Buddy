@@ -48,10 +48,48 @@ function fit(text: string, width: number, px: number, keepEnd: boolean): string 
 /** How a comparison marks a component: added and renamed by their outline, a removed one as a dashed ghost. */
 const MARK_STROKE: Record<NodeMark, string> = { added: "var(--color-ok)", renamed: "var(--color-signal)", removed: "var(--color-danger)" };
 
+/**
+ * A component's group shows as a short spine of the group's colour inside its left edge, rather than a coloured
+ * outline: the diagram stays calm with many groups, and the outline is left free to say "selected" or "changed".
+ */
+function Spine({ kind, b, hue }: { kind: ArchitectureKind; b: Box; hue: string }) {
+  const pill = kind === "interface" || kind === "actor";
+  // a pill's ends are half circles: the spine sits a little inside the left one, as tall as the curve allows there
+  const r = b.height / 2;
+  const at = pill ? 6 : 1.75;
+  const x = b.x + at;
+  const inset = pill ? r - Math.sqrt(r * r - (r - at) * (r - at)) + 4 : 9;
+  return <path className="arch-spine" d={`M ${x} ${b.y + inset} V ${b.y + b.height - inset}`} stroke={hue} strokeWidth={3} strokeLinecap="round" />;
+}
+
 function Shape({ kind, b, selected, hue, neighbour, mark }: { kind: ArchitectureKind; b: Box; selected: boolean; hue: string | null; neighbour: boolean; mark: NodeMark | undefined }) {
   const fill = selected ? "var(--color-accent-soft)" : neighbour || mark === "removed" ? "var(--color-canvas)" : "var(--color-raised)";
-  const stroke = selected ? "var(--color-accent)" : mark ? MARK_STROKE[mark] : (hue ?? "var(--color-line-strong)");
+  const stroke = selected ? "var(--color-accent)" : mark ? MARK_STROKE[mark] : "var(--color-line-strong)";
   const common = { fill, stroke, strokeWidth: selected || mark ? 1.6 : 1, className: "arch-shape" };
+  const spine = hue && !neighbour && mark !== "removed" ? <Spine kind={kind} b={b} hue={hue} /> : null;
+  return (
+    <g>
+      <Outline kind={kind} b={b} neighbour={neighbour} mark={mark} common={common} stroke={stroke} />
+      {spine}
+    </g>
+  );
+}
+
+function Outline({
+  kind,
+  b,
+  neighbour,
+  mark,
+  common,
+  stroke,
+}: {
+  kind: ArchitectureKind;
+  b: Box;
+  neighbour: boolean;
+  mark: NodeMark | undefined;
+  common: { fill: string; stroke: string; strokeWidth: number; className: string };
+  stroke: string;
+}) {
   if (mark === "removed") return <rect x={b.x} y={b.y} width={b.width} height={b.height} rx={8} {...common} strokeDasharray="4 3" />;
   // a box around an opened folder stands for a component of the level above: drawn faint and dashed, whatever it is
   if (neighbour) return <rect x={b.x} y={b.y} width={b.width} height={b.height} rx={8} {...common} strokeDasharray="3 3" />;
@@ -148,7 +186,7 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
           return (
             <g key={g.id}>
               <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={12} fill="var(--color-surface)" fillOpacity={0.7} stroke="var(--color-line)" />
-              <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={12} fill={groupFill(i)} stroke={groupHue(i)} strokeOpacity={0.45} />
+              <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={12} fill={groupFill(i)} stroke={groupHue(i)} strokeOpacity={0.3} />
               <text x={g.x + 14} y={g.y + 20} fontSize={12} fontWeight={600} fill={groupHue(i)}>
                 {fit(g.label, g.width - 28, 12, false)}
               </text>
@@ -181,7 +219,7 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
                 stroke={stroke}
                 strokeWidth={chosen || mark === "gained" ? 2.6 : e.origin === "detected" ? Math.min(2.6, 1.3 + Math.log2(Math.max(1, e.imports)) / 3) : 1.4}
                 strokeDasharray={mark === "lost" ? "4 3" : e.origin === "inferred" ? "5 4" : undefined}
-                opacity={active || mark ? 1 : e.origin === "detected" ? 0.75 : 0.85}
+                opacity={active || mark ? 1 : e.origin === "detected" ? 0.62 : 0.85}
                 markerEnd={`url(#arch-arrow-${kind})`}
               />
               {interactive && onSelectEdge ? (

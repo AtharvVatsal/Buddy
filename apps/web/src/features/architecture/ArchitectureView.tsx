@@ -10,7 +10,6 @@ import { Lead } from "@/components/ui/lead";
 import { State } from "@/components/ui/state";
 import { FileInspector } from "@/features/codebase/FileInspector";
 import { ApiClientError } from "@/lib/api";
-import { cn } from "@/lib/cn";
 import { timeAgo } from "@/lib/format";
 import { ArchitectureCanvas, MinimapShapes, NodeTooltip } from "./ArchitectureCanvas";
 import { compareMarks, WhatChanged } from "./Compare";
@@ -699,7 +698,7 @@ function WithDiagram({
       </div>
 
       {olderShown ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-2.5 text-ui text-muted">
+        <div className="flex flex-wrap items-center gap-3 rounded-r-panel border-l-2 border-line-strong bg-surface px-4 py-2.5 text-ui text-muted">
           <span>An older diagram, made {timeAgo(diagram.createdAt)}.</span>
           <Button size="sm" variant="secondary" onClick={() => kept.show(null)}>
             Show the newest
@@ -707,7 +706,7 @@ function WithDiagram({
         </div>
       ) : null}
       {compareWith !== null ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-panel border border-line-strong bg-surface px-4 py-2.5 text-ui">
+        <div className="flex flex-wrap items-center gap-3 rounded-r-panel border-l-2 border-accent bg-surface px-4 py-2.5 text-ui">
           <GitCompareArrows aria-hidden className="size-4 shrink-0 text-muted" />
           <span>Comparing with the diagram made {comparedMade ? timeAgo(comparedMade) : "earlier"}.</span>
           {comparison.isPending ? (
@@ -728,7 +727,7 @@ function WithDiagram({
       {s.generating ? <Generating startedAt={s.generating.startedAt} /> : null}
       {s.failure && !s.generating ? <Failure message={s.failure.message} again /> : null}
       {diagram.stale ? (
-        <p className="flex items-start gap-2.5 rounded-panel border border-signal/30 bg-signal-soft px-4 py-3 text-ui text-signal">
+        <p className="flex items-start gap-2.5 rounded-r-panel border-l-2 border-signal bg-signal-soft px-4 py-3 text-ui text-signal">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" />
           <span>
             Out of date: {diagram.stale} {s.drawnBy === "buddy" ? "Draw it again to match the code." : "Make a new diagram to match the code."}
@@ -736,21 +735,22 @@ function WithDiagram({
         </p>
       ) : null}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="min-w-0 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <FindComponent
-              diagram={drawn.diagram}
-              onPick={(id) => {
-                setSelected(id);
-                setFocus(focusOn(drawn.layout, id));
-              }}
-            />
-            <p className="text-micro text-faint">Drag to move. Ctrl or ⌘ with the wheel zooms. Double-click a component with ▸ to go inside.</p>
-          </div>
-          {view("h-[40rem]", false)}
+      {/* The studio: one frame holding the tool strip, the canvas and the inspector, so they read as one instrument. */}
+      <div className="overflow-hidden rounded-panel border border-line bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-3 py-2">
+          <FindComponent
+            diagram={drawn.diagram}
+            onPick={(id) => {
+              setSelected(id);
+              setFocus(focusOn(drawn.layout, id));
+            }}
+          />
+          <p className="text-micro text-faint">Drag to move. Ctrl or ⌘ with the wheel zooms. Double-click a component with ▸ to go inside.</p>
         </div>
-        <div className={cn("min-w-0 rounded-panel border border-line bg-surface p-5 shadow-panel lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto")}>{details}</div>
+        <div className="grid items-stretch lg:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="min-w-0">{view("h-[42rem] rounded-none border-0 2xl:h-[48rem]", false)}</div>
+          <div className="min-w-0 border-t border-line p-5 lg:max-h-[42rem] lg:overflow-y-auto lg:border-l lg:border-t-0 2xl:max-h-[48rem]">{details}</div>
+        </div>
       </div>
 
       <Traces projectId={projectId} viewId={diagram.id} state={flows.data} loadError={flows.error} chosen={chosen ? chosen.id : null} onChoose={setFlow} />

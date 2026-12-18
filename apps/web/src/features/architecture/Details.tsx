@@ -38,7 +38,10 @@ export function Details({ projectId, diagram, selected, onSelect, onOpenFile, on
   const node = selected ? diagram.nodes.find((n) => n.id === selected) : undefined;
   const edge = !node && selectedEdge ? diagram.edges.find((e) => `${e.from}>${e.to}` === selectedEdge) : undefined;
   return (
-    <aside aria-label="Diagram details" className="min-w-0 space-y-5 text-ui leading-relaxed [overflow-wrap:anywhere]">
+    <aside
+      aria-label="Diagram details"
+      className="min-w-0 divide-y divide-line text-ui leading-relaxed [overflow-wrap:anywhere] [&>*:first-child]:pt-0 [&>*:last-child]:pb-0 [&>*]:py-4"
+    >
       {node ? (
         <Component projectId={projectId} diagram={diagram} id={node.id} onSelect={onSelect} onOpenFile={onOpenFile} onOpen={onOpen} onOpenCode={onOpenCode} onSelectEdge={onSelectEdge} />
       ) : edge ? (
@@ -101,7 +104,7 @@ function Arrow({ diagram: d, edge: e, onSelect, onOpenFile }: { diagram: Archite
           {end(e.to)}
         </p>
       </div>
-      <section aria-label="Where this arrow comes from" className={cn("rounded-control border px-3.5 py-3", detected ? "border-ok/30 bg-ok-soft" : "border-dashed border-interp/45 bg-interp-soft")}>
+      <section aria-label="Where this arrow comes from" className={cn("!my-4 rounded-r-control border-l-2 !px-3.5 !py-3", detected ? "border-ok bg-ok-soft" : "border-dashed border-interp bg-interp-soft")}>
         <p className={cn("flex items-center gap-2 text-meta font-semibold", detected ? "text-ok" : "text-interp")}>
           {detected ? <CheckCircle2 aria-hidden className="size-4" /> : <Sparkles aria-hidden className="size-4" />}
           {originText(e)}

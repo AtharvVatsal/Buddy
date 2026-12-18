@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { appSettings, type BuddyDb } from "@buddy/database";
@@ -26,12 +27,25 @@ type Stored = z.infer<typeof StoredSchema>;
 
 const origin = (endpoint: string | null): string | null => (endpoint ? new URL(endpoint).origin : null);
 
+const SELF = "That address is Buddy itself, not a model server. Use the address of the server that runs your model, such as Ollama's http://127.0.0.1:11434/v1.";
+
+/** Whether an endpoint is one of Buddy's own ports on this computer, by name or address (no lookup needed for these). */
+function isBuddyItself(endpoint: string, ownPorts: readonly number[]): boolean {
+  const url = new URL(endpoint);
+  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const here = host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0" || host === "::1" || (isIP(host) === 4 && host.startsWith("127."));
+  const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
+  return here && ownPorts.includes(port);
+}
+
 /** Where AI reasoning sends requests, and whether it may. Stored in `app_settings`; the key in its own file. */
 export class ModelSettingsService {
   constructor(
     private readonly db: BuddyDb,
     private readonly dataDir: string,
     private readonly clock: () => number = Date.now,
+    /** The ports Buddy answers on (its own and the web dev server's): never an endpoint. */
+    private readonly ownPorts: readonly number[] = [],
   ) {}
 
   async get(): Promise<ModelSettings> {
@@ -46,6 +60,8 @@ export class ModelSettingsService {
 
   async update(input: UpdateModelSettings): Promise<ModelSettings> {
     const { apiKey, ...rest } = input;
+    // pointing AI reasoning at Buddy gets its web page back, which reads as a broken model: say what's wrong instead
+    if (rest.endpoint && isBuddyItself(rest.endpoint, this.ownPorts)) throw AppError.validation(SELF);
     const current = this.load();
     const next: Stored = { ...current, ...rest };
     // what a check found belongs to the endpoint and model it checked
@@ -73,7 +89,10 @@ export class ModelSettingsService {
   async check(lookup?: Parameters<typeof checkCapabilities>[1]["lookup"]): Promise<ModelCheck> {
     const s = this.load();
     if (!s.endpoint || !s.model) throw AppError.conflict("Choose an endpoint and a model first.");
-    const report = await checkCapabilities(await this.provider(), { endpoint: s.endpoint, model: s.model, lookup });
+    // saved before Buddy refused its own address: name it without asking Buddy for a model
+    const report: ModelCheck = isBuddyItself(s.endpoint, this.ownPorts)
+      ? { reachable: true, local: true, models: null, modelAvailable: null, outputMode: null, problems: [SELF] }
+      : await checkCapabilities(await this.provider(), { endpoint: s.endpoint, model: s.model, lookup });
     // the settings may have changed while the check ran: only record it for what was checked
     const now = this.load();
     if (now.endpoint === s.endpoint && now.model === s.model) this.save({ ...now, outputMode: report.outputMode, checkedAt: this.clock() });

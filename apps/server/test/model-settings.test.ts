@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ModelCheckSchema, ModelSettingsSchema } from "@buddy/shared";
 import { keyFileAccess, keyFilePath, readKeyFile, removeKeyFile, writeKeyFile } from "../src/modules/intelligence/model-key";
-import { createTestApp, type TestApp } from "./helpers";
+import { appSettings } from "@buddy/database";
+import { createTestApp, TEST_PORT, type TestApp } from "./helpers";
 
 const SECRET = "sk-test-0123456789abcdefSECRET";
 let t: TestApp;
@@ -44,6 +45,29 @@ describe("the model provider settings", () => {
     expect((await put({ timeoutSeconds: 1 })).statusCode).toBe(400);
     expect((await put({ unknown: true })).statusCode).toBe(400);
     expect((await put({})).statusCode).toBe(400);
+  });
+});
+
+describe("an endpoint that is Buddy itself", () => {
+  const SELF = `That address is Buddy itself, not a model server. Use the address of the server that runs your model, such as Ollama's http://127.0.0.1:11434/v1.`;
+
+  it("is refused when it is saved, under any name for this computer", async () => {
+    t = await createTestApp();
+    for (const endpoint of [`http://127.0.0.1:${TEST_PORT}/v1`, `http://localhost:${TEST_PORT}/v1`, `http://[::1]:${TEST_PORT}`, "http://127.0.0.1:5173/v1"]) {
+      const res = await put({ endpoint, model: "mistral:latest" });
+      expect(res.statusCode, endpoint).toBe(400);
+      expect(res.json().error.message).toBe(SELF);
+    }
+    // the same port on another machine is someone else's server
+    expect((await put({ endpoint: `https://models.example.com:${TEST_PORT}/v1`, model: "m" })).statusCode).toBe(200);
+  });
+
+  it("is named by the check when it was saved before Buddy refused it, without sending anything", async () => {
+    t = await createTestApp();
+    const value = JSON.stringify({ enabled: true, endpoint: `http://127.0.0.1:${TEST_PORT}/v1`, model: "mistral:latest" });
+    t.database.db.insert(appSettings).values({ key: "model_provider", value, updatedAt: 1 }).run();
+    const check = ModelCheckSchema.parse((await t.call({ method: "POST", url: "/api/model-provider/check" })).json());
+    expect(check).toMatchObject({ outputMode: null, models: null, problems: [SELF] });
   });
 });
 
@@ -191,6 +215,28 @@ describe("checking the endpoint", () => {
     expect(await get()).toMatchObject({ outputMode: "json_schema", checkedAt: expect.any(String) });
 
     expect((await put({ model: "other" })).json()).toMatchObject({ outputMode: null, checkedAt: null, keySet: true });
+  });
+
+  it("says so when the address answers with a web page instead of as a model server", async () => {
+    t = await createTestApp();
+    let asked = 0;
+    server = createServer((req, res) => {
+      asked++;
+      req.resume();
+      req.on("end", () => {
+        // a web app answers every path with its page, as Buddy's own does
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        res.end("<!doctype html><html><body>app</body></html>");
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+    await put({ endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, model: "tiny" });
+    const check = ModelCheckSchema.parse((await t.call({ method: "POST", url: "/api/model-provider/check" })).json());
+    expect(check).toMatchObject({ reachable: true, outputMode: null, models: null });
+    expect(check.problems).toEqual([
+      "This address answered with a web page, not as a model server. Check the endpoint: a model server's address usually ends in /v1, such as Ollama's http://127.0.0.1:11434/v1.",
+    ]);
+    expect(asked).toBe(1); // no chat requests to a web page
   });
 
   it("removes the key when the endpoint moves to another host, unless a new key comes with it", async () => {

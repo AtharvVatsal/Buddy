@@ -183,7 +183,7 @@ export async function createApp({ config, database, agentToken, claudeCli, codex
   // The project knowledge base: collect each opted-in project's Git history now, and again whenever its refs move.
   const intelligence = new IntelligenceService(database.db);
   const knowledge = new KnowledgeQueries(database.db);
-  const models = new ModelSettingsService(database.db, config.dataDir);
+  const models = new ModelSettingsService(database.db, config.dataDir, undefined, [config.port, ...config.trustedPorts]);
   const dataControls = new DataControlsService(database.db);
   const conversations = new ConversationService(database.db);
   const ask = new AskService({

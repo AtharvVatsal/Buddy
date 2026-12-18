@@ -22,6 +22,7 @@ All notable changes to Buddy are recorded here. The format follows [Keep a Chang
 
 ### Fixed
 
+- An AI reasoning endpoint set to Buddy's own address is refused when saved, and an address that answers with a web page is reported as such ("not a model server") instead of as a model that can't list its models or give structured output.
 - An architecture answer cut off at the model's length limit is asked for again with fewer parts, instead of the same request failing three times.
 - AI reasoning no longer gives up on a model that takes more than five minutes to answer: requests now wait as long as the timeout set in Settings (up to 600 s).
 - `pnpm install` no longer compiles `better-sqlite3` from source; its bundled prebuilt binaries are used, so no C++ toolchain is needed.

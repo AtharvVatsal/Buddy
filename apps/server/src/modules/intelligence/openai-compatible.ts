@@ -30,7 +30,11 @@ export interface ModelProvider {
   chatJson(messages: ChatMessage[], schema: JsonSchemaSpec, mode: OutputMode, opts?: { maxTokens?: number; signal?: AbortSignal }): Promise<ChatJsonResult>;
 }
 
-export type ProviderErrorKind = "unreachable" | "timeout" | "http" | "malformed";
+/** `not_a_model_server`: the address answers, but as a web page (a mistyped address, or Buddy's own). */
+export type ProviderErrorKind = "unreachable" | "timeout" | "http" | "malformed" | "not_a_model_server";
+
+const WEB_PAGE = "This address answered with a web page, not as a model server. Check the endpoint: a model server's address usually ends in /v1, such as Ollama's http://127.0.0.1:11434/v1.";
+const isWebPage = (res: Response) => (res.headers.get("content-type") ?? "").toLowerCase().includes("text/html");
 
 /** A failure talking to the model, in words fit to show. Never carries what was sent. */
 export class ProviderError extends Error {
@@ -67,6 +71,8 @@ export class OpenAiCompatibleProvider implements ModelProvider {
 
   async listModels(): Promise<string[] | null> {
     const res = await this.request("GET", "/models", undefined, undefined);
+    // a page found at /models is a web app; one only "not found" may be a server that just doesn't list its models
+    if (res.ok && isWebPage(res)) throw new ProviderError("not_a_model_server", WEB_PAGE);
     if (!res.ok) return null;
     try {
       const body = (await res.json()) as { data?: { id?: unknown }[] };
@@ -82,6 +88,7 @@ export class OpenAiCompatibleProvider implements ModelProvider {
     const response_format = mode === "json_schema" ? { type: "json_schema", json_schema: { name: schema.name, strict: true, schema: schema.jsonSchema } } : { type: "json_object" };
     const body = { model: this.opts.model, messages, response_format, temperature: 0, ...(opts.maxTokens ? { max_tokens: opts.maxTokens } : {}) };
     const res = await this.request("POST", "/chat/completions", body, opts.signal);
+    if (isWebPage(res)) throw new ProviderError("not_a_model_server", WEB_PAGE, res.status);
     if (!res.ok) throw new ProviderError("http", `The model endpoint answered HTTP ${res.status}${await errorText(res)}`, res.status);
     let parsed: { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } };
     try {
@@ -258,10 +265,12 @@ export async function checkCapabilities(provider: ModelProvider, opts: { endpoin
   try {
     report.models = await provider.listModels();
   } catch (err) {
+    if (err instanceof ProviderError && err.kind === "not_a_model_server") return { ...report, problems: [...report.problems, err.message] };
     return { ...report, reachable: false, problems: [...report.problems, err instanceof ProviderError ? err.message : "Couldn't reach the endpoint."] };
   }
+  const cantList = "The endpoint can't list its models, so the model name couldn't be checked; requests will use it as typed.";
   if (report.models === null) {
-    report.problems.push("The endpoint can't list its models, so the model name couldn't be checked; requests will use it as typed.");
+    report.problems.push(cantList);
   } else {
     report.modelAvailable = report.models.includes(opts.model);
     if (!report.modelAvailable) {
@@ -277,6 +286,10 @@ export async function checkCapabilities(provider: ModelProvider, opts: { endpoin
         return report;
       }
     } catch (err) {
+      if (err instanceof ProviderError && err.kind === "not_a_model_server") {
+        // a web page also explains why no models were listed: that line would send the reader looking at the model
+        return { ...report, problems: [...report.problems.filter((p) => p !== cantList), err.message] };
+      }
       if (err instanceof ProviderError && (err.kind === "unreachable" || err.kind === "timeout")) {
         return { ...report, reachable: err.kind !== "unreachable", problems: [...report.problems, err.message] };
       }

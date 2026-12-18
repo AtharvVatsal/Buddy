@@ -235,6 +235,22 @@ describe("the capability check", () => {
     expect(down.problems[0]).toMatch(/^Couldn't reach the endpoint/);
   });
 
+  it("says the address is a web page, not a model server, when a web server answers 'not found' with a page", async () => {
+    let chats = 0;
+    const base = await fake((req, res) => {
+      if (req.url !== "/v1/models") chats++;
+      res.writeHead(404, { "content-type": "text/html" });
+      res.end("<html><body>Not Found</body></html>");
+    });
+    const report = await checkCapabilities(provider(base), { endpoint: base, model: "tiny" });
+    expect(report).toMatchObject({ reachable: true, models: null, outputMode: null });
+    // only what's wrong: "can't list its models" would send the reader looking at the model
+    expect(report.problems).toEqual([
+      "This address answered with a web page, not as a model server. Check the endpoint: a model server's address usually ends in /v1, such as Ollama's http://127.0.0.1:11434/v1.",
+    ]);
+    expect(chats).toBe(1);
+  });
+
   it("warns when a key would travel unencrypted to another machine", async () => {
     const lookup = async () => [{ address: "10.0.0.5", family: 4 }];
     const base = await fake((req, res) => (req.url === "/v1/models" ? json(res, 200, { data: [{ id: "tiny" }] }) : json(res, 200, reply('{"answer": 4}'))));

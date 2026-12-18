@@ -223,7 +223,7 @@ function ChangedRow({ f }: { f: ChangedFile }) {
   return (
     <li className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">
       <span className={cn("w-20 shrink-0 text-micro", STATUS_STYLE[f.status])}>{f.status}</span>
-      <span className="min-w-0 flex-1 truncate font-mono text-meta">
+      <span className="min-w-[min(100%,14rem)] flex-1 truncate font-mono text-meta">
         {f.path}
         {f.isTest ? <span className="ml-2 text-micro text-faint">test</span> : null}
       </span>

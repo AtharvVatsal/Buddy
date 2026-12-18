@@ -87,6 +87,8 @@ export function CommitRail({ commits }: { commits: GitCommit[] }) {
                         <span className="mr-2 font-mono text-micro text-faint">
                           {kind}
                           {scope ? <span className="text-faint/80">({scope})</span> : null}
+                          {/* the colon the rail drops visually, so a screen reader still hears "feat: the subject" */}
+                          <span className="sr-only">: </span>
                         </span>
                       ) : null}
                       <span className={first ? "font-medium text-fg" : "text-fg/90"}>{text}</span>

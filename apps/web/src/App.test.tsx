@@ -26,7 +26,9 @@ describe("first run", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "created" })).toBeInTheDocument();
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({ path: "/work/created-app" });
-    expect(await screen.findByText("feat: first thing")).toBeInTheDocument();
+    // the commit rail sets a Conventional Commit's kind apart from its subject
+    expect(await screen.findByText("first thing")).toBeInTheDocument();
+    expect(screen.getByText("feat")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 

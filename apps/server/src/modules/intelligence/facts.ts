@@ -1,5 +1,5 @@
 import { and, count, desc, eq, inArray, max, min, sql } from "drizzle-orm";
-import { kbCommits, kbPeople, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
+import { kbCommits, kbRefs, kbSnapshots, type BuddyDb } from "@buddy/database";
 import type { ContributorFact, HistoryFacts } from "@buddy/shared";
 import type { EvidenceItem } from "./outbound";
 import { personByIdentity } from "./people";
@@ -47,7 +47,6 @@ export function historyFacts(db: BuddyDb, projectId: string): HistoryFacts {
     if (iso(r.last) > seen.lastAt) seen.lastAt = iso(r.last);
   }
   const ranked = [...byPerson.values()].sort((a, b) => b.commits - a.commits || a.firstAt.localeCompare(b.firstAt));
-  const kinds = db.select({ bot: kbPeople.isBot, n: count() }).from(kbPeople).where(eq(kbPeople.projectId, projectId)).groupBy(kbPeople.isBot).all();
 
   const live = and(eq(kbRefs.projectId, projectId), eq(kbRefs.deleted, false));
   const mainRef = db
@@ -78,8 +77,9 @@ export function historyFacts(db: BuddyDb, projectId: string): HistoryFacts {
     commits: span?.n ?? 0,
     firstAt: span?.first != null ? iso(span.first) : null,
     lastAt: span?.last != null ? iso(span.last) : null,
-    people: kinds.find((k) => !k.bot)?.n ?? 0,
-    bots: kinds.find((k) => k.bot)?.n ?? 0,
+    // the people who wrote the commits, as the list below: someone who only committed (GitHub's web merges) isn't counted
+    people: ranked.filter((p) => !p.bot).length,
+    bots: ranked.filter((p) => p.bot).length,
     merges: mergesByYear.reduce((n, y) => n + y.merges, 0),
     mergesByYear,
     branches: refs.slice(0, MAX_BRANCH_NAMES).map((r) => branchName(r.name)),
@@ -100,13 +100,19 @@ const n = (x: number, one: string, many = `${one}s`) => `${x.toLocaleString("en"
 export function renderFacts(f: HistoryFacts): Omit<EvidenceItem, "id">[] {
   if (f.commits === 0 || !f.firstAt || !f.lastAt) return [];
   const lines = [
-    `${n(f.commits, "commit")} from ${day(f.firstAt)} to ${day(f.lastAt)} by ${n(f.people, "person", "people")}${f.bots > 0 ? ` and ${n(f.bots, "bot")}` : ""}`,
+    `${n(f.commits, "commit")} that a branch or tag reaches, from ${day(f.firstAt)} to ${day(f.lastAt)} by ${n(f.people, "person", "people")}${f.bots > 0 ? ` and ${n(f.bots, "bot")}` : ""}`,
     f.merges > 0 ? `${n(f.merges, "merge commit")} (per year: ${f.mergesByYear.map((y) => `${y.year}: ${y.merges.toLocaleString("en")}`).join(", ")})` : "no merge commits",
     `branches (${f.branchCount}): ${f.branches.join(", ")}${f.branchCount > f.branches.length ? `, and ${f.branchCount - f.branches.length} more` : ""}`,
     f.latestTag ? `tags: ${f.tags.toLocaleString("en")}, latest ${f.latestTag.name} (${day(f.latestTag.at)})` : "no tags",
   ];
   const people = f.contributors.map((c) => `${c.name}${c.bot ? " (bot)" : ""}: ${n(c.commits, "commit")}, ${day(c.firstAt)}${day(c.lastAt) !== day(c.firstAt) ? ` to ${day(c.lastAt)}` : ""}`);
   if (f.contributorsLeftOut > 0) people.push(`and ${n(f.contributorsLeftOut, "more person", "more people")}`);
+  // Buddy only suggests joining people by name, so one person under two emails is counted twice: say so, not just show it
+  const named = new Map<string, number>();
+  for (const c of f.contributors) named.set(c.name, (named.get(c.name) ?? 0) + 1);
+  for (const [name, times] of named) {
+    if (times > 1) people.push(`${name} appears ${times} times (under different emails): Buddy counts them apart unless the project's .mailmap joins them`);
+  }
   return [
     { ref: { type: "fact", name: "history" }, heading: "facts · the whole history, as Buddy counted it", fields: [{ category: "structure", label: "counts", text: lines.join("\n") }] },
     ...(people.length > 0 ? [{ ref: { type: "fact" as const, name: "contributors" as const }, heading: "facts · people by commits, as Buddy counted them", fields: [{ category: "commitMessages" as const, label: "people by commits", text: people.join("\n") }] }] : []),

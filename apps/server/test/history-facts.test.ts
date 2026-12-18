@@ -68,7 +68,7 @@ describe("facts worked out from the whole history", () => {
     expect(history!.ref).toEqual({ type: "fact", name: "history" });
     expect(history!.heading).toBe("facts · the whole history, as Buddy counted it");
     expect(history!.fields).toEqual([
-      expect.objectContaining({ category: "structure", label: "counts", text: expect.stringContaining("5 commits from 2024-03-01 to") }),
+      expect.objectContaining({ category: "structure", label: "counts", text: expect.stringContaining("5 commits that a branch or tag reaches, from 2024-03-01 to") }),
     ]);
     expect(history!.fields[0]!.text).toContain("2 people");
     expect(history!.fields[0]!.text).toContain("1 merge commit (per year: 2025: 1)");
@@ -78,6 +78,19 @@ describe("facts worked out from the whole history", () => {
     expect(contributors!.fields).toEqual([
       { category: "commitMessages", label: "people by commits", text: "Ada Lovelace: 4 commits, 2024-03-01 to 2025-01-12\nGrace Hopper: 1 commit, 2025-01-10" },
     ]);
+  });
+
+  it("counts only the people who wrote commits, and says when two of them share a name", async () => {
+    // merged in GitHub's web page: GitHub committed it, Ada wrote it under her GitHub address
+    writeFiles(dir, { "web.ts": "1\n" });
+    git(dir, "add", "-A");
+    git(dir, "-c", "user.name=GitHub", "-c", "user.email=noreply@github.com", "commit", "-q", "-m", "docs: edited on GitHub", "--author", "Ada Lovelace <123+ada@users.noreply.github.com>", "--date", "2025-02-01T10:00:00Z");
+    await collect();
+    const f = historyFacts(t.database.db, id);
+    expect([f.people, f.bots]).toEqual([3, 0]);
+    const [history, contributors] = renderFacts(f);
+    expect(history!.fields[0]!.text).toContain("by 3 people\n");
+    expect(contributors!.fields[0]!.text).toContain("\nAda Lovelace appears 2 times (under different emails): Buddy counts them apart unless the project's .mailmap joins them");
   });
 
   it("has nothing to say about an empty knowledge base", () => {

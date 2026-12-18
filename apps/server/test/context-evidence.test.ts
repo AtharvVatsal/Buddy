@@ -83,7 +83,7 @@ describe("building the context for a question", () => {
     expect(ctx.prompt).not.toContain("src/payments.ts"); // file paths
     // counts, dates and branch names go wherever evidence may go, as the headings that carry them always have
     expect(ctx.items.every((i) => i.fields.every((f) => f.category === "commitMessages" || f.category === "structure"))).toBe(true);
-    expect(ctx.prompt).toContain('"counts":"4 commits from');
+    expect(ctx.prompt).toContain('"counts":"4 commits that a branch or tag reaches, from');
   });
 
   it("fits a small budget by leaving out the least useful evidence, and says how much", async () => {

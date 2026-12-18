@@ -11,9 +11,9 @@ import { useCommitRefs, useReviewInsight } from "./queries";
 
 /** The label's edge and dot use its hue; the words stay in text colours. */
 const LABELS: Record<Claim["label"], { text: string; help: string; edge: string; dot: string }> = {
-  documented: { text: "Documented", help: "Stated in a commit message, doc or note it cites.", edge: "border-teal", dot: "bg-teal" },
-  observed: { text: "Observed", help: "Visible in the commits, files or shape of the history it cites.", edge: "border-accent", dot: "bg-accent" },
-  inferred: { text: "Inferred", help: "A conclusion drawn from two or more pieces of evidence.", edge: "border-warn", dot: "bg-warn" },
+  documented: { text: "Documented", help: "Stated in a commit message, doc or note it cites.", edge: "border-ok", dot: "bg-ok" },
+  observed: { text: "Observed", help: "Visible in the commits, files or shape of the history it cites.", edge: "border-fg", dot: "bg-fg" },
+  inferred: { text: "Inferred", help: "A conclusion drawn from two or more pieces of evidence.", edge: "border-signal", dot: "bg-signal" },
   hypothetical: { text: "Hypothetical", help: "A possibility, not something the evidence shows.", edge: "border-line-strong", dot: "bg-faint" },
 };
 
@@ -54,7 +54,7 @@ export function InsightView({
   return (
     <div className="space-y-5">
       {insight.stale ? (
-        <p className="flex gap-2 rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn">
+        <p className="flex gap-2 rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-[13px] text-signal">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
           <span>Out of date: {insight.stale}</span>
         </p>
@@ -129,7 +129,7 @@ function ClaimItem({
           {label.text}
         </span>
         {claim.validation === "downgraded" ? (
-          <span title="The model labelled it more firmly or more confidently than the evidence it cites supports, so Buddy lowered it." className="text-warn">
+          <span title="The model labelled it more firmly or more confidently than the evidence it cites supports, so Buddy lowered it." className="text-signal">
             Lowered by Buddy
           </span>
         ) : null}
@@ -151,7 +151,7 @@ function ClaimItem({
           ))}
           {claim.evidence.length > SHOWN_EVIDENCE && !all ? (
             <li>
-              <button type="button" onClick={() => setAll(true)} className="ml-5 text-[12px] text-accent-strong hover:underline">
+              <button type="button" onClick={() => setAll(true)} className="ml-5 text-[12px] text-fg underline decoration-faint hover:decoration-fg">
                 {`Show ${claim.evidence.length - SHOWN_EVIDENCE} more`}
               </button>
             </li>
@@ -217,7 +217,7 @@ function Review({ projectId, insight }: { projectId: string; insight: Insight })
   if (insight.reviewStatus !== "unreviewed")
     return (
       <p className="flex items-center gap-2">
-        <span className={insight.reviewStatus === "confirmed" ? "text-teal" : "text-danger"}>{insight.reviewStatus === "confirmed" ? "Confirmed by you" : "Rejected by you"}</span>
+        <span className={insight.reviewStatus === "confirmed" ? "text-ok" : "text-danger"}>{insight.reviewStatus === "confirmed" ? "Confirmed by you" : "Rejected by you"}</span>
         <Button size="sm" variant="ghost" className="h-7 px-2" disabled={review.isPending} onClick={() => set("unreviewed")}>
           Undo
         </Button>

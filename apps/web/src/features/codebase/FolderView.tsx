@@ -56,7 +56,7 @@ export function FolderView({ projectId, path, onShowAll }: { projectId: string; 
               {q.data.files.map((f) => (
                 <tr key={f.path} className="border-b border-line/60">
                   <td className="py-1.5 pr-3">
-                    <button type="button" onClick={() => setInspect(f.path)} className="text-left font-mono text-[12.5px] text-accent-strong underline-offset-2 [overflow-wrap:anywhere] hover:underline">
+                    <button type="button" onClick={() => setInspect(f.path)} className="text-left font-mono text-[12.5px] text-fg underline decoration-faint hover:decoration-fg underline-offset-2 [overflow-wrap:anywhere]">
                       {f.path}
                     </button>
                     {f.isTest ? <span className="ml-2 rounded border border-line-strong px-1.5 py-px text-[11px] text-muted">Test</span> : null}

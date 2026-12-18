@@ -44,7 +44,7 @@ function fit(text: string, width: number, px: number, keepEnd: boolean): string 
 }
 
 /** How a comparison marks a component: added and renamed by their outline, a removed one as a dashed ghost. */
-const MARK_STROKE: Record<NodeMark, string> = { added: "var(--color-teal)", renamed: "var(--color-warn)", removed: "var(--color-danger)" };
+const MARK_STROKE: Record<NodeMark, string> = { added: "var(--color-ok)", renamed: "var(--color-signal)", removed: "var(--color-danger)" };
 
 function Shape({ kind, b, selected, hue, neighbour, mark }: { kind: ArchitectureKind; b: Box; selected: boolean; hue: string | null; neighbour: boolean; mark: NodeMark | undefined }) {
   const fill = selected ? "var(--color-accent-soft)" : neighbour || mark === "removed" ? "var(--color-canvas)" : "var(--color-raised)";
@@ -117,7 +117,7 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
       <defs>
         {(
           [
-            ["detected", "var(--color-teal)"],
+            ["detected", "var(--color-ok)"],
             ["inferred", "var(--color-faint)"],
             ["active", "var(--color-accent-strong)"],
             ["lost", "var(--color-danger)"],
@@ -153,7 +153,7 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
           const dim = (selected !== null || lit !== undefined) && !active;
           const mark = marks?.edges.get(`${l.from}>${l.to}`);
           const kind = active ? "active" : mark === "lost" ? "lost" : e.origin;
-          const stroke = active ? "var(--color-accent-strong)" : mark === "lost" ? "var(--color-danger)" : e.origin === "detected" ? "var(--color-teal)" : "var(--color-faint)";
+          const stroke = active ? "var(--color-accent-strong)" : mark === "lost" ? "var(--color-danger)" : e.origin === "detected" ? "var(--color-ok)" : "var(--color-faint)";
           // the step numbers sit where the arrow's label would, or halfway along it
           const badgeAt = l.labelAt ?? l.points[Math.floor(l.points.length / 2)]!;
           const badge = steps?.join(", ");
@@ -237,7 +237,7 @@ export function ArchitectureCanvas({ diagram, layout, selected, onSelect, intera
               y={b.y + 11}
               width={14}
               height={14}
-              color={neighbour || n.kind === "external" || n.kind === "actor" ? "var(--color-muted)" : (hue ?? "var(--color-accent-strong)")}
+              color={neighbour || n.kind === "external" || n.kind === "actor" ? "var(--color-muted)" : (hue ?? "var(--color-fg)")}
               strokeWidth={1.8}
               aria-hidden
             />

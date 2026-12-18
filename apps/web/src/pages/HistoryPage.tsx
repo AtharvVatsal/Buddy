@@ -140,7 +140,7 @@ function Collected({ projectId, s }: { projectId: string; s: IntelligenceState }
             {`${recordDetails(c)} Collected ${timeAgo(c.asOf)}.`}
             {s.collection.lastRun?.status === "running" ? <span className="ml-2 text-faint">Reading new commits…</span> : null}
           </p>
-          {c.shallow ? <p className="text-[13px] text-warn">This is a shallow clone: older history isn't on this computer, so the story starts where the clone does.</p> : null}
+          {c.shallow ? <p className="text-[13px] text-signal">This is a shallow clone: older history isn't on this computer, so the story starts where the clone does.</p> : null}
           {s.collection.limits.length > 0 ? (
             <details className="text-[13px] text-muted">
               <summary className="cursor-pointer hover:text-fg">{`What this history can't show (${s.collection.limits.length})`}</summary>

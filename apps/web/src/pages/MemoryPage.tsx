@@ -206,11 +206,11 @@ function MemoryContent({ projectId }: { projectId: string }) {
 
 function ReviewBanner({ count, onReview }: { count: number; onReview: () => void }) {
   return (
-    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-warn/30 bg-warn-soft px-4 py-3">
+    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-signal/30 bg-signal-soft px-4 py-3">
       <div className="flex items-start gap-3 text-[13px]">
-        <Inbox className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
+        <Inbox className="mt-0.5 size-4 shrink-0 text-signal" aria-hidden />
         <p>
-          <span className="font-medium text-warn">
+          <span className="font-medium text-signal">
             {count === 1 ? "1 suggested note is" : `${count} suggested notes are`} waiting for your review.
           </span>{" "}
           <span className="text-muted">Agents can't see {count === 1 ? "it" : "them"} until you approve.</span>
@@ -265,9 +265,9 @@ function Toolbar(props: {
       </div>
 
       {props.review ? (
-        <div className="inline-flex items-center gap-2 rounded-control border border-warn/30 bg-warn-soft px-3 py-1.5 text-[13px]">
-          <span className="font-medium text-warn">Reviewing suggestions ({props.unreviewed})</span>
-          <button type="button" onClick={props.onExitReview} className="font-medium text-accent-strong underline-offset-2 hover:underline">
+        <div className="inline-flex items-center gap-2 rounded-control border border-signal/30 bg-signal-soft px-3 py-1.5 text-[13px]">
+          <span className="font-medium text-signal">Reviewing suggestions ({props.unreviewed})</span>
+          <button type="button" onClick={props.onExitReview} className="font-medium text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
             Exit review
           </button>
         </div>
@@ -452,7 +452,7 @@ function FirstMemory({ onStart, onSuggest }: { onStart: (category: MemoryCategor
                 <span className="block text-sm font-medium">{s.title}</span>
                 <span className="mt-0.5 block text-[13px] text-muted">{s.text}</span>
               </span>
-              <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 text-[13px] text-accent-strong opacity-80 group-hover:opacity-100">
+              <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 text-[13px] text-fg opacity-80 group-hover:opacity-100">
                 <Plus className="size-3.5" /> Add
               </span>
             </button>

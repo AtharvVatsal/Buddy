@@ -104,7 +104,7 @@ function Result({ projectId, summary, analysedAt, onInspect }: { projectId: stri
         {summary.analysis?.finishedAt ? `Read ${timeAgo(summary.analysis.finishedAt)}. ` : ""}
         {plural(summary.languages.reduce((n, l) => n + l.files, 0), "file")} ({summary.languages.map((l) => l.language).join(", ") || "none"}), {plural(summary.symbols, "definition")},{" "}
         {formatNumber(i.internal)} imports between project files, {formatNumber(i.external)} from outside packages
-        {i.unresolved > 0 ? <span className="text-warn">, {plural(i.unresolved, "import")} that could not be matched to a file</span> : null}.{" "}
+        {i.unresolved > 0 ? <span className="text-signal">, {plural(i.unresolved, "import")} that could not be matched to a file</span> : null}.{" "}
         {summary.inferredLinks > 0 ? `${plural(summary.inferredLinks, "test link")} inferred from file names. ` : ""}
         {summary.unsupportedCodeFiles > 0 ? `${plural(summary.unsupportedCodeFiles, "source file")} in other languages ${summary.unsupportedCodeFiles === 1 ? "is" : "are"} not part of this map. ` : ""}
         {skipped > 0 ? `${plural(skipped, "file")} couldn't be read (too large or unreadable). ` : ""}
@@ -147,7 +147,7 @@ function ModulePanel({ module: m, total, truncated, onSelect }: { module: CodeMo
       <ul className="space-y-0.5">
         {items.map((d) => (
           <li key={d.module} className="flex items-baseline justify-between gap-3">
-            <button type="button" onClick={() => onSelect(d.module)} className="min-w-0 truncate text-left font-mono text-[13px] text-accent-strong underline-offset-2 hover:underline">
+            <button type="button" onClick={() => onSelect(d.module)} className="min-w-0 truncate text-left font-mono text-[13px] text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
               {d.module}
             </button>
             <span className="shrink-0 text-[12px] tabular-nums text-faint">{plural(d.imports, "import")}</span>

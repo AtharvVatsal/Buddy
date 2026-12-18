@@ -35,10 +35,10 @@ export function ModelPanel({ tab, onTab, ...shared }: Shared & { tab: ModelTab; 
     { id: "questions", label: count > 0 ? `Questions (${count})` : "Questions" },
   ];
   return (
-    <section aria-labelledby="model-heading" className="rounded-panel border border-accent/25 bg-surface">
+    <section aria-labelledby="model-heading" className="rounded-panel border border-line bg-surface">
       <header className="border-b border-line px-4 pb-0 pt-3">
         <h2 id="model-heading" className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-          <Sparkles aria-hidden className="size-4 text-accent-strong" />
+          <Sparkles aria-hidden className="size-4 text-muted" />
           What a model says
         </h2>
         <p className="mt-1 text-[12px] leading-relaxed text-muted">
@@ -99,7 +99,7 @@ function Explanation(shared: Shared) {
       {!on && !current ? (
         <p className="text-sm text-muted">
           A model can explain what this project is and how it got here, from the evidence on this page. Nothing is sent to any model until you switch it on.{" "}
-          <Link to="/settings" className="text-accent-strong underline underline-offset-2">
+          <Link to="/settings" className="text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
             Switch on AI reasoning in Settings
           </Link>
         </p>
@@ -232,7 +232,7 @@ function Questions(shared: Shared) {
           </Button>
           {!on ? (
             <span className="text-[13px] text-muted">
-              <Link to="/settings" className="text-accent-strong underline underline-offset-2">
+              <Link to="/settings" className="text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
                 Switch on AI reasoning
               </Link>{" "}
               to ask.

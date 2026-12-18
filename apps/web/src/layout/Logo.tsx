@@ -10,7 +10,7 @@ export function LogoMark({ className = "size-7" }: { className?: string }) {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="24.5" cy="8" r="2.4" fill="var(--color-teal)" />
+      <circle cx="24.5" cy="8" r="2.4" fill="var(--color-ok)" />
     </svg>
   );
 }

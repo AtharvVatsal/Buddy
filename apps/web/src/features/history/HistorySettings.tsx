@@ -183,7 +183,7 @@ function SmallModelNote({ model }: { model: string }) {
   const size = modelSize(model);
   if (size === null || size >= 7) return null;
   return (
-    <p role="note" className="text-[12px] leading-relaxed text-warn">
+    <p role="note" className="text-[12px] leading-relaxed text-signal">
       {`${model} looks like a ${size}B model. In Buddy's tests, models that small made up reasons and labelled guesses as documented; a 7B model was right far more often.`}
     </p>
   );
@@ -198,12 +198,12 @@ function CheckResult({ c, model }: { c: ModelCheck; model: string | null }) {
   return (
     <ul className="mt-3 space-y-1 text-[13px]" aria-live="polite">
       {lines.map((l) => (
-        <li key={l} className="text-teal">
+        <li key={l} className="text-ok">
           {l}
         </li>
       ))}
       {c.problems.map((p) => (
-        <li key={p} className="text-warn">
+        <li key={p} className="text-signal">
           {p}
         </li>
       ))}

@@ -20,7 +20,7 @@ function Item({ to, label, icon: Icon }: NavItem) {
       {({ isActive }) => (
         <>
           {isActive ? <span className="absolute -left-2 top-2 h-5 w-0.5 rounded-full bg-accent" /> : null}
-          <Icon className={cn("size-[18px] shrink-0", isActive && "text-accent-strong")} strokeWidth={1.7} />
+          <Icon className={cn("size-[18px] shrink-0", isActive && "text-fg")} strokeWidth={1.7} />
           <span className="sr-only lg:not-sr-only">{label}</span>
         </>
       )}
@@ -37,7 +37,7 @@ function ServiceStatus() {
       <span
         className={cn(
           "size-2 shrink-0 rounded-full",
-          state === "up" && "bg-teal shadow-[0_0_0_3px_var(--color-teal-soft)]",
+          state === "up" && "bg-ok shadow-[0_0_0_3px_var(--color-ok-soft)]",
           state === "down" && "bg-danger shadow-[0_0_0_3px_var(--color-danger-soft)]",
           state === "checking" && "bg-faint",
         )}

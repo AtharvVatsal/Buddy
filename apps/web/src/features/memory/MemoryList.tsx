@@ -30,7 +30,7 @@ export function MemoryList({ memories, selectedId, onSelect }: Props) {
               {selected ? <span aria-hidden className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-accent" /> : null}
               <span className="flex items-start justify-between gap-3">
                 <span className="min-w-0 break-words text-[14px] font-medium leading-snug">{m.title}</span>
-                {m.pinned ? <Pin aria-label="Pinned" className="mt-0.5 size-3.5 shrink-0 text-accent-strong" /> : null}
+                {m.pinned ? <Pin aria-label="Pinned" className="mt-0.5 size-3.5 shrink-0 text-fg" /> : null}
               </span>
               <span className="mt-1 line-clamp-2 break-words text-[13px] leading-relaxed text-muted">
                 {m.snippet ? <Highlighted text={m.snippet} /> : m.content}
@@ -38,13 +38,13 @@ export function MemoryList({ memories, selectedId, onSelect }: Props) {
               <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <CategoryBadge category={m.category} />
                 {m.status !== "active" ? (
-                  <span className={cn("text-[12px] font-medium", m.status === "outdated" ? "text-warn" : "text-faint")}>
+                  <span className={cn("text-[12px] font-medium", m.status === "outdated" ? "text-signal" : "text-faint")}>
                     {m.status === "outdated" ? "Outdated" : "Archived"}
                   </span>
                 ) : null}
-                {!m.verified ? <span className="text-[12px] font-medium text-warn">Needs review</span> : null}
+                {!m.verified ? <span className="text-[12px] font-medium text-signal">Needs review</span> : null}
                 {m.missingFiles.length > 0 ? (
-                  <span className="inline-flex items-center gap-1 text-[12px] text-warn">
+                  <span className="inline-flex items-center gap-1 text-[12px] text-signal">
                     <AlertTriangle className="size-3" aria-hidden />
                     {m.missingFiles.length === 1 ? "1 file missing" : `${m.missingFiles.length} files missing`}
                   </span>

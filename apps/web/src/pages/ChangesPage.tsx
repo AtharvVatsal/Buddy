@@ -80,7 +80,7 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
   return (
     <div className="space-y-10">
       {c.analysisCompletedAt === null ? (
-        <p className="rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn">
+        <p className="rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-[13px] text-signal">
           The code hasn't been analysed yet, so what depends on these files is unknown.{" "}
           <Link to="/codebase" className="underline underline-offset-2">
             Open Codebase to analyse it
@@ -153,10 +153,10 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
           <ul className="mt-3 divide-y divide-line/60 text-sm">
             {otherNotes.map((m) => (
               <li key={`${m.id}.${m.path}`}>
-                <Link to={`/memory?m=${m.id}`} className="flex items-baseline justify-between gap-4 py-2 transition-colors hover:text-accent-strong">
+                <Link to={`/memory?m=${m.id}`} className="flex items-baseline justify-between gap-4 py-2 transition-colors hover:text-fg hover:underline">
                   <span className="min-w-0 truncate">
                     {m.title}
-                    {!m.verified ? <span className="ml-2 text-[12px] text-warn">awaiting review</span> : null}
+                    {!m.verified ? <span className="ml-2 text-[12px] text-signal">awaiting review</span> : null}
                   </span>
                   <span className="shrink-0 font-mono text-[12px] text-faint">{m.path}</span>
                 </Link>
@@ -173,7 +173,7 @@ function Analysis({ c }: { c: ChangeAnalysis }) {
 
 function DecisionChecks({ checks }: { checks: DecisionCheck[] }) {
   return (
-    <section aria-labelledby="decisions-heading" className="rounded-panel border border-warn/30 bg-warn-soft/40 px-4 py-3">
+    <section aria-labelledby="decisions-heading" className="rounded-panel border border-signal/30 bg-signal-soft/40 px-4 py-3">
       <h2 id="decisions-heading" className="text-[15px] font-semibold tracking-tight">
         Decisions this change touches ({checks.length})
       </h2>
@@ -183,10 +183,10 @@ function DecisionChecks({ checks }: { checks: DecisionCheck[] }) {
           <li key={d.id} className="py-2.5">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <CategoryBadge category={d.category} />
-              <Link to={`/memory?m=${d.id}`} className="min-w-0 font-medium transition-colors hover:text-accent-strong">
+              <Link to={`/memory?m=${d.id}`} className="min-w-0 font-medium transition-colors hover:text-fg hover:underline">
                 {d.title}
               </Link>
-              {!d.verified ? <span className="text-[12px] text-warn">awaiting review</span> : null}
+              {!d.verified ? <span className="text-[12px] text-signal">awaiting review</span> : null}
               {d.status === "outdated" ? <span className="text-[12px] text-faint">marked outdated</span> : null}
             </div>
             <p className="mt-1 whitespace-pre-line text-[13px] text-muted">{d.excerpt}</p>
@@ -201,11 +201,11 @@ function DecisionChecks({ checks }: { checks: DecisionCheck[] }) {
 }
 
 const STATUS_STYLE: Record<ChangedFile["status"], string> = {
-  modified: "text-warn",
-  added: "text-teal",
-  untracked: "text-teal",
+  modified: "text-signal",
+  added: "text-ok",
+  untracked: "text-ok",
   deleted: "text-danger",
-  renamed: "text-accent-strong",
+  renamed: "text-fg",
 };
 
 function ChangedRow({ f }: { f: ChangedFile }) {
@@ -219,7 +219,7 @@ function ChangedRow({ f }: { f: ChangedFile }) {
       <span className="shrink-0 font-mono text-[12px] tabular-nums text-muted">
         {f.added !== null || f.removed !== null ? (
           <>
-            <span className="text-teal">+{f.added ?? 0}</span> <span className="text-danger">−{f.removed ?? 0}</span>
+            <span className="text-ok">+{f.added ?? 0}</span> <span className="text-danger">−{f.removed ?? 0}</span>
           </>
         ) : null}
       </span>
@@ -256,7 +256,7 @@ function TestEvidence({ evidence }: { evidence: ChangeAnalysis["testEvidence"] }
   if (!evidence.testRunObserved) text = "No command that looked like a test run has been recorded since the latest change.";
   else if (evidence.lastResult === "passed") {
     text = `A command that looked like a test run passed ${evidence.lastAt ? timeAgo(evidence.lastAt) : ""} after the latest change.`;
-    tone = "text-teal";
+    tone = "text-ok";
   } else if (evidence.lastResult === "failed") {
     text = `A command that looked like a test run failed ${evidence.lastAt ? timeAgo(evidence.lastAt) : ""} after the latest change.`;
     tone = "text-danger";

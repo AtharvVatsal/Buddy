@@ -124,12 +124,12 @@ function PackView({ pack }: { pack: ContextPack }) {
             <li key={item.memoryId} className="space-y-1.5 py-3">
               <div className="flex flex-wrap items-center gap-x-3">
                 <CategoryBadge category={item.category} />
-                {item.status === "outdated" ? <span className="text-[12px] font-medium text-warn">Outdated</span> : null}
+                {item.status === "outdated" ? <span className="text-[12px] font-medium text-signal">Outdated</span> : null}
                 {item.recordedBy ? <span className="text-[12px] text-faint">recorded by {item.recordedBy}</span> : null}
               </div>
               <p className="break-words text-sm font-medium">{item.title}</p>
               <p className="line-clamp-3 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-muted">{item.content}</p>
-              <ul aria-label={`Why “${item.title}” was selected`} className="flex flex-wrap gap-x-4 gap-y-0.5 text-[12px] text-accent-strong">
+              <ul aria-label={`Why “${item.title}” was selected`} className="flex flex-wrap gap-x-4 gap-y-0.5 text-[12px] text-muted">
                 {item.why.map((w) => (
                   <li key={w}>{w}</li>
                 ))}
@@ -158,7 +158,7 @@ function PackView({ pack }: { pack: ContextPack }) {
         {pack.otherRestrictions > 0 ? <li>{plural(pack.otherRestrictions, "other restriction")} exist{pack.otherRestrictions === 1 ? "s" : ""} but didn't look relevant to this task.</li> : null}
         {pack.omitted > 0 ? <li>{plural(pack.omitted, "more relevant note")} left out to keep the context short.</li> : null}
         {pack.unreviewedHidden > 0 ? (
-          <li className="text-warn">
+          <li className="text-signal">
             {plural(pack.unreviewedHidden, "agent suggestion")} {pack.unreviewedHidden === 1 ? "is" : "are"} waiting for your review and {pack.unreviewedHidden === 1 ? "is" : "are"} not included.
           </li>
         ) : null}

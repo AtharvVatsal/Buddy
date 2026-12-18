@@ -21,11 +21,11 @@ export function RepositoryHeader({ git }: { git: OkSummary }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <span className="inline-flex items-center gap-1.5 rounded-control border border-line-strong bg-raised px-2.5 py-1 font-mono text-[13px]">
-        <GitBranch className="size-3.5 text-accent" />
+        <GitBranch className="size-3.5 text-muted" />
         {git.branch ?? "Detached HEAD"}
       </span>
-      <span className={cn("inline-flex items-center gap-2 text-sm", changes ? "text-warn" : "text-teal")}>
-        <span className={cn("size-1.5 rounded-full", changes ? "bg-warn" : "bg-teal")} />
+      <span className={cn("inline-flex items-center gap-2 text-sm", changes ? "text-signal" : "text-ok")}>
+        <span className={cn("size-1.5 rounded-full", changes ? "bg-signal" : "bg-ok")} />
         {changes ?? "Working tree clean"}
       </span>
     </div>
@@ -43,7 +43,7 @@ export function CommitRail({ commits }: { commits: GitCommit[] }) {
             aria-hidden
             className={cn(
               "relative z-10 mt-[5px] size-[15px] shrink-0 rounded-full border-2 bg-canvas",
-              i === 0 ? "border-accent shadow-[0_0_0_4px_var(--color-accent-soft)]" : "border-line-strong",
+              i === 0 ? "border-fg" : "border-line-strong",
             )}
           />
           <div className="min-w-0 flex-1">

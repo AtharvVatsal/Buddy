@@ -45,7 +45,7 @@ function SessionsContent({ projectId }: { projectId: string }) {
       <PageHeader title="Sessions" description="What coding agents did in this project, from the activity they report." />
       <div className="px-6 py-6 lg:px-10">
         {paused ? (
-          <p role="status" className="mb-6 max-w-2xl rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn">
+          <p role="status" className="mb-6 max-w-2xl rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-[13px] text-signal">
             Recording is paused, so new agent activity is being ignored.{" "}
             <Link to="/settings" className="underline underline-offset-2">
               Turn it back on in Settings
@@ -105,7 +105,7 @@ function NoSessions({ projectId }: { projectId: string }) {
       title="No sessions recorded yet"
       action={
         connected ? undefined : (
-          <Link to="/integrations" className="inline-flex h-9 items-center rounded-control bg-accent px-4 text-sm font-medium text-canvas transition-colors hover:bg-accent-strong">
+          <Link to="/integrations" className="inline-flex h-9 items-center rounded-control bg-primary px-4 text-sm font-medium text-canvas transition-colors hover:bg-primary-strong">
             Connect Claude Code
           </Link>
         )

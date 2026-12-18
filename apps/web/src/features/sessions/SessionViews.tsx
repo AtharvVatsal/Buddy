@@ -21,7 +21,7 @@ export function StateDot({ state }: { state: SessionSummary["state"] }) {
   return (
     <span
       aria-hidden
-      className={cn("inline-block size-2 shrink-0 rounded-full", state === "active" && "bg-teal shadow-[0_0_0_3px_var(--color-teal-soft)]", state === "quiet" && "bg-warn", state === "ended" && "bg-faint")}
+      className={cn("inline-block size-2 shrink-0 rounded-full", state === "active" && "bg-ok shadow-[0_0_0_3px_var(--color-ok-soft)]", state === "quiet" && "bg-signal", state === "ended" && "bg-faint")}
     />
   );
 }
@@ -45,7 +45,7 @@ export function SessionList({ sessions, selectedId, onSelect }: { sessions: Sess
               <span className="flex items-center gap-2.5">
                 <StateDot state={s.state} />
                 <span className="text-[14px] font-medium">{agentName(s.agent)}</span>
-                <span className={cn("text-[12px]", s.state === "active" ? "font-medium text-teal" : "text-faint")}>{STATE_LABEL[s.state]}</span>
+                <span className={cn("text-[12px]", s.state === "active" ? "font-medium text-ok" : "text-faint")}>{STATE_LABEL[s.state]}</span>
               </span>
               <span className="mt-1 block text-[13px] text-muted">
                 Started <time dateTime={s.startedAt} title={new Date(s.startedAt).toLocaleString()}>{timeAgo(s.startedAt)}</time>
@@ -56,8 +56,8 @@ export function SessionList({ sessions, selectedId, onSelect }: { sessions: Sess
                 <span>{plural(s.counts.toolCalls, "tool call")}</span>
                 <span>{plural(s.counts.filesChanged, "file")} changed</span>
                 {s.counts.failures > 0 ? <span className="text-danger">{plural(s.counts.failures, "problem")}</span> : null}
-                {test ? <span className={test.tone === "good" ? "text-teal" : "text-danger"}>{test.text}</span> : null}
-                {s.touchedSensitive ? <span className="inline-flex items-center gap-1 text-warn"><ShieldAlert className="size-3" aria-hidden /> secrets-looking file touched</span> : null}
+                {test ? <span className={test.tone === "good" ? "text-ok" : "text-danger"}>{test.text}</span> : null}
+                {s.touchedSensitive ? <span className="inline-flex items-center gap-1 text-signal"><ShieldAlert className="size-3" aria-hidden /> secrets-looking file touched</span> : null}
               </span>
             </button>
           </li>
@@ -67,7 +67,7 @@ export function SessionList({ sessions, selectedId, onSelect }: { sessions: Sess
   );
 }
 
-const TONE_CLASS: Record<Tone, string> = { normal: "text-fg/90", bad: "text-danger", warn: "text-warn", muted: "text-faint" };
+const TONE_CLASS: Record<Tone, string> = { normal: "text-fg/90", bad: "text-danger", warn: "text-signal", muted: "text-faint" };
 
 function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -141,7 +141,7 @@ function GivenContext({ detail }: { detail: SessionDetail }) {
               {d.notes.length > 0 ? (
                 <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
                   {d.notes.map((n) => (
-                    <Link key={n.id} to={`/memory?m=${n.id}`} className="text-accent-strong underline-offset-2 hover:underline">
+                    <Link key={n.id} to={`/memory?m=${n.id}`} className="text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
                       {n.title}
                     </Link>
                   ))}
@@ -171,7 +171,7 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
           <h2 id="session-title" className="text-xl font-semibold tracking-tight">
             {agentName(s.agent)} session
           </h2>
-          <span className={cn("text-[13px]", s.state === "active" ? "font-medium text-teal" : "text-faint")}>{STATE_LABEL[s.state]}</span>
+          <span className={cn("text-[13px]", s.state === "active" ? "font-medium text-ok" : "text-faint")}>{STATE_LABEL[s.state]}</span>
         </div>
         <p className="mt-1 text-sm text-muted">
           Started {new Date(s.startedAt).toLocaleString()} · {s.state === "ended" ? "lasted" : "active for"} {formatDuration(s.durationSeconds)}
@@ -195,7 +195,7 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
       </dl>
 
       <div className="space-y-1.5 text-[13px]">
-        <p className={cn(test ? (test.tone === "good" ? "text-teal" : test.tone === "bad" ? "text-danger" : "text-muted") : "text-muted")}>
+        <p className={cn(test ? (test.tone === "good" ? "text-ok" : test.tone === "bad" ? "text-danger" : "text-muted") : "text-muted")}>
           {test ? test.text : "No test command was observed."}
           {s.counts.testsRun > 0 ? (
             <span className="text-faint">
@@ -210,7 +210,7 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
           </p>
         ) : null}
         {s.touchedSensitive ? (
-          <p className="flex items-center gap-1.5 text-warn">
+          <p className="flex items-center gap-1.5 text-signal">
             <AlertTriangle className="size-3.5" aria-hidden /> The agent touched a file whose name looks like it holds secrets. Buddy kept the fact, not the file name.
           </p>
         ) : null}
@@ -227,10 +227,10 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
           <ul className="mt-1.5 space-y-1">
             {detail.suggestedMemories.map((m) => (
               <li key={m.id} className="text-[13.5px]">
-                <Link to={`/memory?m=${m.id}`} className="text-accent-strong underline-offset-2 hover:underline">
+                <Link to={`/memory?m=${m.id}`} className="text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
                   {m.title}
                 </Link>
-                <span className={cn("ml-2 text-[12px]", m.verified ? "text-teal" : "text-warn")}>{m.verified ? "approved" : "waiting for your review"}</span>
+                <span className={cn("ml-2 text-[12px]", m.verified ? "text-ok" : "text-signal")}>{m.verified ? "approved" : "waiting for your review"}</span>
               </li>
             ))}
           </ul>
@@ -245,7 +245,7 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
             </button>
           ))}
         </div>
-        {detail.truncated ? <p className="mb-2 text-[13px] text-warn">This session is long, so only the most recent events are shown.</p> : null}
+        {detail.truncated ? <p className="mb-2 text-[13px] text-signal">This session is long, so only the most recent events are shown.</p> : null}
         <Timeline events={detail.events} filter={filter} />
       </div>
     </article>

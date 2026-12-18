@@ -55,10 +55,10 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <CategoryBadge category={m.category} />
           {m.status !== "active" ? (
-            <span className={m.status === "outdated" ? "text-[12px] font-medium text-warn" : "text-[12px] font-medium text-faint"}>{STATUS_LABEL[m.status]}</span>
+            <span className={m.status === "outdated" ? "text-[12px] font-medium text-signal" : "text-[12px] font-medium text-faint"}>{STATUS_LABEL[m.status]}</span>
           ) : null}
           {m.pinned ? (
-            <span className="inline-flex items-center gap-1 text-[12px] font-medium text-accent-strong">
+            <span className="inline-flex items-center gap-1 text-[12px] font-medium text-fg">
               <Pin className="size-3" aria-hidden /> Pinned
             </span>
           ) : null}
@@ -69,10 +69,10 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
       </header>
 
       {!m.verified ? (
-        <div role="status" className="flex items-start gap-3 rounded-control border border-warn/30 bg-warn-soft px-3.5 py-3 text-[13px]">
-          <Clock className="mt-0.5 size-4 shrink-0 text-warn" />
+        <div role="status" className="flex items-start gap-3 rounded-control border border-signal/30 bg-signal-soft px-3.5 py-3 text-[13px]">
+          <Clock className="mt-0.5 size-4 shrink-0 text-signal" />
           <div className="flex-1">
-            <p className="font-medium text-warn">Needs your review</p>
+            <p className="font-medium text-signal">Needs your review</p>
             <p className="mt-0.5 text-muted">An agent suggested this. Check it before you rely on it.</p>
           </div>
           <Button size="sm" onClick={() => patch({ verified: true })} disabled={update.isPending}>
@@ -82,10 +82,10 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
       ) : null}
 
       {m.missingFiles.length > 0 && m.status === "active" ? (
-        <div role="status" className="flex items-start gap-3 rounded-control border border-warn/30 bg-warn-soft px-3.5 py-3 text-[13px]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" />
+        <div role="status" className="flex items-start gap-3 rounded-control border border-signal/30 bg-signal-soft px-3.5 py-3 text-[13px]">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-signal" />
           <div className="flex-1">
-            <p className="font-medium text-warn">This memory may be out of date</p>
+            <p className="font-medium text-signal">This memory may be out of date</p>
             <p className="mt-0.5 text-muted">
               {m.missingFiles.length === 1 ? "A file it refers to is" : `${m.missingFiles.length} files it refers to are`} not in the latest index.
             </p>
@@ -117,8 +117,8 @@ export function MemoryDetail({ projectId, memory: m, onEdit, onDeleted }: Props)
               const missing = m.missingFiles.includes(f);
               return (
                 <li key={f} className="flex items-center gap-2 font-mono text-[13px]">
-                  <span className={missing ? "text-warn line-through decoration-warn/50" : "text-fg/90"}>{f}</span>
-                  {missing ? <span className="font-sans text-xs text-warn">not in the index</span> : null}
+                  <span className={missing ? "text-signal line-through decoration-signal/50" : "text-fg/90"}>{f}</span>
+                  {missing ? <span className="font-sans text-xs text-signal">not in the index</span> : null}
                 </li>
               );
             })}

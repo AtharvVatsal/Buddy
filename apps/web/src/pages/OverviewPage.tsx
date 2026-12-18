@@ -43,9 +43,9 @@ export function OverviewPage() {
 
 function MissingFolderBanner() {
   return (
-    <div role="alert" className="flex items-start gap-3 border-b border-warn/25 bg-warn-soft px-6 py-3 text-sm lg:px-10">
-      <FolderX className="mt-0.5 size-4 shrink-0 text-warn" />
-      <p className="text-warn">
+    <div role="alert" className="flex items-start gap-3 border-b border-signal/25 bg-signal-soft px-6 py-3 text-sm lg:px-10">
+      <FolderX className="mt-0.5 size-4 shrink-0 text-signal" />
+      <p className="text-signal">
         This folder can no longer be found. It may have been moved or deleted. Restore it, or remove this project and add it again from its new location.
       </p>
     </div>

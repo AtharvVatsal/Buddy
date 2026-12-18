@@ -80,7 +80,7 @@ function Body({ projectId, onDone }: { projectId: string; onDone: () => void }) 
     <div className="space-y-4">
       <p className="text-[12px] text-faint">Looked in {looked}.</p>
       {notes.map((s) => (
-        <p key={s.path} className="text-[12px] text-warn">
+        <p key={s.path} className="text-[12px] text-signal">
           {s.path}: skipped — {s.note}.
         </p>
       ))}

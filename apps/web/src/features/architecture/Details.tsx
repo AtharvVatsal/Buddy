@@ -135,7 +135,7 @@ function Component({
   const out = d.edges.filter((e) => e.from === id);
   const into = d.edges.filter((e) => e.to === id);
   const fileButton = (path: string) => (
-    <button type="button" onClick={() => onOpenFile(path)} className="text-left font-mono text-[12px] text-accent-strong underline-offset-2 [overflow-wrap:anywhere] hover:underline">
+    <button type="button" onClick={() => onOpenFile(path)} className="text-left font-mono text-[12px] text-fg underline decoration-faint hover:decoration-fg underline-offset-2 [overflow-wrap:anywhere]">
       {path}
     </button>
   );
@@ -148,14 +148,14 @@ function Component({
       ) : (
         <ul aria-label={title} className="mt-1.5 space-y-3">
           {edges.map((e) => (
-            <li key={`${e.from}>${e.to}`} className={cn("border-l-2 pl-3", e.origin === "detected" ? "border-teal/70" : "border-dashed border-line-strong")}>
+            <li key={`${e.from}>${e.to}`} className={cn("border-l-2 pl-3", e.origin === "detected" ? "border-ok/70" : "border-dashed border-line-strong")}>
               <div className="flex flex-wrap items-baseline gap-x-2">
                 <button type="button" onClick={() => onSelect(other(e))} className="font-medium text-fg underline-offset-2 hover:underline">
                   {label.get(other(e))}
                 </button>
                 {e.label ? <span className="text-muted">{e.label}</span> : null}
               </div>
-              <p className={cn("text-[12px]", e.origin === "detected" ? "text-teal" : "text-faint")}>{originText(e)}</p>
+              <p className={cn("text-[12px]", e.origin === "detected" ? "text-ok" : "text-faint")}>{originText(e)}</p>
               {e.evidence.length > 0 ? (
                 <ul className="mt-1.5 space-y-1.5 text-[12px] text-faint">
                   {e.evidence.map((x) => (
@@ -196,7 +196,7 @@ function Component({
               type="button"
               aria-label={`Open the code of ${n.label}`}
               onClick={() => onOpenCode(n)}
-              className="inline-flex h-7 items-center gap-1.5 rounded-control border border-line-strong bg-raised px-2.5 text-[12.5px] font-medium text-fg transition-colors hover:border-accent hover:text-accent-strong"
+              className="inline-flex h-7 items-center gap-1.5 rounded-control border border-line-strong bg-raised px-2.5 text-[12.5px] font-medium text-fg transition-colors hover:border-faint hover:text-fg"
             >
               <FileCode2 className="size-3.5" />
               Open the code
@@ -207,7 +207,7 @@ function Component({
               type="button"
               aria-label={`Go inside ${n.label}`}
               onClick={() => onOpen(n)}
-              className="inline-flex h-7 items-center gap-1 rounded-control border border-line-strong bg-raised px-2.5 text-[12.5px] font-medium text-fg transition-colors hover:border-accent hover:text-accent-strong"
+              className="inline-flex h-7 items-center gap-1 rounded-control border border-line-strong bg-raised px-2.5 text-[12.5px] font-medium text-fg transition-colors hover:border-faint hover:text-fg"
             >
               Go inside
               <ChevronRight className="size-3.5" />

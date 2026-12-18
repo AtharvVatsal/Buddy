@@ -18,7 +18,7 @@ export function State({ icon: Icon, title, children, action, tone = "neutral", c
       <span
         className={cn(
           "grid size-10 place-items-center rounded-panel border",
-          tone === "danger" ? "border-danger/30 bg-danger-soft text-danger" : "border-line-strong bg-raised text-accent-strong",
+          tone === "danger" ? "border-danger/30 bg-danger-soft text-danger" : "border-line-strong bg-raised text-muted",
         )}
       >
         <Icon className="size-5" strokeWidth={1.6} />

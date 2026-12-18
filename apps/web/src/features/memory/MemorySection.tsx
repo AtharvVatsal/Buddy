@@ -57,14 +57,14 @@ export function MemorySection({ project }: { project: Project }) {
               <span className="font-medium tabular-nums text-fg">{active}</span> active
               {outdated > 0 ? (
                 <>
-                  , <span className="font-medium tabular-nums text-warn">{outdated}</span> outdated
+                  , <span className="font-medium tabular-nums text-signal">{outdated}</span> outdated
                 </>
               ) : null}
               {summary.data!.pinned > 0 ? <>, {summary.data!.pinned} pinned</> : null}
             </p>
             {summary.data!.unreviewed > 0 ? (
               <p className="mt-2 text-sm">
-                <Link to="/memory?review=1" className="font-medium text-warn underline-offset-2 hover:underline">
+                <Link to="/memory?review=1" className="font-medium text-signal underline-offset-2 hover:underline">
                   {summary.data!.unreviewed === 1 ? "1 suggested note needs" : `${summary.data!.unreviewed} suggested notes need`} your review
                 </Link>
               </p>

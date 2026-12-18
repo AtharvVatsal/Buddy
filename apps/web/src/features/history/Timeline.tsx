@@ -66,7 +66,7 @@ export function Timeline({
   return (
     <div>
       {hiddenCount > 0 && !selectedIsHidden ? (
-        <button type="button" onClick={() => setEarlier(true)} className="mb-3 ml-7 text-[13px] text-accent-strong hover:underline">
+        <button type="button" onClick={() => setEarlier(true)} className="mb-3 ml-7 text-[13px] text-fg underline decoration-faint hover:decoration-fg">
           {`Show ${hiddenCount} earlier milestone candidates`}
         </button>
       ) : null}
@@ -122,19 +122,19 @@ function Stretch({
     <>
       <li ref={ref} className="relative pb-5 pl-7">
         <span aria-hidden className="absolute bottom-0 left-[7px] top-2 w-px bg-line-strong" />
-        <span aria-hidden className={cn("absolute left-[3px] top-[7px] size-[9px] rounded-full border-2", selected ? "border-accent bg-accent" : m.ongoing ? "border-teal bg-canvas" : "border-faint bg-canvas")} />
+        <span aria-hidden className={cn("absolute left-[3px] top-[7px] size-[9px] rounded-full border-2", selected ? "border-accent bg-accent" : m.ongoing ? "border-ok bg-canvas" : "border-faint bg-canvas")} />
         <div className={cn("-ml-2 rounded-panel px-2 py-1.5 transition-colors", selected && "bg-accent-soft ring-1 ring-accent/40")}>
           <button
             type="button"
             aria-pressed={selected}
             aria-label={`#${m.index}, ${when}, ${plural(m.commits, "commit")}${m.ongoing ? ", ongoing" : ""}`}
             onClick={onSelect}
-            className="flex w-full flex-wrap items-baseline gap-x-2 text-left text-sm hover:text-accent-strong"
+            className="flex w-full flex-wrap items-baseline gap-x-2 text-left text-sm hover:text-fg"
           >
             <span className="font-mono text-[12px] text-faint">{`#${m.index}`}</span>
             <span className="font-medium">{when}</span>
             <span className="text-muted">{plural(m.commits, "commit")}</span>
-            {m.ongoing ? <span className="rounded-full border border-teal/40 px-1.5 text-[11px] leading-4 text-teal">ongoing</span> : null}
+            {m.ongoing ? <span className="rounded-full border border-ok/40 px-1.5 text-[11px] leading-4 text-ok">ongoing</span> : null}
           </button>
 
           {m.modules.length > 0 ? (
@@ -168,8 +168,8 @@ function Stretch({
           </div>
 
           {cited > 0 ? (
-            <p className="mt-2 inline-flex items-center gap-1.5 text-[12px] text-accent-strong">
-              <span aria-hidden className="size-1.5 rounded-full bg-accent" />
+            <p className="mt-2 inline-flex items-center gap-1.5 text-[12px] text-muted">
+              <span aria-hidden className="size-1.5 rounded-full bg-muted" />
               {`Cited by ${plural(cited, "claim")}`}
             </p>
           ) : null}
@@ -179,7 +179,7 @@ function Stretch({
       {ends.length > 0 ? (
         <li className="relative pb-5 pl-7">
           <span aria-hidden className="absolute bottom-0 left-[7px] top-0 w-px bg-line-strong" />
-          <Tag aria-hidden className="absolute left-0 top-0.5 size-[15px] rounded bg-canvas p-0.5 text-warn" />
+          <Tag aria-hidden className="absolute left-0 top-0.5 size-[15px] rounded bg-canvas p-0.5 text-signal" />
           {ends.map((e) => (
             <p key={e} className="text-[12px] text-fg/90">
               {e}
@@ -233,7 +233,7 @@ function Now({ projectId, branches, mainBranch }: { projectId: string; branches:
               {changes > 0 ? (
                 <>
                   {" · "}
-                  <Link to="/changes" className="text-accent-strong underline underline-offset-2">
+                  <Link to="/changes" className="text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
                     what they could affect
                   </Link>
                 </>

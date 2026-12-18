@@ -178,7 +178,7 @@ function NoDiagram({ state: s, projectId, missing, onShowStructure }: { state: A
         action={
           <div className="flex flex-wrap gap-2">
             {/Settings/.test(s.blocked) ? (
-              <Link to="/settings" className="inline-flex h-8 items-center rounded-control bg-accent px-3 text-[13px] font-medium text-canvas hover:bg-accent-strong">
+              <Link to="/settings" className="inline-flex h-8 items-center rounded-control bg-primary px-3 text-[13px] font-medium text-canvas hover:bg-primary-strong">
                 Open Settings
               </Link>
             ) : null}
@@ -235,7 +235,7 @@ function DrawFromFiles({ scope, place, projectId }: { scope: string; place: stri
     );
   return (
     <p role="status" className="flex items-center gap-2.5 rounded-panel border border-line bg-surface px-4 py-3 text-sm text-muted">
-      <Loader2 className="size-4 shrink-0 animate-spin text-accent-strong" />
+      <Loader2 className="size-4 shrink-0 animate-spin text-muted" />
       Drawing the files in {scope}/ and the imports between them.
     </p>
   );
@@ -244,7 +244,7 @@ function DrawFromFiles({ scope, place, projectId }: { scope: string; place: stri
 function Generating({ startedAt }: { startedAt: string }) {
   return (
     <p role="status" className="flex items-start gap-2.5 rounded-panel border border-line bg-surface px-4 py-3 text-sm text-muted">
-      <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-accent-strong" />
+      <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-muted" />
       <span>
         Making the diagram, started {timeAgo(startedAt)}. A model on this computer can take a few minutes; you can leave this page and come back.
       </span>
@@ -323,7 +323,7 @@ function Legend({ comparing }: { comparing: boolean }) {
     <div className="flex flex-col gap-1 rounded-control border border-line bg-surface/90 px-2.5 py-1.5 text-[11.5px] text-muted">
       <span className="flex items-center gap-2">
         <svg aria-hidden width="22" height="6">
-          <line x1="0" y1="3" x2="22" y2="3" stroke="var(--color-teal)" strokeWidth="2" />
+          <line x1="0" y1="3" x2="22" y2="3" stroke="var(--color-ok)" strokeWidth="2" />
         </svg>
         Imports found in the code
       </span>
@@ -337,13 +337,13 @@ function Legend({ comparing }: { comparing: boolean }) {
         <>
           <span className="flex items-center gap-2">
             <svg aria-hidden width="22" height="10">
-              <rect x="1" y="1" width="20" height="8" rx="2" fill="none" stroke="var(--color-teal)" strokeWidth="1.6" />
+              <rect x="1" y="1" width="20" height="8" rx="2" fill="none" stroke="var(--color-ok)" strokeWidth="1.6" />
             </svg>
             Added since the older diagram
           </span>
           <span className="flex items-center gap-2">
             <svg aria-hidden width="22" height="10">
-              <rect x="1" y="1" width="20" height="8" rx="2" fill="none" stroke="var(--color-warn)" strokeWidth="1.6" />
+              <rect x="1" y="1" width="20" height="8" rx="2" fill="none" stroke="var(--color-signal)" strokeWidth="1.6" />
             </svg>
             Renamed
           </span>
@@ -467,7 +467,7 @@ function Exports({ diagram, projectName, layout }: { diagram: ArchitectureDiagra
           setCopied(true);
         })}
       >
-        {copied ? <Check className="size-3.5 text-teal" /> : <Copy className="size-3.5" />}
+        {copied ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />}
         {copied ? "Copied" : "Copy Mermaid"}
       </Button>
       <Button size="sm" variant="ghost" onClick={run(async () => download(new Blob([await standaloneSvg(diagram, layout)], { type: "image/svg+xml" }), exportName(projectName, "svg")))}>
@@ -596,8 +596,8 @@ function WithDiagram({
         </div>
       ) : null}
       {compareWith !== null ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-panel border border-accent/30 bg-accent-soft px-4 py-2.5 text-sm">
-          <GitCompareArrows aria-hidden className="size-4 shrink-0 text-accent-strong" />
+        <div className="flex flex-wrap items-center gap-3 rounded-panel border border-line-strong bg-surface px-4 py-2.5 text-sm">
+          <GitCompareArrows aria-hidden className="size-4 shrink-0 text-muted" />
           <span>Comparing with the diagram made {comparedMade ? timeAgo(comparedMade) : "earlier"}.</span>
           {comparison.isPending ? (
             <span role="status" className="flex items-center gap-1.5 text-muted">
@@ -617,7 +617,7 @@ function WithDiagram({
       {s.generating ? <Generating startedAt={s.generating.startedAt} /> : null}
       {s.failure && !s.generating ? <Failure message={s.failure.message} again /> : null}
       {diagram.stale ? (
-        <p className="flex items-start gap-2.5 rounded-panel border border-warn/30 bg-warn-soft px-4 py-3 text-sm text-warn">
+        <p className="flex items-start gap-2.5 rounded-panel border border-signal/30 bg-signal-soft px-4 py-3 text-sm text-signal">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" />
           <span>
             Out of date: {diagram.stale} {s.drawnBy === "buddy" ? "Draw it again to match the code." : "Make a new diagram to match the code."}

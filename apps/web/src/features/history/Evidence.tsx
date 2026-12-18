@@ -17,7 +17,7 @@ export function EvidenceDialog({ projectId, evidence, milestones, onClose }: { p
       {evidence?.type === "doc" ? <DocEvidence projectId={projectId} path={evidence.path} blob={evidence.blobSha} /> : null}
       {evidence?.type === "note" ? (
         <DialogContent title="A note">
-          <Link to={`/memory?m=${evidence.memoryId}`} className="text-sm text-accent-strong underline underline-offset-2">
+          <Link to={`/memory?m=${evidence.memoryId}`} className="text-sm text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
             Open the note in Memory
           </Link>
         </DialogContent>
@@ -52,7 +52,7 @@ function CommitEvidence({ projectId, sha }: { projectId: string; sha: string }) 
     );
   return (
     <DialogContent wide title={d.commit.subject} description={`${d.commit.person ?? "Unknown author"} · ${timeAgo(d.commit.authoredAt)} · ${sha.slice(0, 12)}`}>
-      {!d.commit.reachable ? <p className="mb-3 text-[13px] text-warn">No branch or tag reaches this commit any more.</p> : null}
+      {!d.commit.reachable ? <p className="mb-3 text-[13px] text-signal">No branch or tag reaches this commit any more.</p> : null}
       {d.commit.body ? <p className="whitespace-pre-wrap text-sm leading-relaxed">{d.commit.body}</p> : <p className="text-sm text-muted">The message has no body.</p>}
       <h4 className="mt-4 text-[13px] font-medium">{`Files (${d.files.length})`}</h4>
       <ul className="mt-1 max-h-48 overflow-y-auto font-mono text-[12px] text-muted">

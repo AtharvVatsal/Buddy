@@ -36,7 +36,7 @@ function Section({ title, children }: { title: React.ReactNode; children: React.
 export function Profile({ projectId, path, label, description, byModel, onOpenFile }: Props) {
   const q = useComponentProfile(projectId, path);
   const file = (p: string) => (
-    <button type="button" onClick={() => onOpenFile(p)} className="text-left font-mono text-[12px] text-accent-strong underline-offset-2 [overflow-wrap:anywhere] hover:underline">
+    <button type="button" onClick={() => onOpenFile(p)} className="text-left font-mono text-[12px] text-fg underline decoration-faint hover:decoration-fg underline-offset-2 [overflow-wrap:anywhere]">
       {p}
     </button>
   );
@@ -154,7 +154,7 @@ function Facts({ p, file }: { p: ComponentProfile; file: (path: string) => React
         {!p.recent.collected ? (
           <p className="text-muted">
             History hasn't been collected for this project.{" "}
-            <Link to="/history" className="text-accent-strong underline-offset-2 hover:underline">
+            <Link to="/history" className="text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
               Open History
             </Link>
           </p>
@@ -177,7 +177,7 @@ function Facts({ p, file }: { p: ComponentProfile; file: (path: string) => React
                 <p className="text-fg">{n.title}</p>
                 <p className="flex flex-wrap items-center gap-x-2.5 text-[12px] text-faint">
                   <CategoryBadge category={n.category} />
-                  {n.status === "outdated" ? <span className="text-warn">Marked out of date</span> : null}
+                  {n.status === "outdated" ? <span className="text-signal">Marked out of date</span> : null}
                   <span>{n.reviewed ? "Reviewed" : "Not reviewed yet"}</span>
                 </p>
               </li>

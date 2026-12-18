@@ -15,7 +15,7 @@ export function ProjectSwitcher() {
         aria-label={`Project: ${project?.name ?? "none"}. Switch project`}
         className="group flex h-11 w-full items-center gap-2.5 rounded-control border border-line bg-surface px-2.5 text-left transition-colors hover:border-line-strong hover:bg-raised data-[state=open]:border-line-strong"
       >
-        <FolderGit2 className="size-4 shrink-0 text-accent" strokeWidth={1.7} />
+        <FolderGit2 className="size-4 shrink-0 text-muted" strokeWidth={1.7} />
         <span className="hidden min-w-0 flex-1 lg:block">
           <span className="block truncate text-[13px] font-medium leading-tight">{project?.name}</span>
           <span className="block truncate text-[11px] leading-tight text-faint">
@@ -41,7 +41,7 @@ export function ProjectSwitcher() {
                 <span className="block truncate font-medium">{p.name}</span>
                 <span className="block truncate font-mono text-[11px] text-faint">{p.rootPath}</span>
               </span>
-              {p.id === project?.id ? <Check className="size-4 shrink-0 text-accent" /> : null}
+              {p.id === project?.id ? <Check className="size-4 shrink-0 text-fg" /> : null}
             </Menu.Item>
           ))}
           <Menu.Separator className="my-1.5 h-px bg-line" />

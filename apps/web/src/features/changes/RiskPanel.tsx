@@ -2,8 +2,8 @@ import type { RiskAssessment } from "@buddy/shared";
 import { cn } from "@/lib/cn";
 
 const LEVEL: Record<RiskAssessment["level"], { label: string; text: string; bar: string }> = {
-  low: { label: "Low attention", text: "text-teal", bar: "bg-teal" },
-  moderate: { label: "Moderate attention", text: "text-warn", bar: "bg-warn" },
+  low: { label: "Low attention", text: "text-ok", bar: "bg-ok" },
+  moderate: { label: "Moderate attention", text: "text-signal", bar: "bg-signal" },
   high: { label: "High attention", text: "text-danger", bar: "bg-danger" },
 };
 
@@ -64,7 +64,7 @@ export function RiskPanel({ risk }: { risk: RiskAssessment }) {
 
       {quiet.length > 0 ? (
         <details className="mt-4">
-          <summary className="cursor-pointer text-[13px] text-accent-strong">Checked, nothing found ({quiet.length})</summary>
+          <summary className="cursor-pointer text-[13px] text-fg underline decoration-faint hover:decoration-fg">Checked, nothing found ({quiet.length})</summary>
           <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[13px] text-muted">
             {quiet.map((f) => (
               <li key={f.id}>{f.label}</li>

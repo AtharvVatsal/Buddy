@@ -75,7 +75,7 @@ function Body({ projectId, agent, mode, initialScope }: { projectId: string; age
             {preview.data.warnings.length > 0 ? (
               <ul className="space-y-1.5">
                 {preview.data.warnings.map((w) => (
-                  <li key={w} className="flex gap-2 rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn">
+                  <li key={w} className="flex gap-2 rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-[13px] text-signal">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                     <span>{w}</span>
                   </li>
@@ -83,7 +83,7 @@ function Body({ projectId, agent, mode, initialScope }: { projectId: string; age
               </ul>
             ) : null}
             {preview.data.afterwards.length > 0 ? (
-              <div className="rounded-control border border-accent/40 bg-accent-soft px-3 py-2 text-[13px]">
+              <div className="rounded-control border border-signal/40 bg-signal-soft px-3 py-2 text-[13px]">
                 <p className="font-medium">After connecting, you still need to:</p>
                 <ul className="mt-1 list-disc space-y-0.5 pl-5">
                   {preview.data.afterwards.map((a) => (
@@ -144,7 +144,7 @@ function StepView({ step }: { step: PlanStep }) {
       ) : null}
       {step.after ? (
         <details className="mt-2">
-          <summary className="cursor-pointer text-[13px] text-accent-strong">Show exactly what will be written</summary>
+          <summary className="cursor-pointer text-[13px] text-fg underline decoration-faint hover:decoration-fg">Show exactly what will be written</summary>
           <pre className="mt-2 max-h-56 overflow-auto rounded-control bg-canvas p-3 font-mono text-[12px] leading-relaxed text-muted">{step.after}</pre>
         </details>
       ) : null}
@@ -155,7 +155,7 @@ function StepView({ step }: { step: PlanStep }) {
 function Result({ result, mode, name }: { result: ConnectResult; mode: "connect" | "disconnect"; name: string }) {
   return (
     <div className="space-y-4" aria-live="polite">
-      <p className={cn("text-sm font-medium", result.ok ? "text-teal" : "text-warn")}>
+      <p className={cn("text-sm font-medium", result.ok ? "text-ok" : "text-signal")}>
         {result.ok ? (mode === "connect" ? `${name} is connected.` : `${name} is disconnected.`) : mode === "connect" ? "Connected, with problems." : "Disconnected, with problems."}
       </p>
 
@@ -172,7 +172,7 @@ function Result({ result, mode, name }: { result: ConnectResult; mode: "connect"
       </ul>
 
       {result.afterwards.length > 0 ? (
-        <div className="rounded-control border border-accent/40 bg-accent-soft px-3 py-2 text-[13px]">
+        <div className="rounded-control border border-signal/40 bg-signal-soft px-3 py-2 text-[13px]">
           <p className="font-medium">One more thing:</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             {result.afterwards.map((a) => (
@@ -208,7 +208,7 @@ function Line({ ok, text, label }: { ok: boolean; text: string; label?: string }
   const Icon = ok ? CheckCircle2 : XCircle;
   return (
     <li className="flex items-start gap-2 text-[13px]">
-      <Icon className={cn("mt-0.5 size-4 shrink-0", ok ? "text-teal" : "text-danger")} aria-label={ok ? "Succeeded" : "Failed"} />
+      <Icon className={cn("mt-0.5 size-4 shrink-0", ok ? "text-ok" : "text-danger")} aria-label={ok ? "Succeeded" : "Failed"} />
       <span className={ok ? "text-fg/90" : "text-danger"}>
         {label ? <span className="font-medium">{label}: </span> : null}
         {text}

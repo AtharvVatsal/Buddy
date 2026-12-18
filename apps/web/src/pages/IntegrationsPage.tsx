@@ -21,7 +21,7 @@ const HOOK_TEXT: Record<HooksState, { text: string; tone: "good" | "warn" | "bad
   unreadable: { text: "The settings file can't be read, so Buddy won't touch it", tone: "bad" },
 };
 
-const TONE = { good: "text-teal", warn: "text-warn", bad: "text-danger", muted: "text-muted" } as const;
+const TONE = { good: "text-ok", warn: "text-signal", bad: "text-danger", muted: "text-muted" } as const;
 
 /** The three states from the spec: installed, connected, and actually working right now. */
 function headline(s: IntegrationStatus, agent: AgentUi): { text: string; tone: keyof typeof TONE } {
@@ -100,7 +100,7 @@ function AgentCard({ projectId, agent, divider = false }: { projectId: string; a
         <>
           <dl className="mt-5 divide-y divide-line/70 border-y border-line/70 text-sm">
             <Row label={`${agent.name} command`}>
-              {s.installed ? <span>Found</span> : <span className="text-warn">Not found on this computer. Hooks can still be set up; the MCP server needs it.</span>}
+              {s.installed ? <span>Found</span> : <span className="text-signal">Not found on this computer. Hooks can still be set up; the MCP server needs it.</span>}
             </Row>
             <Row label="Activity hooks">
               <HooksLine label="This project" state={s.hooks.project.state} />
@@ -108,8 +108,8 @@ function AgentCard({ projectId, agent, divider = false }: { projectId: string; a
               {agent.hooksNote && s.overall !== "not_connected" ? <p className="pt-1 text-[13px] text-muted">{agent.hooksNote}</p> : null}
             </Row>
             <Row label="MCP server">
-              {s.mcp.state === "connected" ? <span className="text-teal">Connected{scopeText(s.mcp.scope)}</span> : null}
-              {s.mcp.state === "registered" ? <span className="text-teal">Registered{scopeText(s.mcp.scope)}. {agent.name} starts it when a session begins.</span> : null}
+              {s.mcp.state === "connected" ? <span className="text-ok">Connected{scopeText(s.mcp.scope)}</span> : null}
+              {s.mcp.state === "registered" ? <span className="text-ok">Registered{scopeText(s.mcp.scope)}. {agent.name} starts it when a session begins.</span> : null}
               {s.mcp.state === "failed" ? <span className="text-danger">{[agent.mcpFailedPrefix, s.mcp.detail].filter(Boolean).join(": ") || `Registered, but ${agent.name} couldn't use it`}</span> : null}
               {s.mcp.state === "missing" ? <span className="text-muted">Not registered</span> : null}
               {s.mcp.state === "unknown" ? <span className="text-muted">{s.mcp.detail ?? "Couldn't check"}</span> : null}
@@ -117,8 +117,8 @@ function AgentCard({ projectId, agent, divider = false }: { projectId: string; a
             <Row label="Latest session">
               {s.lastSession ? (
                 <span>
-                  {s.lastSession.state === "active" ? <span className="font-medium text-teal">Working now</span> : <>Last active {timeAgo(s.lastSession.lastEventAt)}</>}{" "}
-                  <Link to="/sessions" className="text-accent-strong underline-offset-2 hover:underline">
+                  {s.lastSession.state === "active" ? <span className="font-medium text-ok">Working now</span> : <>Last active {timeAgo(s.lastSession.lastEventAt)}</>}{" "}
+                  <Link to="/sessions" className="text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
                     View sessions
                   </Link>
                 </span>
@@ -189,7 +189,7 @@ function VerifyResult({ v, name }: { v: Verification; name: string }) {
         ["Hooks", v.hooks],
         ["MCP server", v.mcp],
       ].map(([label, r]) => (
-        <li key={label as string} className={(r as Verification["hooks"]).ok ? "text-teal" : "text-danger"}>
+        <li key={label as string} className={(r as Verification["hooks"]).ok ? "text-ok" : "text-danger"}>
           <span className="font-medium">{label as string}: </span>
           {(r as Verification["hooks"]).message}
         </li>

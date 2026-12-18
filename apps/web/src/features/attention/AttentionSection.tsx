@@ -17,7 +17,7 @@ export function useAttention(projectId: string) {
 
 const TONE = {
   danger: { label: "Failed", className: "text-danger", icon: CircleAlert },
-  warn: { label: "Worth a look", className: "text-warn", icon: AlertTriangle },
+  warn: { label: "Worth a look", className: "text-signal", icon: AlertTriangle },
 } as const;
 
 /** Overview: one list of what needs the developer, gathered from the other pages. */
@@ -53,13 +53,13 @@ export function AttentionSection({ project }: { project: Project }) {
               </ul>
             ) : unavailable.length === 0 ? (
               <p className="flex items-start gap-2 text-sm text-muted">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-teal" />
+                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" />
                 <span>
                   <span className="text-fg">Nothing needs your attention.</span> Buddy checked recorded test runs, sensitive files, uncommitted changes, notes awaiting review and notes about missing files.
                 </span>
               </p>
             ) : null}
-            {unavailable.length > 0 ? <p className="mt-2 text-[13px] text-warn">Couldn't check: {unavailable.join(", ")}. Items from there may be missing.</p> : null}
+            {unavailable.length > 0 ? <p className="mt-2 text-[13px] text-signal">Couldn't check: {unavailable.join(", ")}. Items from there may be missing.</p> : null}
           </>
         )}
       </div>
@@ -85,7 +85,7 @@ function Row({ item }: { item: AttentionItem }) {
             {item.evidence.map((e, i) => (
               <li key={i} className="min-w-0 truncate text-muted">
                 {e.to ? (
-                  <Link to={e.to} className="underline-offset-2 transition-colors hover:text-accent-strong hover:underline">
+                  <Link to={e.to} className="underline-offset-2 transition-colors hover:text-fg hover:underline">
                     {e.text}
                   </Link>
                 ) : (
@@ -96,7 +96,7 @@ function Row({ item }: { item: AttentionItem }) {
           </ul>
         ) : null}
       </div>
-      <Link to={item.action.to} className="shrink-0 self-start text-[13px] font-medium text-accent-strong underline-offset-2 hover:underline">
+      <Link to={item.action.to} className="shrink-0 self-start text-[13px] font-medium text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
         {item.action.label}
       </Link>
     </li>

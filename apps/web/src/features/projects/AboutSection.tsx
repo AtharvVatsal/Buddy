@@ -157,7 +157,7 @@ function BriefingPreview({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-3">
       {!data.enabled ? (
-        <p role="status" className="rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn">
+        <p role="status" className="rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-[13px] text-signal">
           Briefings are switched off in Settings, so agents get nothing at session start. This is what they would get.
         </p>
       ) : null}

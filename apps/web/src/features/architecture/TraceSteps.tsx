@@ -15,7 +15,7 @@ export function TraceSteps({ trace: t, diagram, onOpenFile, onSelect, onClose }:
   const labels = new Map(diagram.nodes.map((n) => [n.id, n.label]));
   const label = (id: string) => labels.get(id) ?? id;
   const fileButton = (path: string) => (
-    <button type="button" onClick={() => onOpenFile(path)} className="text-left font-mono text-[12px] text-accent-strong underline-offset-2 [overflow-wrap:anywhere] hover:underline">
+    <button type="button" onClick={() => onOpenFile(path)} className="text-left font-mono text-[12px] text-fg underline decoration-faint hover:decoration-fg underline-offset-2 [overflow-wrap:anywhere]">
       {path}
     </button>
   );
@@ -39,7 +39,7 @@ export function TraceSteps({ trace: t, diagram, onOpenFile, onSelect, onClose }:
       </div>
 
       {t.stale ? (
-        <p className="flex items-start gap-2 rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[12px] text-warn">
+        <p className="flex items-start gap-2 rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-[12px] text-signal">
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
           <span>{t.stale}</span>
         </p>
@@ -52,9 +52,9 @@ export function TraceSteps({ trace: t, diagram, onOpenFile, onSelect, onClose }:
           <p className="text-[12px] text-faint">What happens at each step is in the model's words; whether the code shows it is Buddy's check.</p>
           <ol aria-label="Steps" className="space-y-3">
             {t.steps.map((s, i) => (
-              <li key={i} className={cn("border-l-2 pl-3", s.origin === "detected" ? "border-teal/70" : s.origin === "inside" ? "border-line-strong" : "border-dashed border-line-strong")}>
+              <li key={i} className={cn("border-l-2 pl-3", s.origin === "detected" ? "border-ok/70" : s.origin === "inside" ? "border-line-strong" : "border-dashed border-line-strong")}>
                 <div className="flex flex-wrap items-baseline gap-x-1.5">
-                  <span className="font-mono text-[12px] text-accent-strong">{i + 1}.</span>
+                  <span className="font-mono text-[12px] text-faint">{i + 1}.</span>
                   {end(s.from)}
                   {s.from !== s.to ? (
                     <>
@@ -64,7 +64,7 @@ export function TraceSteps({ trace: t, diagram, onOpenFile, onSelect, onClose }:
                   ) : null}
                 </div>
                 <p className="text-muted">{s.what}</p>
-                <p data-origin className={cn("text-[12px]", s.origin === "detected" ? "text-teal" : s.reverse ? "text-warn" : "text-faint")}>
+                <p data-origin className={cn("text-[12px]", s.origin === "detected" ? "text-ok" : s.reverse ? "text-signal" : "text-faint")}>
                   {originWords(s, label)}
                 </p>
                 {s.evidence.length > 0 ? (

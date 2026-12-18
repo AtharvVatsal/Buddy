@@ -39,11 +39,6 @@
   --color-ok-soft: #9fd39a1c;
   --color-danger: #ff8a5c;
   --color-danger-soft: #ff8a5c1c;
-  /* Old names, kept until every use is mapped by meaning (removed in the next step). */
-  --color-warn: #ffdf4f;
-  --color-warn-soft: #ffdf4f1a;
-  --color-teal: #9fd39a;
-  --color-teal-soft: #9fd39a1c;
 
   /* Categorical series (language bar). Fills only; every segment is also labelled in text. */
   --color-chart-1: #8e7cff;

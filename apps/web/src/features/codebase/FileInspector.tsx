@@ -48,7 +48,7 @@ function Body({ projectId, path }: { projectId: string; path: string }) {
         {f.lines !== null ? `, ${plural(f.lines, "line")}` : ""}
         {f.isTest ? ", a test file" : ""}
       </p>
-      {note ? <p className="rounded-control border border-warn/30 bg-warn-soft px-3 py-2 text-[13px] text-warn">{note}</p> : null}
+      {note ? <p className="rounded-control border border-signal/30 bg-signal-soft px-3 py-2 text-[13px] text-signal">{note}</p> : null}
 
       {f.symbols.length > 0 ? (
         <Section title={`Defines (${f.symbols.length})`}>
@@ -84,7 +84,7 @@ function Body({ projectId, path }: { projectId: string; path: string }) {
         <Section title={`Imports Buddy could not match to a file (${broken.length})`}>
           <ul className="space-y-0.5">
             {broken.map((i) => (
-              <li key={`${i.specifier}.${i.line}`} className="flex gap-2 font-mono text-[13px] text-warn">
+              <li key={`${i.specifier}.${i.line}`} className="flex gap-2 font-mono text-[13px] text-signal">
                 {i.specifier}
                 <span className="text-faint">line {i.line}</span>
               </li>
@@ -144,7 +144,7 @@ export function OriginTag({ origin }: { origin: "detected" | "inferred" }) {
   return (
     <span
       title={origin === "detected" ? "Found in the code (an import statement)" : "Guessed from file names; not found in the code"}
-      className={cn("shrink-0 rounded-full border px-1.5 text-[11px]", origin === "detected" ? "border-teal/40 text-teal" : "border-warn/40 text-warn")}
+      className={cn("shrink-0 rounded-full border px-1.5 text-[11px]", origin === "detected" ? "border-ok/40 text-ok" : "border-signal/40 text-signal")}
     >
       {origin}
     </span>

@@ -15,7 +15,7 @@ export function IndexProgress({ run }: { run: IndexRun }) {
   return (
     <div>
       <div className="flex items-center gap-2 text-sm text-muted">
-        <Loader2 className="size-3.5 animate-spin text-accent" aria-hidden />
+        <Loader2 className="size-3.5 animate-spin text-muted" aria-hidden />
         <span>{label}</span>
       </div>
       <div
@@ -27,7 +27,7 @@ export function IndexProgress({ run }: { run: IndexRun }) {
         className="mt-2.5 h-1.5 w-full max-w-md overflow-hidden rounded-full bg-raised"
       >
         <div
-          className={determinate ? "h-full rounded-full bg-accent transition-[width] duration-300" : "h-full w-1/3 animate-shimmer rounded-full bg-accent"}
+          className={determinate ? "h-full rounded-full bg-muted transition-[width] duration-300" : "h-full w-1/3 animate-shimmer rounded-full bg-muted"}
           style={determinate ? { width: `${pct}%` } : undefined}
         />
       </div>

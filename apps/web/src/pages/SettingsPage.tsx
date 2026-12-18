@@ -211,7 +211,7 @@ function DeleteAll({ projectId, projectName }: { projectId: string; projectName:
         <DialogContent title="Delete all recorded sessions?" description={`Every session Buddy recorded for ${projectName} will be removed, with its timeline. Notes, the code index and your agent connections are not affected.`}>
           {purge.data ? (
             <div className="space-y-4" aria-live="polite">
-              <p className="text-sm text-teal">{purge.data.deletedSessions === 0 ? "There were no sessions to delete." : `Deleted ${plural(purge.data.deletedSessions, "session")}.`}</p>
+              <p className="text-sm text-ok">{purge.data.deletedSessions === 0 ? "There were no sessions to delete." : `Deleted ${plural(purge.data.deletedSessions, "session")}.`}</p>
               <div className="flex justify-end">
                 <DialogClose asChild>
                   <Button variant="primary">Done</Button>
@@ -280,7 +280,7 @@ function Storage() {
                 The backup failed. Check that the disk has space.
               </span>
             ) : backup.data ? (
-              <span role="status" className="text-[13px] text-teal">
+              <span role="status" className="text-[13px] text-ok">
                 Saved {backup.data.name} ({formatBytes(backup.data.sizeBytes)}).
               </span>
             ) : null}
@@ -335,12 +335,12 @@ function Service() {
         ) : (
           <>
             <Row label="Status">
-              <span className="text-teal">Running</span>
+              <span className="text-ok">Running</span>
             </Row>
             <Row label="Version">
               <span className="font-mono text-[13px]">{data.version}</span>
             </Row>
-            <Row label="Database">{data.database === "ok" ? <span className="text-teal">Working</span> : <span className="text-danger">Not responding</span>}</Row>
+            <Row label="Database">{data.database === "ok" ? <span className="text-ok">Working</span> : <span className="text-danger">Not responding</span>}</Row>
             <Row label="Running for">{formatUptime(data.uptimeSeconds)}</Row>
           </>
         )}

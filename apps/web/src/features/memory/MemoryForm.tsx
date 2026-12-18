@@ -190,8 +190,8 @@ function DuplicateHint({
 }) {
   if (matches.length === 0) return null;
   return (
-    <div role="status" className="rounded-control border border-warn/30 bg-warn-soft px-3 py-2.5 text-[13px]">
-      <p className="font-medium text-warn">{exactId ? "You already have a memory with this title" : "Similar memories exist"}</p>
+    <div role="status" className="rounded-control border border-signal/30 bg-signal-soft px-3 py-2.5 text-[13px]">
+      <p className="font-medium text-signal">{exactId ? "You already have a memory with this title" : "Similar memories exist"}</p>
       <ul className="mt-1.5 space-y-1">
         {matches.map(({ memory, exact }) => (
           <li key={memory.id} className="flex items-center justify-between gap-3">
@@ -200,7 +200,7 @@ function DuplicateHint({
               {memory.status !== "active" ? <span className="text-faint"> ({memory.status})</span> : null}
               {exact ? null : <span className="text-faint"> — related</span>}
             </span>
-            <button type="button" onClick={() => onOpen(memory.id)} className="shrink-0 font-medium text-accent-strong underline-offset-2 hover:underline">
+            <button type="button" onClick={() => onOpen(memory.id)} className="shrink-0 font-medium text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
               Open it
             </button>
           </li>

@@ -35,7 +35,7 @@ export function Traces({ projectId, viewId, state, loadError, chosen, onChoose }
     <section aria-labelledby="trace-a-flow" className="space-y-3 rounded-panel border border-line bg-surface p-4">
       <div>
         <h3 id="trace-a-flow" className="flex items-center gap-2 text-sm font-semibold">
-          <Route aria-hidden className="size-4 text-accent-strong" />
+          <Route aria-hidden className="size-4 text-muted" />
           Trace a flow
         </h3>
         <p className="mt-0.5 text-[13px] text-muted">The model names the steps between this diagram's components; Buddy checks each one against the imports.</p>
@@ -68,7 +68,7 @@ export function Traces({ projectId, viewId, state, loadError, chosen, onChoose }
       ) : null}
       {running ? (
         <p role="status" className="flex items-start gap-2 text-[13px] text-muted">
-          <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin text-accent-strong" />
+          <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin text-muted" />
           <span>
             Tracing "{running.question}", started {timeAgo(running.startedAt)}. A model on this computer can take a few minutes.
           </span>

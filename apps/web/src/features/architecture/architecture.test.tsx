@@ -360,8 +360,8 @@ describe("kept diagrams", () => {
     const ghost = canvas.querySelector('[data-node="gone:jobs"]')!;
     expect(ghost).toHaveTextContent("Job queue");
     expect(ghost).not.toHaveAttribute("role");
-    expect(shapeOf(canvas, "store")).toHaveAttribute("stroke", "var(--color-teal)");
-    expect(shapeOf(canvas, "api")).toHaveAttribute("stroke", "var(--color-warn)");
+    expect(shapeOf(canvas, "store")).toHaveAttribute("stroke", "var(--color-ok)");
+    expect(shapeOf(canvas, "api")).toHaveAttribute("stroke", "var(--color-signal)");
     await user.click(screen.getByRole("button", { name: "Stop comparing" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "What changed" })).not.toBeInTheDocument());
     expect(canvas.querySelector('[data-node="gone:jobs"]')).toBeNull();

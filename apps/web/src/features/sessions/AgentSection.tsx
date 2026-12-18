@@ -29,7 +29,7 @@ export function AgentSection({ project }: { project: Project }) {
             <p className="flex items-center gap-2.5 text-sm font-medium">
               <StateDot state={latest.state} />
               {agentName(latest.agent)}
-              <span className={cn("text-[13px] font-normal", latest.state === "active" ? "font-medium text-teal" : "text-muted")}>
+              <span className={cn("text-[13px] font-normal", latest.state === "active" ? "font-medium text-ok" : "text-muted")}>
                 {latest.state === "active" ? "working now" : latest.state === "quiet" ? `quiet since ${timeAgo(latest.lastEventAt)}` : `finished ${timeAgo(latest.endedAt ?? latest.lastEventAt)}`}
               </span>
             </p>
@@ -37,8 +37,8 @@ export function AgentSection({ project }: { project: Project }) {
               {plural(latest.counts.toolCalls, "tool call")}, {plural(latest.counts.filesChanged, "file")} changed, {formatDuration(latest.durationSeconds)}.
               {latest.counts.failures > 0 ? <span className="text-danger"> {plural(latest.counts.failures, "problem")}.</span> : null}
             </p>
-            {test ? <p className={cn("mt-1 text-[13px]", test.tone === "good" ? "text-teal" : test.tone === "bad" ? "text-danger" : "text-muted")}>{test.text}.</p> : null}
-            <Link to={`/sessions?s=${latest.id}`} className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-accent-strong underline-offset-2 hover:underline">
+            {test ? <p className={cn("mt-1 text-[13px]", test.tone === "good" ? "text-ok" : test.tone === "bad" ? "text-danger" : "text-muted")}>{test.text}.</p> : null}
+            <Link to={`/sessions?s=${latest.id}`} className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
               <Activity className="size-3.5" aria-hidden /> Open the timeline
             </Link>
           </div>
@@ -69,10 +69,10 @@ function GivenSummary({ projectId }: { projectId: string }) {
           ? `None in the last ${data.days} days.`
           : `${plural(data.notesGiven, "note")} in ${plural(data.deliveries, "hand-over")} in the last ${data.days} days.`}
         {data.claudeSessions > 0 ? (
-          <span className={cn(without > 0 && "text-warn")}> {without === 0 ? `Every Claude Code session got some.` : `${without} of ${plural(data.claudeSessions, "Claude Code session")} got none.`}</span>
+          <span className={cn(without > 0 && "text-signal")}> {without === 0 ? `Every Claude Code session got some.` : `${without} of ${plural(data.claudeSessions, "Claude Code session")} got none.`}</span>
         ) : null}
       </p>
-      <Link to="/memory?given=never" className="mt-2 inline-flex text-[13px] text-accent-strong underline-offset-2 hover:underline">
+      <Link to="/memory?given=never" className="mt-2 inline-flex text-[13px] text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
         Notes no agent has been given
       </Link>
     </div>

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { SessionDetail } from "@buddy/shared";
+import { useLayout } from "@/store/layout";
 import { connectedCodexStatus, connectedStatus, fakeApi, makeClaudeStatus, makeEvent, makeSession, project, renderApp, toolEvent } from "@/test/fakeApi";
 
 const shell = (category: string, ok: boolean, exitCode: number | null, at: string) =>
@@ -58,6 +59,39 @@ describe("the sessions page", () => {
     expect(rows.some((r) => r.includes("Read a file that looks like it holds secrets"))).toBe(true);
     expect(rows.at(-1)).toContain("Session ended (exited)");
     expect(timeline.textContent).not.toMatch(/prompt text|SENTINEL/);
+  });
+
+  it("shows timeline times as the clock, or as time since the session started, and remembers the choice", async () => {
+    const user = userEvent.setup();
+    withSession();
+    renderApp("/sessions");
+    const timeline = await screen.findByRole("list", { name: "Session timeline" });
+    const times = () => within(screen.getByRole("list", { name: "Session timeline" })).getAllByRole("listitem").map((li) => li.querySelector("time")?.textContent);
+
+    const group = screen.getByRole("group", { name: "Show times as" });
+    expect(within(group).getByRole("button", { name: "Clock" })).toHaveAttribute("aria-pressed", "true");
+    expect(timeline.querySelector("time")?.getAttribute("dateTime")).toBe("2026-10-31T09:00:00.000Z");
+
+    await user.click(within(group).getByRole("button", { name: "Since start" }));
+    expect(times()[0]).toBe("+0:00");
+    expect(times()[3]).toBe("+0:20"); // the failed test run, 20 s in
+    expect(times().at(-1)).toBe("+1:11");
+    expect(useLayout.getState().timelineTimes).toBe("since");
+  });
+
+  it("moves through the session list with the arrow keys", async () => {
+    const user = userEvent.setup();
+    const older = makeSession({ id: "s2", startedAt: "2026-10-30T09:00:00.000Z", counts: { ...makeSession().counts, toolCalls: 3 } });
+    fakeApi([project], {}, [], { sessions: [makeSession(), older], details: { s1: detailOf(), s2: detailOf(older) } });
+    renderApp("/sessions");
+    const list = await screen.findByRole("list", { name: "Sessions" });
+
+    await user.click(within(list).getByText("14 tool calls"));
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(within(list).getByText("3 tool calls").closest("button")).toHaveAttribute("aria-current", "true"));
+    expect(within(list).getByText("3 tool calls").closest("button")).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() => expect(within(list).getByText("14 tool calls").closest("button")).toHaveAttribute("aria-current", "true"));
   });
 
   it("filters the timeline and shows how much is behind each filter", async () => {

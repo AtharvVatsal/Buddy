@@ -9,6 +9,9 @@ interface LayoutState {
   /** The developer's choice; null until they make one. */
   sidebarCollapsed: boolean | null;
   setSidebarCollapsed: (collapsed: boolean) => void;
+  /** How a session's timeline shows times: the clock, or time since the session started. */
+  timelineTimes: "clock" | "since";
+  setTimelineTimes: (times: "clock" | "since") => void;
 }
 
 /** How the frame is arranged: presentation only, kept across page loads. */
@@ -17,6 +20,8 @@ export const useLayout = create<LayoutState>()(
     (set) => ({
       sidebarCollapsed: null,
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
+      timelineTimes: "clock",
+      setTimelineTimes: (times) => set({ timelineTimes: times }),
     }),
     { name: "buddy.layout", storage: safeStorage() },
   ),

@@ -43,10 +43,10 @@ function SessionsContent({ projectId }: { projectId: string }) {
 
   return (
     <>
-      <PageHeader title="Sessions" description="What coding agents did in this project, from the activity they report." className="max-w-[1440px]" />
-      <div className="max-w-[1440px] px-4 pb-16 pt-1 sm:px-6 lg:px-10">
+      <PageHeader title="Sessions" description="What coding agents did in this project, from the activity they report." className="max-w-[1680px]" />
+      <div className="max-w-[1680px] px-4 pb-16 pt-1 sm:px-6 lg:px-10 2xl:px-12">
         {paused ? (
-          <p role="status" className="mb-5 max-w-2xl rounded-panel border border-signal/30 bg-signal-soft px-4 py-2.5 text-meta text-signal">
+          <p role="status" className="mb-6 max-w-2xl rounded-r-panel border-l-2 border-signal bg-signal-soft px-4 py-2.5 text-meta text-signal">
             Recording is paused, so new agent activity is being ignored.{" "}
             <Link to="/settings" className="underline underline-offset-2">
               Turn it back on in Settings
@@ -77,14 +77,14 @@ function SessionsContent({ projectId }: { projectId: string }) {
         ) : list.length === 0 ? (
           <NoSessions projectId={projectId} />
         ) : (
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)] xl:gap-8 2xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
             <div className={cn("min-w-0", requested && "hidden lg:block")}>
               <SessionList sessions={list} selectedId={selectedId} onSelect={select} />
               <p className="mt-3 max-w-sm px-1 text-micro leading-relaxed text-faint">
                 Buddy records which tools ran and which project files they touched. It does not record prompts, commands, output or file contents.
               </p>
             </div>
-            <div className={cn("min-w-0", !requested && "hidden lg:block")}>
+            <div className={cn("min-w-0 lg:border-l lg:border-line lg:pl-8 xl:pl-10", !requested && "hidden lg:block")}>
               <Detail projectId={projectId} sessionId={selectedId} onBack={() => select(null)} onDeleted={() => select(null)} />
             </div>
           </div>
@@ -126,7 +126,7 @@ function Detail({ projectId, sessionId, onBack, onDeleted }: { projectId: string
 
   if (!sessionId) return null;
   return (
-    <div className="rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6 lg:p-7">
+    <div className="max-w-[60rem]">
       <Button variant="ghost" size="sm" className="-ml-2 mb-3 lg:hidden" onClick={onBack}>
         <ArrowLeft className="size-4" /> All sessions
       </Button>

@@ -2,8 +2,10 @@ import { Lead } from "@/components/ui/lead";
 import { AlertTriangle, BookOpen, ShieldAlert, StickyNote } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { DeliveryChannel, SessionDetail, SessionEvent, SessionSummary } from "@buddy/shared";
+import { arrowList } from "@/lib/arrowList";
 import { cn } from "@/lib/cn";
 import { plural, timeAgo } from "@/lib/format";
+import { useLayout } from "@/store/layout";
 import { describeEvent, matchesFilter, type Filter, type Tone } from "./describe";
 
 export function formatDuration(seconds: number): string {
@@ -35,14 +37,20 @@ export function testOutcome(s: SessionSummary): { text: string; tone: "good" | "
 
 export function SessionList({ sessions, selectedId, onSelect }: { sessions: SessionSummary[]; selectedId: string | null; onSelect: (id: string) => void }) {
   return (
-    <ul aria-label="Sessions" className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+    <ul aria-label="Sessions" onKeyDown={arrowList(onSelect)} className="divide-y divide-line overflow-hidden rounded-panel bg-surface">
       {sessions.map((s) => {
         const selected = s.id === selectedId;
         const test = testOutcome(s);
         return (
           <li key={s.id}>
-            <button type="button" aria-current={selected ? "true" : undefined} onClick={() => onSelect(s.id)} className={cn("relative block w-full px-4 py-3.5 text-left transition-colors duration-[120ms]", selected ? "bg-accent-soft" : "hover:bg-raised")}>
-              {selected ? <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-accent" /> : null}
+            <button
+              type="button"
+              data-row={s.id}
+              aria-current={selected ? "true" : undefined}
+              onClick={() => onSelect(s.id)}
+              className={cn("relative block w-full px-4 py-3.5 text-left transition-colors duration-[120ms]", selected ? "bg-accent-soft" : "hover:bg-raised focus-visible:bg-raised")}
+            >
+              {selected ? <span aria-hidden className="absolute inset-y-0 left-0 w-[2px] bg-accent" /> : null}
               <span className="flex items-center gap-2.5">
                 <StateDot state={s.state} />
                 <span className="text-ui font-semibold">{agentName(s.agent)}</span>
@@ -74,7 +82,18 @@ function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
+/** Time since the first event shown in the session, as +m:ss (or +h:mm:ss past an hour). */
+export function sinceStart(iso: string, startIso: string): string {
+  const total = Math.max(0, Math.round((Date.parse(iso) - Date.parse(startIso)) / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, "0");
+  return h > 0 ? `+${h}:${String(m).padStart(2, "0")}:${s}` : `+${m}:${s}`;
+}
+
 export function Timeline({ events, filter }: { events: SessionEvent[]; filter: Filter }) {
+  const times = useLayout((s) => s.timelineTimes);
+  const start = events[0]?.at;
   const shown = events.filter((e) => matchesFilter(e, filter));
   if (shown.length === 0) return <p className="py-6 text-ui text-muted">Nothing in this session matches that filter.</p>;
   return (
@@ -85,8 +104,8 @@ export function Timeline({ events, filter }: { events: SessionEvent[]; filter: F
         const Icon = v.icon;
         return (
           <li key={e.seq} className={cn("group relative flex items-start gap-3 rounded-control py-1.5 transition-colors hover:bg-raised/50", v.marker && "py-2.5")}>
-            <time dateTime={e.at} className="w-[84px] shrink-0 whitespace-nowrap pt-[3px] text-right font-mono text-micro tabular-nums text-faint">
-              {clock(e.at)}
+            <time dateTime={e.at} title={new Date(e.at).toLocaleString()} className="w-[84px] shrink-0 whitespace-nowrap pt-[3px] text-right font-mono text-micro tabular-nums text-faint">
+              {times === "since" && start ? sinceStart(e.at, start) : clock(e.at)}
             </time>
             <span className={cn("relative z-10 mt-[1px] grid size-[22px] shrink-0 place-items-center rounded-full border border-line-strong bg-surface", TONE_CLASS[v.tone], v.tone === "bad" && "border-danger/50 bg-danger-soft", v.tone === "warn" && "border-signal/45 bg-signal-soft")}>
               <Icon className="size-[13px]" strokeWidth={1.8} aria-hidden />
@@ -196,7 +215,7 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
 
       <SessionLead session={s} test={test} />
 
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-panel border border-line bg-line sm:grid-cols-5">
+      <dl className="flex flex-wrap gap-x-8 gap-y-3 border-y border-line py-4">
         {[
           ["Tool calls", s.counts.toolCalls],
           ["Files changed", s.counts.filesChanged],
@@ -204,9 +223,9 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
           ["Commands", s.counts.commands],
           ["Problems", s.counts.failures],
         ].map(([label, value]) => (
-          <div key={label as string} className="bg-canvas/60 px-4 py-3">
-            <dd className={cn("text-[22px] font-semibold leading-none tracking-[-0.02em] tabular-nums", label === "Problems" && (value as number) > 0 && "text-danger")}>{value}</dd>
-            <dt className="mt-1.5 text-meta text-muted">{label}</dt>
+          <div key={label as string} className="flex flex-row-reverse items-baseline justify-end gap-1.5">
+            <dt className="text-meta text-muted">{label}</dt>
+            <dd className={cn("text-lead font-semibold tabular-nums", label === "Problems" && (value as number) > 0 && "text-danger")}>{value}</dd>
           </div>
         ))}
       </dl>
@@ -255,19 +274,48 @@ export function SessionPanel({ detail, filter, onFilter }: { detail: SessionDeta
       ) : null}
 
       <div className="border-t border-line pt-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-section font-semibold">Timeline</h3>
-        <div role="group" aria-label="Filter the timeline" className="inline-flex h-9 items-center rounded-control border border-line bg-canvas/60 p-0.5">
-          {FILTERS.map((f) => (
-            <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => onFilter(f.id)} className={cn("h-full rounded-[4px] px-3 text-meta font-medium transition-colors duration-[120ms]", filter === f.id ? "bg-raised text-fg shadow-panel" : "text-muted hover:text-fg")}>
-              {f.label} <span className="tabular-nums text-faint">{count(f.id)}</span>
-            </button>
-          ))}
-        </div>
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <h3 className="mr-auto text-section font-semibold">Timeline</h3>
+          <div role="group" aria-label="Filter the timeline" className="inline-flex h-8 items-center rounded-control border border-line bg-canvas p-0.5">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={filter === f.id}
+                onClick={() => onFilter(f.id)}
+                className={cn("h-full rounded-[4px] px-2.5 text-meta font-medium transition-colors duration-[120ms]", filter === f.id ? "bg-raised text-fg" : "text-muted hover:text-fg")}
+              >
+                {f.label} <span className="tabular-nums text-faint">{count(f.id)}</span>
+              </button>
+            ))}
+          </div>
+          <TimesToggle />
         </div>
         {detail.truncated ? <p className="mb-2 text-meta text-signal">This session is long, so only the most recent events are shown.</p> : null}
         <Timeline events={detail.events} filter={filter} />
       </div>
     </article>
+  );
+}
+
+/** Clock time or time since the start: kept in the browser, like the sidebar, because it is only how times read. */
+function TimesToggle() {
+  const times = useLayout((s) => s.timelineTimes);
+  const set = useLayout((s) => s.setTimelineTimes);
+  const option = (id: "clock" | "since", label: string) => (
+    <button
+      type="button"
+      aria-pressed={times === id}
+      onClick={() => set(id)}
+      className={cn("h-full rounded-[4px] px-2.5 text-meta font-medium transition-colors duration-[120ms]", times === id ? "bg-raised text-fg" : "text-muted hover:text-fg")}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div role="group" aria-label="Show times as" className="inline-flex h-8 items-center rounded-control border border-line bg-canvas p-0.5">
+      {option("clock", "Clock")}
+      {option("since", "Since start")}
+    </div>
   );
 }

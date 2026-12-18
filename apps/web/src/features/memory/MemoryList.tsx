@@ -1,6 +1,6 @@
 import { AlertTriangle, Pin } from "lucide-react";
 import type { Memory } from "@buddy/shared";
-import type { KeyboardEvent } from "react";
+import { arrowList } from "@/lib/arrowList";
 import { cn } from "@/lib/cn";
 import { timeAgo } from "@/lib/format";
 import { CategoryBadge } from "./CategoryBadge";
@@ -25,25 +25,15 @@ function missingLabel(gone: number, renamed: number): string {
  * from the keyboard without reaching for the pointer; the selection is the `?m=` in the address, as before.
  */
 export function MemoryList({ memories, selectedId, onSelect }: Props) {
-  const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-memory]"));
-    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    if (at === -1) return;
-    e.preventDefault();
-    const next = buttons[Math.min(buttons.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))]!;
-    next.focus();
-    onSelect(next.dataset.memory!);
-  };
   return (
-    <ul aria-label="Memories" onKeyDown={onKeyDown} className="divide-y divide-line overflow-hidden rounded-panel bg-surface">
+    <ul aria-label="Memories" onKeyDown={arrowList(onSelect)} className="divide-y divide-line overflow-hidden rounded-panel bg-surface">
       {memories.map((m) => {
         const selected = m.id === selectedId;
         return (
           <li key={m.id}>
             <button
               type="button"
-              data-memory={m.id}
+              data-row={m.id}
               aria-current={selected ? "true" : undefined}
               onClick={() => onSelect(m.id)}
               className={cn(

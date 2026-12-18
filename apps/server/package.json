@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "eval": "tsx eval/evaluate.ts",
-    "eval:score": "tsx eval/score.ts"
+    "eval:score": "tsx eval/score.ts",
+    "bench": "vitest run test/benchmark.test.ts"
   },
   "dependencies": {
     "@buddy/database": "workspace:*",

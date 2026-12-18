@@ -7,7 +7,8 @@ import { keyFileExists, readKeyFile, removeKeyFile, writeKeyFile } from "./model
 import { checkCapabilities, OpenAiCompatibleProvider, type ModelProvider } from "./openai-compatible";
 
 const KEY = "model_provider";
-const DEFAULT_TIMEOUT_SECONDS = 120; // a small local model on a CPU can take a while
+// a 7B model on a CPU took up to about three minutes to explain a project in the answer-quality evaluation
+const DEFAULT_TIMEOUT_SECONDS = 300;
 // local servers such as Ollama run models with a window of a few thousand tokens unless configured otherwise, and may
 // drop what doesn't fit without saying so: assume a small window until the developer says more
 const DEFAULT_CONTEXT_TOKENS = 4_096;

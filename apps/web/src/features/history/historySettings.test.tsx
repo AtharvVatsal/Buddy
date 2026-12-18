@@ -34,6 +34,21 @@ describe("AI reasoning settings", () => {
     expect(r.getByText(/another machine/)).toBeInTheDocument();
   });
 
+  it("say what model size gives usable answers, and warn when the name shows a smaller one", async () => {
+    const user = userEvent.setup();
+    open({ model: { ...makeFakeHistory().model, model: "mistral:latest" } });
+    const r = await reasoning();
+    expect(await r.findByText("Use a model of about 7B parameters or more. On a computer without a graphics card, each answer then takes a minute or two.")).toBeInTheDocument();
+    expect(r.queryByRole("note")).toBeNull();
+    const model = r.getByRole("combobox", { name: "Model" });
+    await user.clear(model);
+    await user.type(model, "qwen2.5:1.5b");
+    expect(r.getByRole("note")).toHaveTextContent("qwen2.5:1.5b looks like a 1.5B model. In Buddy's tests, models that small made up reasons and labelled guesses as documented; a 7B model was right far more often.");
+    await user.clear(model);
+    await user.type(model, "llama3.1:8b");
+    expect(r.queryByRole("note")).toBeNull();
+  });
+
   it("save the endpoint and model, and never show the API key again", async () => {
     const user = userEvent.setup();
     const api = open();

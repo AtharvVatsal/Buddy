@@ -20,7 +20,7 @@ const put = (payload: unknown) => t.call({ method: "PUT", url: "/api/model-provi
 describe("the model provider settings", () => {
   it("start switched off, with nothing chosen", async () => {
     t = await createTestApp();
-    expect(await get()).toEqual({ enabled: false, endpoint: null, model: null, timeoutSeconds: 120, contextTokens: 4096, keySet: false, outputMode: null, checkedAt: null });
+    expect(await get()).toEqual({ enabled: false, endpoint: null, model: null, timeoutSeconds: 300, contextTokens: 4096, keySet: false, outputMode: null, checkedAt: null });
   });
 
   it("keep the endpoint and model, and only switch on once both are chosen", async () => {

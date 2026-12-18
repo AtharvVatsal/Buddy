@@ -108,9 +108,11 @@ function ModelForm({ s }: { s: ModelSettings }) {
         <p className="text-[12px] leading-relaxed text-faint">An address that speaks the OpenAI-compatible chat API: a local server such as Ollama or LM Studio, or a cloud service.</p>
         <label className="block text-[13px] font-medium">
           Model
-          <input className={cn(input, "mt-1 font-mono text-[13px]")} list="model-choices" value={model} onChange={(e) => setModel(e.target.value)} placeholder="qwen2.5:1.5b" spellCheck={false} />
+          <input className={cn(input, "mt-1 font-mono text-[13px]")} list="model-choices" value={model} onChange={(e) => setModel(e.target.value)} placeholder="mistral:latest" spellCheck={false} />
           <datalist id="model-choices">{check.data?.models?.map((m) => <option key={m} value={m} />)}</datalist>
         </label>
+        <p className="text-[12px] leading-relaxed text-faint">Use a model of about 7B parameters or more. On a computer without a graphics card, each answer then takes a minute or two.</p>
+        <SmallModelNote model={model.trim()} />
         <label className="block text-[13px] font-medium" htmlFor="api-key">
           API key
         </label>
@@ -167,6 +169,23 @@ function ModelForm({ s }: { s: ModelSettings }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** The size a model's name gives, in billions of parameters ("qwen2.5:1.5b" → 1.5), or null when it doesn't say. */
+export function modelSize(name: string): number | null {
+  const m = /(?:^|[^0-9.])(\d+(?:\.\d+)?)b(?![a-z0-9])/i.exec(name);
+  return m ? Number(m[1]) : null;
+}
+
+/** The answer-quality evaluation: below about 7B, models invented reasons and labelled guesses as documented. */
+function SmallModelNote({ model }: { model: string }) {
+  const size = modelSize(model);
+  if (size === null || size >= 7) return null;
+  return (
+    <p role="note" className="text-[12px] leading-relaxed text-warn">
+      {`${model} looks like a ${size}B model. In Buddy's tests, models that small made up reasons and labelled guesses as documented; a 7B model was right far more often.`}
+    </p>
   );
 }
 

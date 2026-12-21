@@ -12,14 +12,14 @@ export function Toggle({ on, labelledBy, describedBy, disabled, onChange }: { on
       disabled={disabled}
       onClick={() => onChange(!on)}
       className={cn(
-        "relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-colors duration-[160ms] disabled:opacity-60",
-        on ? "border-accent bg-accent" : "border-edge bg-raised hover:border-faint",
+        "relative mt-0.5 h-[22px] w-[38px] shrink-0 rounded-full border transition-colors duration-[140ms] disabled:opacity-60",
+        on ? "border-accent bg-accent" : "border-edge bg-line-strong hover:border-faint",
       )}
     >
       <span
         className={cn(
-          "absolute top-[2px] size-[18px] rounded-full transition-[left,background-color] duration-[160ms] ease-(--ease-out)",
-          on ? "left-[21px] bg-accent-ink" : "left-[2px] bg-muted",
+          "absolute top-[2px] size-4 rounded-full transition-[left,background-color] duration-[140ms] ease-(--ease-out)",
+          on ? "left-[18px] bg-accent-ink" : "left-[2px] bg-fg",
         )}
       />
     </button>

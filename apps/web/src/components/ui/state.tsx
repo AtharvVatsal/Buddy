@@ -25,8 +25,8 @@ export function State({ icon: Icon, title, children, action, tone = "neutral", c
         <Icon className="size-[18px]" strokeWidth={1.7} />
       </span>
       <div>
-        <h2 className="text-section font-semibold tracking-[-0.005em]">{title}</h2>
-        {children ? <div className="mt-1 text-ui leading-relaxed text-muted">{children}</div> : null}
+        <h2 className="text-lead font-bold">{title}</h2>
+        {children ? <div className="mt-1.5 text-body text-muted">{children}</div> : null}
       </div>
       {action}
     </div>

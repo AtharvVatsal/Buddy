@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 /** The project's first letter, as a small mark that tells projects apart in the switcher. */
 function Monogram({ name, className }: { name: string; className?: string }) {
   return (
-    <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-[6px] border border-line-strong bg-raised font-bold text-fg", className)}>
+    <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-[7px] border border-line-strong bg-raised font-bold text-fg", className)}>
       {(name.trim()[0] ?? "?").toUpperCase()}
     </span>
   );
@@ -30,7 +30,23 @@ function GitLine({ projectId }: { projectId: string }) {
   );
 }
 
-export function ProjectSwitcher({ collapsed = false }: { collapsed?: boolean }) {
+/** Branch name only, for the top bar; the working-tree state is in the full form and on Overview. */
+function BranchName({ projectId }: { projectId: string }) {
+  const { data } = useProjectGit(projectId);
+  if (!data || data.state !== "ok") return null;
+  return (
+    <span className="flex min-w-0 items-center gap-1 font-mono text-micro text-faint">
+      <GitBranch aria-hidden className="size-3 shrink-0" />
+      <span className="truncate">{data.branch ?? "Detached HEAD"}</span>
+    </span>
+  );
+}
+
+/**
+ * The project you're in, and the way to another. `bar`: the name and branch in the top bar. `full`: name, path and
+ * working-tree state, in the navigation sheet.
+ */
+export function ProjectSwitcher({ variant = "bar" }: { variant?: "bar" | "full" }) {
   const { project, projects } = useCurrentProject();
   const select = useSelection((s) => s.selectProject);
   const openAdd = useUi((s) => s.setAddProjectOpen);
@@ -39,19 +55,23 @@ export function ProjectSwitcher({ collapsed = false }: { collapsed?: boolean }) 
     <Menu.Root>
       <Menu.Trigger
         aria-label={`Project: ${project?.name ?? "none"}. Switch project`}
-        title={collapsed ? project?.name : undefined}
+        title={variant === "bar" ? project?.rootPath : undefined}
         className={cn(
-          "group w-full rounded-panel border text-left transition-colors duration-[120ms] data-[state=open]:border-line-strong data-[state=open]:bg-surface",
-          collapsed ? "grid place-items-center border-transparent p-1.5 hover:bg-surface" : "border-transparent px-2.5 py-2 hover:bg-surface",
+          "group min-w-0 rounded-control text-left transition-colors duration-[140ms] hover:bg-surface data-[state=open]:bg-surface",
+          variant === "bar" ? "flex h-[34px] max-w-full items-center gap-2 px-2.5" : "block w-full rounded-row px-2.5 py-2",
         )}
       >
-        {collapsed ? (
-          <Monogram name={project?.name ?? "?"} className="size-8 text-ui" />
+        {variant === "bar" ? (
+          <>
+            <span className="min-w-0 truncate text-ui font-[650]">{project?.name}</span>
+            <span className="hidden min-w-0 max-w-[14ch] roomy:block">{project ? <BranchName projectId={project.id} /> : null}</span>
+            <ChevronsUpDown aria-hidden className="size-3.5 shrink-0 text-faint group-hover:text-muted" />
+          </>
         ) : (
           <>
             <span className="flex items-center gap-2.5">
-              <Monogram name={project?.name ?? "?"} className="size-6 text-micro" />
-              <span className="min-w-0 flex-1 truncate text-ui font-semibold">{project?.name}</span>
+              <Monogram name={project?.name ?? "?"} className="size-7 text-ui" />
+              <span className="min-w-0 flex-1 truncate text-section font-semibold">{project?.name}</span>
               <ChevronsUpDown aria-hidden className="size-3.5 shrink-0 text-faint group-hover:text-muted" />
             </span>
             <span className="mt-1.5 block truncate font-mono text-micro text-faint" title={project?.rootPath}>
@@ -63,10 +83,10 @@ export function ProjectSwitcher({ collapsed = false }: { collapsed?: boolean }) 
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content
-          side={collapsed ? "right" : "bottom"}
+          side="bottom"
           align="start"
           sideOffset={6}
-          className="z-50 min-w-64 max-w-80 rounded-panel border border-line-strong bg-surface p-1.5 shadow-pop data-[state=open]:animate-[fade-in_120ms_ease-out]"
+          className="z-[70] min-w-64 max-w-80 rounded-panel bg-panel p-1.5 shadow-pop data-[state=open]:animate-[fade-in_120ms_ease-out]"
         >
           <p className="px-2.5 pb-1 pt-1.5 text-micro font-semibold text-faint">Projects</p>
           {projects.map((p) => (

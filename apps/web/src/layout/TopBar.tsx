@@ -4,6 +4,7 @@ import { Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { IntegrationStatus } from "@buddy/shared";
+import { api } from "@/lib/api";
 import { integrationKeys } from "@/features/integrations/queries";
 import { useCurrentProject, useHealth } from "@/features/projects/queries";
 import { cn } from "@/lib/cn";
@@ -19,8 +20,10 @@ const PROJECT_ITEMS = PROJECT_GROUPS.flatMap((g) => g.items);
  */
 function useKnownConnection(projectId: string | undefined): { tone: "ok" | "signal" | "faint"; label: string } | null {
   const key = projectId ?? "";
-  const claude = useQuery<IntegrationStatus>({ queryKey: integrationKeys.status(key, "claude"), enabled: false }).data;
-  const codex = useQuery<IntegrationStatus>({ queryKey: integrationKeys.status(key, "codex"), enabled: false }).data;
+  // read what the Integrations screen already fetched, never fetching here; the query function is the same one, so a
+  // query shared with that screen keeps one that works
+  const claude = useQuery<IntegrationStatus>({ queryKey: integrationKeys.status(key, "claude"), queryFn: () => api.integrationStatus("claude", key), enabled: false }).data;
+  const codex = useQuery<IntegrationStatus>({ queryKey: integrationKeys.status(key, "codex"), queryFn: () => api.integrationStatus("codex", key), enabled: false }).data;
   if (!claude || !codex) return null;
   const states = [claude.overall, codex.overall];
   if (states.includes("connected")) return { tone: "ok", label: "An agent is connected" };

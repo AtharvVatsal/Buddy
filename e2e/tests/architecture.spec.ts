@@ -94,9 +94,13 @@ test("a model proposes the architecture; Buddy checks every arrow against the im
     await expect(page.getByRole("dialog", { name: "src/auth/login.ts" })).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
 
+    // the lens shows only what HTTP API uses and what uses it: the report tool is a step back, on the whole map
+    await expect(diagram.getByRole("button", { name: /^Report tool:/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await diagram.getByRole("button", { name: /^Report tool:/ }).click();
     await expect(details.getByRole("list", { name: "Uses" })).toContainText("Inferred, not in the code");
     await page.screenshot({ path: "test-results/architecture-selected.png", fullPage: true });
+    await page.keyboard.press("Escape");
 
     const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download SVG" }).click()]);
     expect(file.suggestedFilename()).toBe("shop-architecture.svg");

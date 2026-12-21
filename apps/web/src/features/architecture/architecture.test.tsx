@@ -24,7 +24,8 @@ describe("architecture on the Codebase page", () => {
   it("opens on the architecture view, with the files and module map one tab away", async () => {
     const user = userEvent.setup();
     open();
-    const tabs = await screen.findByRole("tablist", { name: "Codebase views" });
+    await diagram();
+    const tabs = screen.getByRole("tablist", { name: "Codebase views" });
     expect(within(tabs).getByRole("tab", { name: "Architecture" })).toHaveAttribute("aria-selected", "true");
     await user.click(within(tabs).getByRole("tab", { name: "Files and structure" }));
     expect(await screen.findByRole("region", { name: /code structure/i })).toBeInTheDocument();
@@ -401,7 +402,7 @@ describe("tracing a flow", () => {
     await user.click(await within(flows()).findByRole("button", { name: "How is an order saved?" }));
 
     expect(within(details()).getByRole("heading", { name: "How is an order saved?" })).toBeInTheDocument();
-    expect(edgeOf(canvas, "api>store").querySelector("path")).toHaveAttribute("stroke", "var(--color-accent-strong)");
+    expect(edgeOf(canvas, "api>store").querySelector("path")).toHaveAttribute("stroke", "var(--color-accent)");
     expect(edgeOf(canvas, "api>store")).toHaveTextContent("2");
     expect(edgeOf(canvas, "web>api")).toHaveTextContent("1");
     expect(edgeOf(canvas, "api>stripe")).toHaveAttribute("opacity", "0.18");
@@ -520,7 +521,7 @@ describe("exploring the diagram", () => {
     expect(within(panel).getByText("Found in the code: 2 imports")).toBeInTheDocument();
     expect(within(panel).getByText(/a fact about the code, not a guess/)).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "api/routes.ts" })).toBeInTheDocument();
-    expect(edgeOf(canvas, "api>store").querySelector("path")).toHaveAttribute("stroke", "var(--color-accent-strong)");
+    expect(edgeOf(canvas, "api>store").querySelector("path")).toHaveAttribute("stroke", "var(--color-accent)");
     expect(edgeOf(canvas, "web>api")).toHaveAttribute("opacity", "0.18");
     expect(canvas.querySelector('[data-node="store"]')).toHaveAttribute("opacity", "1");
     expect(canvas.querySelector('[data-node="stripe"]')).toHaveAttribute("opacity", "0.45");
@@ -560,6 +561,102 @@ describe("exploring the diagram", () => {
     // either end of the arrow can be chosen from here
     await user.click(within(panel).getByRole("button", { name: "Web page" }));
     expect(within(details()).getByRole("heading", { name: "Web page" })).toBeInTheDocument();
+  });
+
+  it("opens a selected component's lens: what uses it and what it uses, the rest put away until Escape", async () => {
+    const user = userEvent.setup();
+    open();
+    const canvas = await diagram();
+    await user.click(within(canvas).getByRole("button", { name: /^Order store/ }));
+    // the lens opens a moment after the click, so the second click of a double-click still lands on the component;
+    // then only Order store and the HTTP API that uses it are left to choose, the rest hidden from sight and the keyboard
+    expect(within(canvas).getAllByRole("button")).toHaveLength(5);
+    await waitFor(() => expect(within(canvas).getAllByRole("button").map((b) => b.getAttribute("aria-label")?.split(":")[0])).toEqual(["HTTP API", "Order store"]));
+    expect(canvas.querySelector('[data-node="stripe"]')).toHaveAttribute("aria-hidden", "true");
+    expect(canvas.querySelector('[data-node="stripe"]')).toHaveAttribute("opacity", "0");
+    expect(within(canvas).getByText("Used by")).toBeInTheDocument();
+    expect(canvas.querySelector('[data-edge="web>api"]')).toBeNull();
+    expect(canvas.querySelector('[data-edge="api>store"]')).toHaveTextContent("saves orders");
+
+    await user.click(within(details()).getByRole("button", { name: "Whole map" }));
+    expect(within(canvas).getByRole("button", { name: /^Stripe:/ })).toBeInTheDocument();
+    await user.click(within(canvas).getByRole("button", { name: /^Order store/ }));
+    await waitFor(() => expect(within(canvas).getAllByRole("button")).toHaveLength(2));
+    await user.keyboard("{Escape}");
+    expect(within(canvas).getAllByRole("button")).toHaveLength(5);
+  });
+
+  it("keeps a component selected when it is clicked again, so a double-click opens it rather than closing the lens", async () => {
+    const user = userEvent.setup();
+    open();
+    const canvas = await diagram();
+    const store = within(canvas).getByRole("button", { name: /^Order store/ });
+    await user.click(store);
+    await user.click(store);
+    expect(store).toHaveAttribute("aria-pressed", "true");
+    expect(within(details()).getByRole("heading", { name: "Order store" })).toBeInTheDocument();
+  });
+
+  it("shows an arrow's first import beside it, the others a click away, and points the arrow out on the canvas", async () => {
+    const user = userEvent.setup();
+    open();
+    const canvas = await diagram();
+    await user.click(within(canvas).getByRole("button", { name: /^HTTP API:/ }));
+    const uses = within(details()).getByRole("list", { name: "Uses" });
+    expect(within(uses).getByRole("button", { name: "api/routes.ts" })).toBeInTheDocument();
+    expect(within(uses).queryByRole("button", { name: "api/server.ts" })).not.toBeInTheDocument();
+    await user.click(within(uses).getByRole("button", { name: "Show 1 more example" }));
+    expect(within(uses).getByRole("button", { name: "api/server.ts" })).toBeInTheDocument();
+
+    await user.hover(within(uses).getByText("Found in the code: 2 imports"));
+    expect(canvas.querySelector('[data-edge="api>store"] path')).toHaveAttribute("stroke", "var(--color-fg)");
+    await user.unhover(within(uses).getByText("Found in the code: 2 imports"));
+    expect(canvas.querySelector('[data-edge="api>store"] path')).toHaveAttribute("stroke", "var(--color-accent)");
+  });
+
+  it("says how many examples Buddy keeps when an arrow has more imports than it shows", async () => {
+    const user = userEvent.setup();
+    const d = makeArchitectureDiagram();
+    const many = { ...d, edges: d.edges.map((e) => (e.from === "api" && e.to === "store" ? { ...e, imports: 9 } : e)) };
+    open(makeFakeArchitecture({ state: architectureState({ diagram: many }) }));
+    await user.click(within(await diagram()).getByRole("button", { name: /^HTTP API:/ }));
+    const uses = within(details()).getByRole("list", { name: "Uses" });
+    await user.click(within(uses).getByRole("button", { name: "Show 1 more example" }));
+    expect(within(uses).getByText("and 7 more imports. Buddy keeps 5 examples per arrow.")).toBeInTheDocument();
+  });
+
+  it("counts what the whole map holds", async () => {
+    open();
+    await diagram();
+    const panel = details();
+    expect(within(panel).getByRole("heading", { name: "The whole map" })).toBeInTheDocument();
+    const counts = within(within(panel).getByRole("list", { name: "On the map" })).getAllByRole("listitem");
+    expect(counts.map((c) => c.textContent)).toEqual(["5 components", "4 arrows", "2 groups"]);
+  });
+
+  it("names each group beside its colour, with how many components it holds, outside systems included", async () => {
+    open();
+    await diagram();
+    const groups = within(within(details()).getByRole("list", { name: "Groups" })).getAllByRole("listitem");
+    expect(groups.map((g) => g.textContent)).toEqual(["Backend2", "Frontend1", "Outside the project1"]);
+  });
+
+  it("goes to the search box with /, and moves between components with the arrow keys", async () => {
+    const user = userEvent.setup();
+    open();
+    const canvas = await diagram();
+    await user.keyboard("/");
+    expect(screen.getByRole("searchbox", { name: "Find a component" })).toHaveFocus();
+    // the first Escape empties the box without touching the diagram
+    await user.keyboard("stor{Escape}");
+    expect(screen.getByRole("searchbox", { name: "Find a component" })).toHaveValue("");
+
+    const buttons = within(canvas).getAllByRole("button");
+    buttons[0]!.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(buttons[1]).toHaveFocus();
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(buttons.at(-1)).toHaveFocus();
   });
 
   it("finds a component by name and selects it", async () => {

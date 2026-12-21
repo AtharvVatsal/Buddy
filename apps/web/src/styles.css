@@ -37,6 +37,8 @@
   --color-scrim: #020708;
   --color-line-strong: #2b4542;
   --color-edge: #64847f;
+  /* An arrow the code shows, on the architecture canvas: quiet, but 3.8:1 on the canvas so it still reads. */
+  --color-wire: #4d7a74;
 
   --color-fg: #e8f0ee;
   --color-muted: #a6bab7;

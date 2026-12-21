@@ -1,34 +1,53 @@
 import { Expand, Maximize, Minus, Plus, Scan } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { READABLE } from "./layout";
 
 const MIN = 0.2;
 const MAX = 3;
 const STEP = 1.2;
 
-interface View {
+export interface View {
   x: number;
   y: number;
   k: number;
 }
 
-const clamp = (k: number) => Math.min(MAX, Math.max(MIN, k));
+/** The parts of the box that panels and controls cover, in the box's pixels: the drawing is fitted inside the rest. */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
 
-/** Room kept free along the bottom for the legend and the zoom controls, which sit over the drawing. */
+/** Room kept free along the bottom for the legend and the zoom controls when nothing else is measured. */
 export const OVERLAY_ROOM = 72;
 const EDGE = 12;
+export const NO_PANELS: Insets = { top: EDGE, right: EDGE, bottom: OVERLAY_ROOM, left: EDGE };
+
+const clamp = (k: number) => Math.min(MAX, Math.max(MIN, k));
+
 /**
  * Parts of the drawing that take their own clicks (components, and the hit lines over arrows). A press on one doesn't
  * start a drag: a drag captures the pointer, and the browser would then give the click to the background instead.
  */
 const OWN_POINTER = "[data-node], [data-hit]";
 
-/** The view that shows the whole drawing in a box, above the controls, never enlarged past its real size. */
-export function fitView(boxW: number, boxH: number, width: number, height: number): View {
+/**
+ * The view that shows the drawing inside the free part of the box, never enlarged past its real size. With `readable`,
+ * it is never shrunk below the scale at which its text reads at 12px either: a drawing too tall for that is fitted
+ * across and shown from its top, one too wide from its top left, and the rest is a pan away.
+ */
+export function fitView(boxW: number, boxH: number, width: number, height: number, insets: Insets = NO_PANELS, { readable = false }: { readable?: boolean } = {}): View {
   if (!boxW || !boxH) return { x: 0, y: 0, k: 1 };
-  const roomH = Math.max(1, boxH - EDGE - OVERLAY_ROOM);
-  const k = clamp(Math.min(1, (boxW - 2 * EDGE) / width, roomH / height));
-  return { k, x: (boxW - width * k) / 2, y: EDGE + (roomH - height * k) / 2 };
+  const fw = Math.max(1, boxW - insets.left - insets.right);
+  const fh = Math.max(1, boxH - insets.top - insets.bottom);
+  const k = clamp(Math.min(1, fw / width, fh / height));
+  if (!readable || k >= READABLE) return { k, x: insets.left + (fw - width * k) / 2, y: insets.top + (fh - height * k) / 2 };
+  const across = Math.min(1, fw / width);
+  const r = across >= READABLE ? across : READABLE;
+  return { k: r, x: insets.left + Math.max(0, (fw - width * r) / 2), y: insets.top };
 }
 
 /** Turns a point of the drawing into a point of the box, under the current pan and zoom. */
@@ -43,7 +62,7 @@ interface Props {
   onFullScreen?: () => void;
   className?: string;
   children: ReactNode;
-  /** Rendered in the bottom-left corner over the drawing. */
+  /** Rendered in the bottom-left corner of the free area, over the drawing. */
   legend?: ReactNode;
   /** Drawn over the drawing in the box's own pixels, placed with `toScreen` (a tooltip). */
   overlay?: (toScreen: ToScreen, boxWidth: number) => ReactNode;
@@ -51,16 +70,52 @@ interface Props {
   focus?: { x: number; y: number; width: number; height: number; key: number } | null;
   /** A simplified copy of the drawing, in its own coordinates, for the map shown while it doesn't all fit. */
   minimap?: ReactNode;
+  /** What panels over the box cover; the drawing is fitted, and the controls placed, inside the rest. */
+  insets?: Insets;
+  /** A new value fits the view to the drawing again, moving there smoothly: a different subject (a selection). */
+  fitKey?: string;
+  /** Fit so that text stays readable (see `fitView`), rather than showing everything however small. */
+  readable?: boolean;
 }
+
+const reducedMotion = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * A pannable, zoomable view of an SVG drawing. Drag the background to move; zoom with the buttons, or with Ctrl/⌘ and
- * the wheel (a plain wheel keeps scrolling the page). Opens fitted to its space, never enlarged past its real size.
+ * the wheel (a plain wheel keeps scrolling the page). Opens fitted to its free space, never enlarged past its real size.
  */
-export function Viewport({ width, height, label, onBackground, onFullScreen, className, children, legend, overlay, focus, minimap }: Props) {
+export function Viewport({ width, height, label, onBackground, onFullScreen, className, children, legend, overlay, focus, minimap, insets = NO_PANELS, fitKey, readable = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
+  const [view, setViewState] = useState<View>({ x: 0, y: 0, k: 1 });
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const motion = useRef<number | null>(null);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+
+  const setView = useCallback((next: View | ((v: View) => View)) => {
+    if (motion.current !== null) cancelAnimationFrame(motion.current);
+    motion.current = null;
+    setViewState(next);
+  }, []);
+
+  /** Moves to a view over 320ms, or at once when motion is reduced or nothing has been shown yet. */
+  const glide = useCallback(
+    (to: View, animate: boolean) => {
+      if (!animate || reducedMotion() || typeof requestAnimationFrame === "undefined") return setView(to);
+      const from = viewRef.current;
+      const t0 = performance.now();
+      if (motion.current !== null) cancelAnimationFrame(motion.current);
+      const step = (t: number) => {
+        const p = Math.min(1, (t - t0) / 320);
+        const e = 1 - Math.pow(1 - p, 3);
+        setViewState({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, k: from.k + (to.k - from.k) * e });
+        motion.current = p < 1 ? requestAnimationFrame(step) : null;
+      };
+      motion.current = requestAnimationFrame(step);
+    },
+    [setView],
+  );
+  useEffect(() => () => void (motion.current !== null && cancelAnimationFrame(motion.current)), []);
 
   // the box's size, for the map's frame; not every environment (tests) can watch it
   useEffect(() => {
@@ -71,55 +126,74 @@ export function Viewport({ width, height, label, onBackground, onFullScreen, cla
     return () => ro.disconnect();
   }, []);
 
-  // bring a chosen part into view, centred, zooming in to at least its real size
-  useEffect(() => {
+  const freeCentre = () => {
     const el = box.current;
-    if (!focus || !el) return;
-    const w = el.clientWidth;
-    const h = el.clientHeight - OVERLAY_ROOM / 2;
-    setView((v) => {
-      const k = clamp(Math.max(v.k, 1));
-      return { k, x: w / 2 - (focus.x + focus.width / 2) * k, y: h / 2 - (focus.y + focus.height / 2) * k };
-    });
-    // only a new key moves the view: the box is read fresh, and a re-render with the same focus leaves the view alone
+    const w = el?.clientWidth ?? 0;
+    const h = el?.clientHeight ?? 0;
+    return { x: insets.left + (w - insets.left - insets.right) / 2, y: insets.top + (h - insets.top - insets.bottom) / 2 };
+  };
+
+  // bring a chosen part into view, centred in the free area, zooming in to at least its real size
+  useEffect(() => {
+    if (!focus || !box.current) return;
+    const c = freeCentre();
+    const k = clamp(Math.max(viewRef.current.k, 1));
+    glide({ k, x: c.x - (focus.x + focus.width / 2) * k, y: c.y - (focus.y + focus.height / 2) * k }, true);
+    // only a new key moves the view: a re-render with the same focus leaves the view alone
   }, [focus?.key]);
 
   const toScreen: ToScreen = (x, y) => ({ x: view.x + x * view.k, y: view.y + y * view.k });
   /** Centres the view on a point of the drawing (from the map). */
   const centreOn = (x: number, y: number) => {
-    const el = box.current;
-    const w = el?.clientWidth ?? 0;
-    const h = el?.clientHeight ?? 0;
-    setView((v) => ({ ...v, x: w / 2 - x * v.k, y: h / 2 - y * v.k }));
+    const c = freeCentre();
+    setView((v) => ({ ...v, x: c.x - x * v.k, y: c.y - y * v.k }));
   };
   // the part of the drawing in view, in its own coordinates; the map shows only while some of it is out of view
-  const seen = { x: -view.x / view.k, y: -view.y / view.k, w: size.w / view.k, h: size.h / view.k };
+  const seen = { x: (insets.left - view.x) / view.k, y: (insets.top - view.y) / view.k, w: (size.w - insets.left - insets.right) / view.k, h: (size.h - insets.top - insets.bottom) / view.k };
   const allInView = seen.x <= 1 && seen.y <= 1 && seen.x + seen.w >= width - 1 && seen.y + seen.h >= height - 1;
   const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
 
-  const fit = useCallback(() => {
-    const el = box.current;
-    setView(fitView(el?.clientWidth ?? 0, el?.clientHeight ?? 0, width, height));
-  }, [width, height]);
+  const fitTo = useCallback(
+    (opts: { readable: boolean; animate: boolean }) => {
+      const el = box.current;
+      glide(fitView(el?.clientWidth ?? 0, el?.clientHeight ?? 0, width, height, insets, { readable: opts.readable }), opts.animate);
+    },
+    [width, height, insets.top, insets.right, insets.bottom, insets.left, glide],
+  );
+  /** The Fit button: everything at once, however small. */
+  const fitAll = () => fitTo({ readable: false, animate: true });
 
-  useLayoutEffect(fit, [fit]);
+  // the first fit happens before paint; a new subject (fitKey) moves there smoothly
+  const shown = useRef(false);
+  useLayoutEffect(() => {
+    fitTo({ readable, animate: shown.current });
+    shown.current = true;
+  }, [fitKey]);
+  // panels measured after the first paint (or a resized window) refit without moving the view about
+  const lastSize = useRef("");
+  useEffect(() => {
+    const key = `${size.w}x${size.h}:${insets.top},${insets.right},${insets.bottom},${insets.left}`;
+    if (lastSize.current && lastSize.current !== key) fitTo({ readable, animate: false });
+    lastSize.current = key;
+  }, [size.w, size.h, insets.top, insets.right, insets.bottom, insets.left]);
 
-  /** Zooms by a factor around a point in the box (its centre by default), keeping that point still. */
-  const zoomBy = useCallback((factor: number, at?: { x: number; y: number }) => {
-    const el = box.current;
-    const px = at?.x ?? (el?.clientWidth ?? 0) / 2;
-    const py = at?.y ?? (el?.clientHeight ?? 0) / 2;
-    setView((v) => {
-      const k = clamp(v.k * factor);
-      return { k, x: px - ((px - v.x) * k) / v.k, y: py - ((py - v.y) * k) / v.k };
-    });
-  }, []);
+  /** Zooms by a factor around a point in the box (the free area's centre by default), keeping that point still. */
+  const zoomBy = useCallback(
+    (factor: number, at?: { x: number; y: number }) => {
+      const p = at ?? freeCentre();
+      setView((v) => {
+        const k = clamp(v.k * factor);
+        return { k, x: p.x - ((p.x - v.x) * k) / v.k, y: p.y - ((p.y - v.y) * k) / v.k };
+      });
+    },
+    [insets.top, insets.right, insets.bottom, insets.left, setView],
+  );
 
   const actualSize = () => {
     const el = box.current;
-    const w = el?.clientWidth ?? 0;
-    const h = el?.clientHeight ?? 0;
-    setView({ k: 1, x: w > width ? (w - width) / 2 : 12, y: h > height ? (h - height) / 2 : 12 });
+    const fw = (el?.clientWidth ?? 0) - insets.left - insets.right;
+    const fh = (el?.clientHeight ?? 0) - insets.top - insets.bottom;
+    setView({ k: 1, x: insets.left + (fw > width ? (fw - width) / 2 : 0), y: insets.top + (fh > height ? (fh - height) / 2 : 0) });
   };
 
   // a non-passive listener, so Ctrl/⌘ + wheel zooms the drawing instead of the page
@@ -136,15 +210,17 @@ export function Viewport({ width, height, label, onBackground, onFullScreen, cla
     return () => el.removeEventListener("wheel", onWheel);
   }, [zoomBy]);
 
-  const control = "grid size-8 place-items-center rounded-control text-muted transition-colors duration-[120ms] hover:bg-hover hover:text-fg";
+  const control = "grid size-[30px] place-items-center rounded-control text-muted transition-colors duration-[140ms] hover:bg-raised hover:text-fg";
   return (
-    <div className={cn("canvas-grid relative overflow-hidden rounded-panel border border-line bg-canvas", className)}>
+    <div className={cn("canvas-grid relative overflow-hidden", className)}>
       <div
         ref={box}
         className="h-full w-full cursor-grab touch-none select-none active:cursor-grabbing"
         onPointerDown={(ev) => {
           if (ev.button !== 0 || (ev.target as Element).closest(OWN_POINTER)) return;
-          drag.current = { x: ev.clientX, y: ev.clientY, vx: view.x, vy: view.y, moved: false };
+          if (motion.current !== null) cancelAnimationFrame(motion.current);
+          motion.current = null;
+          drag.current = { x: ev.clientX, y: ev.clientY, vx: viewRef.current.x, vy: viewRef.current.y, moved: false };
           ev.currentTarget.setPointerCapture?.(ev.pointerId);
         }}
         onPointerMove={(ev) => {
@@ -170,24 +246,35 @@ export function Viewport({ width, height, label, onBackground, onFullScreen, cla
 
       {overlay ? overlay(toScreen, size.w || (box.current?.clientWidth ?? 0)) : null}
 
-      {legend ? <div className="pointer-events-none absolute bottom-3 left-3">{legend}</div> : null}
-
-      {minimap && size.w > 0 && !allInView ? (
-        <Minimap width={width} height={height} seen={seen} onCentre={centreOn}>
-          {minimap}
-        </Minimap>
+      {legend ? (
+        <div className="pointer-events-none absolute hidden sm:block" style={{ left: insets.left + 4, bottom: Math.max(EDGE, insets.bottom - OVERLAY_ROOM + EDGE + 4) }}>
+          {legend}
+        </div>
       ) : null}
 
-      <div className="absolute bottom-3 right-3 flex items-center gap-0.5 rounded-control border border-line-strong bg-surface/95 p-0.5 shadow-pop backdrop-blur-sm">
+      {minimap && size.w > 0 && !allInView ? (
+        <div className="absolute hidden md:block" style={{ right: insets.right + 4, bottom: Math.max(EDGE, insets.bottom - OVERLAY_ROOM + EDGE + 4) + 50 }}>
+          <Minimap width={width} height={height} seen={seen} onCentre={centreOn}>
+            {minimap}
+          </Minimap>
+        </div>
+      ) : null}
+
+      <div
+        role="group"
+        aria-label="Zoom"
+        className="absolute flex items-center gap-0.5 rounded-row bg-panel p-1 shadow-panel"
+        style={{ right: insets.right + 4, bottom: Math.max(EDGE, insets.bottom - OVERLAY_ROOM + EDGE + 4) }}
+      >
         <button type="button" aria-label="Zoom out" title="Zoom out" className={control} onClick={() => zoomBy(1 / STEP)}>
           <Minus className="size-4" />
         </button>
-        <span className="w-12 text-center font-mono text-micro tabular-nums text-muted">{Math.round(view.k * 100)}%</span>
+        <span className="w-11 text-center font-mono text-micro tabular-nums text-muted">{Math.round(view.k * 100)}%</span>
         <button type="button" aria-label="Zoom in" title="Zoom in" className={control} onClick={() => zoomBy(STEP)}>
           <Plus className="size-4" />
         </button>
         <span aria-hidden className="mx-0.5 h-5 w-px bg-line-strong" />
-        <button type="button" aria-label="Fit to view" title="Fit to view" className={control} onClick={fit}>
+        <button type="button" aria-label="Fit to view" title="Fit everything in view" className={control} onClick={fitAll}>
           <Scan className="size-4" />
         </button>
         <button type="button" aria-label="Actual size" title="Actual size (100%)" className={control} onClick={actualSize}>
@@ -234,7 +321,7 @@ function Minimap({
     onCentre(vb.x + (ev.clientX - r.left - ox) * scale, vb.y + (ev.clientY - r.top - oy) * scale);
   };
   return (
-    <div aria-hidden className="absolute right-3 top-3 rounded-control border border-line-strong bg-surface/90 p-1.5 shadow-pop backdrop-blur-sm">
+    <div aria-hidden className="rounded-row bg-panel p-1.5 shadow-panel">
       <svg
         width={MAP_W}
         height={mapH}

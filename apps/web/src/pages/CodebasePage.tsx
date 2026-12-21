@@ -1,15 +1,16 @@
 import { FileCode2, FolderTree } from "lucide-react";
-import { useRef, type KeyboardEvent } from "react";
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { AutoReindexStatus, IndexRun, IndexSummary } from "@buddy/shared";
-import { ArchitectureView } from "@/features/architecture/ArchitectureView";
+import { ArchitectureView, type CodebaseFrame } from "@/features/architecture/ArchitectureView";
 import { FolderView } from "@/features/codebase/FolderView";
 import { CodeStructure } from "@/features/codebase/CodeStructure";
 import { IndexGate } from "@/features/indexing/IndexGate";
-import { IndexFootnote, ReindexButton } from "@/features/indexing/IndexParts";
+import { IndexFailure, IndexFootnote, IndexProgress, ReindexButton } from "@/features/indexing/IndexParts";
 import { LanguageBar, formatShare, toSlices } from "@/features/indexing/LanguageBar";
 import { useIndex } from "@/features/indexing/useIndex";
 import { useCurrentProject } from "@/features/projects/queries";
+import { cn } from "@/lib/cn";
 import { formatNumber } from "@/lib/format";
 import { PageHeader } from "@/layout/PageHeader";
 
@@ -25,8 +26,11 @@ const VIEWS = [
 ] as const;
 type ViewId = (typeof VIEWS)[number]["id"];
 
-/** The page's two views as tabs; the chosen one is kept in the address, so it survives a reload and can be linked. */
-function Tabs({ view, onChange }: { view: ViewId; onChange: (v: ViewId) => void }) {
+/**
+ * The page's two views as tabs; the chosen one is kept in the address, so it survives a reload and can be linked. On
+ * the architecture studio's floating bar they are a compact segmented pair.
+ */
+function Tabs({ view, onChange, compact = false }: { view: ViewId; onChange: (v: ViewId) => void; compact?: boolean }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKey = (ev: KeyboardEvent, i: number) => {
     if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") return;
@@ -36,7 +40,7 @@ function Tabs({ view, onChange }: { view: ViewId; onChange: (v: ViewId) => void 
     refs.current[next]?.focus();
   };
   return (
-    <div role="tablist" aria-label="Codebase views" className="flex gap-1 border-b border-line">
+    <div role="tablist" aria-label="Codebase views" className={compact ? "flex shrink-0 gap-0.5 rounded-control bg-canvas p-0.5" : "flex gap-1 border-b border-line"}>
       {VIEWS.map((v, i) => (
         <button
           key={v.id}
@@ -52,7 +56,9 @@ function Tabs({ view, onChange }: { view: ViewId; onChange: (v: ViewId) => void 
           onClick={() => onChange(v.id)}
           onKeyDown={(ev) => onKey(ev, i)}
           className={
-            view === v.id
+            compact
+              ? cn("h-7 rounded-[5px] px-3 text-meta transition-colors duration-[120ms]", view === v.id ? "bg-raised font-semibold text-fg" : "text-muted hover:text-fg")
+              : view === v.id
               ? "-mb-px border-b-2 border-accent px-3.5 pb-2.5 pt-1 text-ui font-semibold text-fg"
               : "-mb-px border-b-2 border-transparent px-3.5 pb-2.5 pt-1 text-ui text-muted transition-colors duration-[120ms] hover:border-line-strong hover:text-fg"
           }
@@ -73,35 +79,63 @@ function CodebaseContent({ projectId, projectName, missing }: { projectId: strin
   // a folder opened from the architecture diagram; the Architecture tab uses the same key for its level
   const folder = view === "structure" ? params.get("path") || null : null;
 
-  return (
+  const reindex = run ? <ReindexButton onStart={() => start.mutate()} disabled={isRunning || start.isPending || missing} /> : null;
+  const header = (
+    <PageHeader
+      title="Codebase"
+      description="What is in this project, and how its parts depend on each other."
+      actions={reindex}
+      className={view === "architecture" ? "max-w-[1600px]" : "max-w-5xl"}
+    />
+  );
+  const panel = { role: "tabpanel", id: `codebase-panel-${view}`, "aria-labelledby": `codebase-tab-${view}` };
+  const page = (content: ReactNode) => (
     <>
-      <PageHeader
-        title="Codebase"
-        description="What is in this project, and how its parts depend on each other."
-        actions={run ? <ReindexButton onStart={() => start.mutate()} disabled={isRunning || start.isPending || missing} /> : null}
-        className={view === "architecture" ? "max-w-[1600px]" : "max-w-5xl"}
-      />
+      {header}
       <div className={view === "architecture" ? "max-w-[1600px] px-4 pb-16 pt-1 sm:px-6 lg:px-10" : "max-w-5xl px-4 pb-16 pt-1 sm:px-6 lg:px-10"}>
-        <IndexGate index={index}>
-          {({ run, summary }) => (
-            <div className="space-y-6">
-              <Tabs view={view} onChange={show} />
-              <div role="tabpanel" id={`codebase-panel-${view}`} aria-labelledby={`codebase-tab-${view}`}>
-                {view === "architecture" ? (
-                  <ArchitectureView projectId={projectId} projectName={projectName} missing={missing} onShowStructure={() => show("structure")} />
-                ) : (
-                  <div className="space-y-10">
-                    {folder !== null ? <FolderView key={folder} projectId={projectId} path={folder} onShowAll={() => setParams({ view: "structure" })} /> : null}
-                    <Breakdown summary={summary} run={run} autoReindex={autoReindex} />
-                    <CodeStructure projectId={projectId} missing={missing} />
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </IndexGate>
+        <div className="space-y-6">
+          <Tabs view={view} onChange={show} />
+          <div {...panel}>{content}</div>
+        </div>
       </div>
     </>
+  );
+
+  // with an index to draw from, the architecture view is a full-bleed studio; everything else is a page
+  if (view === "architecture" && index.hasData && index.summary && run) {
+    const frame: CodebaseFrame = {
+      plain: (content) => page(content),
+      tabs: (
+        <>
+          <h1 className="sr-only">Codebase</h1>
+          <Tabs view={view} onChange={show} compact />
+        </>
+      ),
+      actions: reindex,
+      notices:
+        isRunning || run.status === "failed" ? (
+          <div className="space-y-2 p-1">
+            {isRunning ? <IndexProgress run={run} /> : null}
+            {run.status === "failed" ? <IndexFailure run={run} onRetry={() => start.mutate()} retrying={start.isPending} /> : null}
+          </div>
+        ) : null,
+      panel,
+    };
+    return <ArchitectureView projectId={projectId} projectName={projectName} missing={missing} onShowStructure={() => show("structure")} frame={frame} />;
+  }
+
+  return page(
+    <IndexGate index={index}>
+      {({ run, summary }) =>
+        view === "architecture" ? null : (
+          <div className="space-y-10">
+            {folder !== null ? <FolderView key={folder} projectId={projectId} path={folder} onShowAll={() => setParams({ view: "structure" })} /> : null}
+            <Breakdown summary={summary} run={run} autoReindex={autoReindex} />
+            <CodeStructure projectId={projectId} missing={missing} />
+          </div>
+        )
+      }
+    </IndexGate>,
   );
 }
 

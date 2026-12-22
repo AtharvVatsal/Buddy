@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SessionDetailSchema, SessionListSchema } from "@buddy/shared";
 import fixture from "../../../packages/hook/test/fixtures/claude-code-2.1.316.json";
+import { createClaudeCli } from "../src/modules/integrations/claude/cli";
 import { createTestApp, TEST_PORT, TEST_TOKEN, writeFiles, type TestApp } from "./helpers";
 
 const HOOK = fileURLToPath(new URL("../../../packages/hook/buddy-hook.mjs", import.meta.url));
@@ -165,5 +166,88 @@ describe("real hook process → real Buddy", { timeout: 60_000 }, () => {
     const huge = { ...payloads()[3]!, tool_response: { content: "x".repeat(5_000_000) } };
     expect((await runHook(huge)).code).toBe(0);
     expect((await sessions())[0]!.counts.toolCalls).toBe(1); // the huge one was still recorded (its content ignored)
+  });
+});
+
+/**
+ * Stands in for the `claude` command as `node mcp <get|add|remove> …`, run in the project folder. As the real one was
+ * seen to do (2.1.353), `mcp get` ends by running the installed SessionEnd hooks, in a child with its own environment.
+ */
+const CLAUDE_MCP = `
+const { execSync } = require("node:child_process");
+const { appendFileSync, existsSync, readFileSync } = require("node:fs");
+const { randomUUID } = require("node:crypto");
+appendFileSync(process.env.TEST_LOG, JSON.stringify({ command: process.argv[2], marker: process.env.BUDDY_PROBE ?? null }) + "\\n");
+if (process.argv[2] === "get") {
+  for (const file of [".claude/settings.local.json", process.env.TEST_USER_SETTINGS]) {
+    if (!existsSync(file)) continue;
+    for (const group of JSON.parse(readFileSync(file, "utf8")).hooks.SessionEnd)
+      for (const hook of group.hooks) execSync(hook.command, { input: JSON.stringify({ hook_event_name: "SessionEnd", session_id: randomUUID(), cwd: process.cwd(), reason: "other" }) });
+  }
+  console.log("  Scope: Local config (private to you in this project)\\n  Status: \u2713 Connected");
+}
+`;
+
+describe("Buddy's own status checks", { timeout: 120_000 }, () => {
+  let log: string;
+  let userSettings: string;
+  const ran = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { command: string; marker: string | null }) : []);
+  const status = async () => (await t.call(`/api/projects/${projectId}/integrations/claude`)).json();
+  const install = (scope: "project" | "user") => {
+    const command = `node "${HOOK.replaceAll("\\", "/")}" SessionEnd --data-dir "${dataDir.replaceAll("\\", "/")}" --port ${port}`;
+    const file = scope === "project" ? join(projectDir, ".claude", "settings.local.json") : userSettings;
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, JSON.stringify({ hooks: { SessionEnd: [{ hooks: [{ type: "command", command }] }] } }));
+  };
+  const cli = () => createClaudeCli({ bin: process.execPath, env: { ...process.env, TEST_LOG: log, TEST_USER_SETTINGS: userSettings } });
+
+  beforeEach(() => {
+    log = join(t.workDir, "claude-calls.jsonl");
+    userSettings = join(t.workDir, "claude-user", "settings.json");
+    // its own package, so a package.json above the temp folder can't change how Node reads it
+    writeFiles(projectDir, { "mcp/package.json": '{ "type": "commonjs" }', "mcp/index.js": CLAUDE_MCP });
+    const real = cli();
+    t.claude.mcpGet = (cwd, name) => real.mcpGet(cwd, name);
+  });
+
+  it.each(["project", "user"] as const)("record no session, however often they run, with %s hooks installed", async (scope) => {
+    install(scope);
+    for (let i = 0; i < 4; i++) expect((await status()).mcp.state).toBe("connected");
+    expect(ran().map((r) => r.command)).toEqual(["get", "get", "get", "get"]); // they ran, and set the hook off
+    expect(await sessions()).toEqual([]);
+  });
+
+  it("never take the place of a session that is really running", async () => {
+    install("project");
+    await runHook({ hook_event_name: "SessionStart", session_id: "live", cwd: projectDir, source: "startup" });
+    for (let i = 0; i < 3; i++) await status();
+    expect((await status()).lastSession.state).toBe("active");
+    const list = await sessions();
+    expect(list).toHaveLength(1);
+    expect(list[0]!.state).toBe("active");
+  });
+
+  it("leave a normal session recorded, with or without tool use, and a lone end that isn't theirs", async () => {
+    install("project");
+    await status();
+    // a short session without a single tool call
+    for (const e of ["SessionStart", "UserPromptSubmit", "SessionEnd"]) await runHook({ hook_event_name: e, session_id: "quiet", cwd: projectDir, source: "startup", reason: "other" });
+    // one that was already open when the hooks were installed
+    await runHook({ hook_event_name: "SessionEnd", session_id: "older", cwd: projectDir, reason: "other" });
+    await status();
+    expect((await sessions()).map((s) => s.state)).toEqual(["ended", "ended"]);
+  });
+
+  it("are the only `claude` commands that carry the marker, and Buddy's own environment never does", async () => {
+    const c = cli();
+    await c.mcpGet(projectDir, "buddy");
+    await c.mcpAdd(projectDir, "local", "buddy", {}, ["node", "x"]);
+    await c.mcpRemove(projectDir, "local", "buddy");
+    expect(ran()).toEqual([
+      { command: "get", marker: "1" },
+      { command: "add", marker: null },
+      { command: "remove", marker: null },
+    ]);
+    expect(process.env.BUDDY_PROBE).toBeUndefined();
   });
 });

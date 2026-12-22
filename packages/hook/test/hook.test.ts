@@ -492,3 +492,34 @@ describe("--check", () => {
     expect(existsSync(spoolPath())).toBe(false);
   });
 });
+
+describe("a hook that Buddy's own status check set off", () => {
+  const ended = { session_id: "s1", cwd: "/work/p", hook_event_name: "SessionEnd", reason: "other" };
+  const deliver = async (env: Record<string, string>, payload: unknown = ended, argv: string[] = []) => {
+    const buddy = await fakeBuddy(() => 200);
+    cleanup.push(() => buddy.close());
+    await main({ stdin: stdinOf(payload), env: env as any, argv: ["SessionEnd", "--data-dir", dataDir, "--port", String(buddy.port), ...argv] });
+    return buddy.requests.flatMap((r) => r.events);
+  };
+
+  it("sends nothing and keeps nothing for later", async () => {
+    expect(await deliver({ BUDDY_PROBE: "1" })).toEqual([]);
+    await main({ stdin: stdinOf(ended), env: { BUDDY_PROBE: "1" } as any, argv: ["SessionEnd", "--data-dir", dataDir, "--port", "9"] }); // Buddy down
+    expect(existsSync(spoolPath())).toBe(false);
+  });
+
+  it("is told apart by the marker alone: the same lone SessionEnd without it is recorded", async () => {
+    expect(await deliver({})).toMatchObject([{ kind: "session_end", sessionId: "s1" }]);
+    for (const other of ["", "0", "true"]) expect(await deliver({ BUDDY_PROBE: other }), other).toHaveLength(1);
+  });
+
+  it("doesn't change what is recorded for Codex", async () => {
+    expect(await deliver({ BUDDY_PROBE: "1" }, ended, ["--agent", "codex"])).toMatchObject([{ kind: "session_end", agent: "codex" }]);
+  });
+
+  it("still answers --check", async () => {
+    const out: string[] = [];
+    await main({ env: { BUDDY_PROBE: "1" } as any, argv: ["--check", "--data-dir", dataDir, "--port", "9"], cwd: "/x", out: (l) => out.push(l) });
+    expect(JSON.parse(out[0]!)).toEqual({ ok: false, reason: "not_running" });
+  });
+});

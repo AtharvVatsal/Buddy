@@ -472,6 +472,8 @@ export async function main({ stdin = process.stdin, env = process.env, now = Dat
       out(JSON.stringify(await check({ dataDir: path.resolve(args.dataDir ?? env.BUDDY_DATA_DIR ?? defaultDataDir()), port, cwd })));
       return;
     }
+    // Set off by Buddy's own status check (`claude mcp get`), not by a session: nothing to record.
+    if (env.BUDDY_PROBE === "1" && args.agent === "claude-code") return;
     const raw = await readAll(stdin, STDIN_TIMEOUT_MS);
     let payload;
     try {

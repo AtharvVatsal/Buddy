@@ -61,7 +61,9 @@ export function createClaudeCli({ bin = "claude", env = process.env, timeoutMs =
     },
 
     async mcpGet(cwd, name) {
-      const r = await run(bin, ["mcp", "get", name], cwd, env, timeoutMs);
+      // Claude Code runs its SessionEnd hook after this, though there was no session. The hook inherits the marker from
+      // this one process, and Buddy's then records nothing.
+      const r = await run(bin, ["mcp", "get", name], cwd, { ...env, BUDDY_PROBE: "1" }, timeoutMs);
       if (r.missing) return { exists: null, detail: "The claude command was not found." };
       if (r.timedOut) return { exists: null, detail: "Checking the MCP server timed out." };
       if (r.code === 1 && /No MCP server named/i.test(`${r.stdout}${r.stderr}`)) return { exists: false };

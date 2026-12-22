@@ -2,6 +2,8 @@ import type { MemoryCategory, MemoryStatus } from "@buddy/shared";
 
 export interface CategoryMeta {
   label: string;
+  /** The chapter heading in the handbook. */
+  chapter: string;
   /** One line explaining what belongs here (shown in the form). */
   hint: string;
   /** CSS colour for the category dot. Always paired with the text label. */
@@ -13,6 +15,7 @@ export interface CategoryMeta {
 export const CATEGORY_META: Record<MemoryCategory, CategoryMeta> = {
   architecture: {
     label: "Architecture",
+    chapter: "Architecture",
     hint: "How the system is put together.",
     color: "var(--color-chart-1)",
     titlePlaceholder: "Backend follows a service–controller structure",
@@ -20,6 +23,7 @@ export const CATEGORY_META: Record<MemoryCategory, CategoryMeta> = {
   },
   decision: {
     label: "Decision",
+    chapter: "Decisions",
     hint: "A choice that was made, and why.",
     color: "var(--color-chart-2)",
     titlePlaceholder: "Use PostgreSQL, not MongoDB",
@@ -27,6 +31,7 @@ export const CATEGORY_META: Record<MemoryCategory, CategoryMeta> = {
   },
   convention: {
     label: "Convention",
+    chapter: "Conventions",
     hint: "A rule the project follows.",
     color: "var(--color-chart-3)",
     titlePlaceholder: "All API errors use one response shape",
@@ -34,6 +39,7 @@ export const CATEGORY_META: Record<MemoryCategory, CategoryMeta> = {
   },
   debugging_lesson: {
     label: "Debugging lesson",
+    chapter: "Debugging lessons",
     hint: "A bug, and what fixed it.",
     color: "var(--color-chart-4)",
     titlePlaceholder: "401s came from header normalisation",
@@ -41,6 +47,7 @@ export const CATEGORY_META: Record<MemoryCategory, CategoryMeta> = {
   },
   known_issue: {
     label: "Known issue",
+    chapter: "Known issues",
     hint: "A problem that is still open.",
     color: "var(--color-chart-5)",
     titlePlaceholder: "Image uploads time out over 10 MB",
@@ -48,6 +55,7 @@ export const CATEGORY_META: Record<MemoryCategory, CategoryMeta> = {
   },
   restriction: {
     label: "Restriction",
+    chapter: "Restrictions",
     hint: "Something agents must not change without approval.",
     color: "var(--color-danger)",
     titlePlaceholder: "Don't replace the JWT authentication",

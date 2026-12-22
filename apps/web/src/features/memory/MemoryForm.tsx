@@ -35,7 +35,7 @@ export function MemoryFormDialog({ projectId, target, onClose, onSaved, onOpenEx
     <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         wide
-        title={editing ? "Edit memory" : "New memory"}
+        title={editing ? "Edit note" : "New note"}
         description={editing ? undefined : "Write down what future sessions should know. Be specific; mention why."}
       >
         {/* Re-mounted per open so fields and errors start fresh. */}
@@ -64,7 +64,7 @@ function Form({ projectId, target, onSaved, onOpenExisting }: Omit<Props, "targe
   const matches = similar.data?.matches ?? [];
   const exact = matches.find((m) => m.exact);
 
-  const error = mutation.error ? (mutation.error instanceof ApiClientError ? mutation.error.message : "Couldn't save the memory.") : null;
+  const error = mutation.error ? (mutation.error instanceof ApiClientError ? mutation.error.message : "Couldn't save the note.") : null;
   const canSave = title.trim() !== "" && content.trim() !== "" && !mutation.isPending;
 
   function submit(e: FormEvent) {
@@ -156,7 +156,7 @@ function Form({ projectId, target, onSaved, onOpenExisting }: Omit<Props, "targe
       {!editing ? (
         <label className="flex items-center gap-2 text-meta text-muted">
           <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
-          Pin this memory to the top
+          Pin this note
         </label>
       ) : null}
 
@@ -172,7 +172,7 @@ function Form({ projectId, target, onSaved, onOpenExisting }: Omit<Props, "targe
         </DialogClose>
         <Button type="submit" variant="primary" disabled={!canSave}>
           {mutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-          {editing ? (mutation.isPending ? "Saving…" : "Save changes") : mutation.isPending ? "Saving…" : "Save memory"}
+          {editing ? (mutation.isPending ? "Saving…" : "Save changes") : mutation.isPending ? "Saving…" : "Save note"}
         </Button>
       </div>
     </form>
@@ -191,7 +191,7 @@ function DuplicateHint({
   if (matches.length === 0) return null;
   return (
     <div role="status" className="rounded-control border border-signal/30 bg-signal-soft px-3 py-2.5 text-meta">
-      <p className="font-medium text-signal">{exactId ? "You already have a memory with this title" : "Similar memories exist"}</p>
+      <p className="font-medium text-signal">{exactId ? "You already have a note with this title" : "Similar notes exist"}</p>
       <ul className="mt-1.5 space-y-1">
         {matches.map(({ memory, exact }) => (
           <li key={memory.id} className="flex items-center justify-between gap-3">
@@ -206,7 +206,7 @@ function DuplicateHint({
           </li>
         ))}
       </ul>
-      <p className="mt-1.5 text-micro text-muted">Update the existing memory instead of saving a duplicate, or carry on if this is different.</p>
+      <p className="mt-1.5 text-micro text-muted">Update the existing note instead of saving a duplicate, or carry on if this is different.</p>
     </div>
   );
 }

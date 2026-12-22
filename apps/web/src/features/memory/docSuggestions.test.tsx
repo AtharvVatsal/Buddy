@@ -43,8 +43,8 @@ describe("suggesting notes from the project's docs", () => {
     await user.click(d.getByRole("button", { name: "Add 1 for review" }));
 
     await waitFor(() => expect(api.calls.find((c) => c.method === "POST" && c.url.endsWith("/doc-suggestions"))?.body).toEqual({ keys: ["a".repeat(16)] }));
-    // lands in review mode, where the suggestion waits for approval
-    expect(await screen.findByText(/Reviewing suggestions \(1\)/)).toBeInTheDocument();
+    // lands in the review view, where the suggestion waits for approval
+    expect(await screen.findByRole("heading", { level: 1, name: /Waiting for review/ })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -74,6 +74,8 @@ describe("suggesting notes from the project's docs", () => {
   it("names a note suggested from docs as such, not as an agent's", async () => {
     fakeApi([project], {}, [makeMemory({ id: "d1", title: "Safety rules", verified: false, sourceAgent: "buddy-docs" })]);
     renderApp("/memory?m=d1");
-    expect(await screen.findByText(/Suggested from your docs/)).toBeInTheDocument();
+    const margin = await screen.findByRole("complementary", { name: "Where it came from" });
+    expect(within(margin).getByText("Suggested from your docs")).toBeInTheDocument();
+    expect(within(margin).queryByText(/Suggested by/)).not.toBeInTheDocument();
   });
 });

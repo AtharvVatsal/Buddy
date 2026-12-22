@@ -7,8 +7,8 @@ test("a developer saves a decision, finds it by search, and an agent's suggestio
   await page.goto(`${buddy.current.baseUrl}/memory`);
 
   // save a decision
-  await page.getByRole("button", { name: /write the first memory|new memory/i }).first().click();
-  const dialog = page.getByRole("dialog", { name: "New memory" });
+  await page.getByRole("button", { name: /write the first note|new note/i }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New note" });
   await dialog.getByLabel("Kind").selectOption("decision");
   await dialog.getByLabel("Title").fill("Use PostgreSQL for orders");
   await dialog.getByLabel("What should be remembered").fill("Orders need transactions and relational constraints.");
@@ -16,11 +16,12 @@ test("a developer saves a decision, finds it by search, and an agent's suggestio
   await expect(page.getByText("Use PostgreSQL for orders").first()).toBeVisible();
 
   // search finds it, and drops it when nothing matches
-  const search = page.getByRole("searchbox", { name: "Search memories" });
+  const search = page.getByRole("searchbox", { name: "Search notes" });
   await search.fill("transactions");
   await expect(page.getByText("Use PostgreSQL for orders").first()).toBeVisible();
   await search.fill("zebra");
-  await expect(page.getByText("No memories match “zebra”")).toBeVisible(); // (the open note stays in the detail pane: it was selected on purpose)
+  // the open note stays, marked as hidden by the search: it was opened on purpose
+  await expect(page.getByText("No notes match “zebra”")).toBeVisible();
   await search.fill("");
 
   // an agent suggests a note: it is queued for review and invisible to agents until approved
@@ -34,13 +35,39 @@ test("a developer saves a decision, finds it by search, and an agent's suggestio
   expect(hidden.body.memories).toEqual([]);
 
   await page.reload();
-  await expect(page.getByText(/waiting for your review|suggested/i).first()).toBeVisible();
-  await page.screenshot({ path: "test-results/memory-review-banner.png" });
-  await page.getByRole("button", { name: /^Review/ }).click();
-  await page.getByText("Refund totals round half-up").first().click();
-  await page.getByRole("button", { name: "Mark as verified" }).click();
+  const views = page.getByRole("group", { name: "Views" });
+  await expect(views.getByRole("button", { name: /Waiting for review\s*1/ })).toBeVisible();
+  await page.screenshot({ path: "test-results/memory-review-waiting.png" });
+  await views.getByRole("button", { name: /Waiting for review/ }).click();
+  await page.getByRole("button", { name: /Refund totals round half-up/ }).click();
+  await page.getByRole("button", { name: "Approve" }).click();
 
   await expect
     .poll(async () => (await buddy.current.api(`/api/agent/projects/${project.id}/memories/search?q=refund`, { agent: true })).body.memories.length)
     .toBe(1);
+});
+
+test("on a phone, every Memory view is in sight and reachable", async ({ page }) => {
+  const project = await addProject(buddy.current, makeProject("pocket"));
+  await buddy.current.api(`/api/projects/${project.id}/memories`, { method: "POST", body: { category: "decision", title: "Use SQLite locally", content: "One file, no server." } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${buddy.current.baseUrl}/memory`);
+
+  const views = page.getByRole("group", { name: "Views" });
+  const labels = ["All active", "Waiting for review", "Never given to an agent", "Pinned", "Outdated", "Archived"];
+  for (const label of labels) {
+    const button = views.getByRole("button", { name: new RegExp(`^${label}`) });
+    await expect(button).toBeVisible();
+    // wholly inside the screen: nothing scrolled off to the side
+    const box = await button.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  }
+  // a string: the e2e package is typed without the DOM
+  expect(await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")).toBe(0);
+
+  await views.getByRole("button", { name: /^Archived/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /Archived/ })).toBeVisible();
+  await expect(views.getByRole("button", { name: /^Archived/ })).toHaveAttribute("aria-pressed", "true");
 });

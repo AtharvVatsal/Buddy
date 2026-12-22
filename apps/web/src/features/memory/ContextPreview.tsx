@@ -2,7 +2,6 @@ import { FileCode2, Loader2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { CONTEXT_TASK_MAX, type ContextPack } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatNumber, plural } from "@/lib/format";
@@ -13,30 +12,13 @@ import { usePreviewContext } from "./queries";
 const FIELD =
   "w-full rounded-control border border-edge bg-canvas px-3 text-ui text-fg placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35";
 
-interface Props {
-  projectId: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}
-
-/** Shows what Buddy would hand a coding agent for a task, with the reason each note was chosen. */
-export function ContextPreviewDialog({ projectId, open, onOpenChange }: Props) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        wide
-        title="Preview context"
-        description="This is what an agent such as Claude Code receives from Buddy for a task. Only reviewed notes are used, and archived ones never are."
-      >
-        {open ? <Preview projectId={projectId} /> : null}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function Preview({ projectId }: { projectId: string }) {
+/**
+ * What Buddy would hand a coding agent for a task, with the reason each note was chosen. `initialFiles` starts the
+ * preview from a note's files ("what would an agent working on these get?").
+ */
+export function TaskPreview({ projectId, initialFiles = [] }: { projectId: string; initialFiles?: string[] }) {
   const [task, setTask] = useState("");
-  const [files, setFiles] = useState("");
+  const [files, setFiles] = useState(initialFiles.join("\n"));
   const preview = usePreviewContext(projectId);
 
   const fileList = parseRelatedFiles(files);
@@ -82,15 +64,10 @@ function Preview({ projectId }: { projectId: string }) {
         </div>
         <div className="flex items-center justify-between gap-3">
           <p className="text-micro text-faint">Nothing is recorded when you preview.</p>
-          <div className="flex gap-2">
-            <DialogClose asChild>
-              <Button variant="ghost">Close</Button>
-            </DialogClose>
-            <Button type="submit" variant="primary" disabled={!canRun}>
-              {preview.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-              Show context
-            </Button>
-          </div>
+          <Button type="submit" variant="primary" disabled={!canRun}>
+            {preview.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+            Show context
+          </Button>
         </div>
       </form>
 

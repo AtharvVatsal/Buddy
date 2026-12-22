@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import type { Project, SessionSummary } from "@buddy/shared";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useMemories, useMemorySummary } from "@/features/memory/queries";
+import { useBriefingPinnedCount, useMemories, useMemorySummary } from "@/features/memory/queries";
 import { useDeliverySummary, useSessions } from "@/features/sessions/queries";
 import { agentName, formatDuration, StateDot, testOutcome } from "@/features/sessions/SessionViews";
 import { cn } from "@/lib/cn";
@@ -49,6 +49,8 @@ function Loading() {
 function NotesFigure({ projectId }: { projectId: string }) {
   const summary = useMemorySummary(projectId);
   const first = useMemories(projectId, { status: "active", limit: 2 });
+  // the summary's `pinned` counts archived notes too; this line is about the active ones
+  const pinned = useBriefingPinnedCount(projectId);
   const s = summary.data;
   return (
     <Cell label="Notes">
@@ -67,7 +69,7 @@ function NotesFigure({ projectId }: { projectId: string }) {
           </span>
           <span className="mt-1.5 flex flex-wrap items-start gap-x-4 gap-y-1 sm:flex-col">
             <Link to="/memory?new=1" className={LINK}>
-              Add the first memory
+              Add the first note
             </Link>
             <Link to="/memory?suggest=docs" className={LINK}>
               Suggest notes from your docs
@@ -87,7 +89,7 @@ function NotesFigure({ projectId }: { projectId: string }) {
                 , <span className="text-signal">{s.byStatus.outdated} outdated</span>
               </>
             ) : null}
-            {s.pinned > 0 ? <>, {s.pinned} pinned</> : null}
+            {pinned ? <>, {pinned} pinned</> : null}
           </span>
           {s.unreviewed > 0 ? (
             <Link to="/memory?review=1" className="mt-1 inline-flex items-center gap-1.5 text-meta font-medium text-signal underline-offset-2 hover:underline">

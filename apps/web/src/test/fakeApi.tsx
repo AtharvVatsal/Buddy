@@ -531,7 +531,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       if (!sub && method === "GET") {
         const needle = query.get("q")?.toLowerCase();
         const out = memories
-          .filter((m) => (!query.get("status") || m.status === query.get("status")) && (!query.get("category") || m.category === query.get("category")) && (query.get("verified") === null || String(m.verified) === query.get("verified")) && (query.get("given") !== "never" || m.givenToAgents.count === 0))
+          .filter((m) => (!query.get("status") || m.status === query.get("status")) && (!query.get("category") || m.category === query.get("category")) && (query.get("verified") === null || String(m.verified) === query.get("verified")) && (query.get("given") !== "never" || m.givenToAgents.count === 0) && (query.get("pinned") === null || String(m.pinned) === query.get("pinned")))
           .filter((m) => !needle || `${m.title} ${m.content} ${m.reason ?? ""}`.toLowerCase().includes(needle))
           .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt))
           .slice(0, Number(query.get("limit") ?? 200))

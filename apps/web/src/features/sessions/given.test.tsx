@@ -65,45 +65,56 @@ describe("on the Memory page", () => {
     makeMemory({ id: "m4", title: "Agent idea", verified: false, sourceAgent: "claude-code" }),
   ];
 
-  it("each note says how often it was given, or why it hasn't been yet", async () => {
+  const margin = () => screen.findByRole("complementary", { name: "Where it came from" });
+
+  it("each note says how often it was given, and when last", async () => {
     fakeApi([project], {}, notes);
     renderApp("/memory?m=m1");
-    expect(await screen.findByText(/Given to agents 3 times, most recently 2 hours ago/)).toBeInTheDocument();
+    const m = await margin();
+    expect(within(m).getByText("Given to agents 3 times")).toBeInTheDocument();
+    expect(within(m).getByText(/Last 2 hours ago/)).toBeInTheDocument();
   });
 
-  it("an ordinary note that was never given suggests how it could be; a pinned one says the briefing carries it", async () => {
+  it("an ordinary note that was never given says how it could be; a pinned one says the briefing carries it", async () => {
     fakeApi([project], {}, notes);
     const { unmount } = renderApp("/memory?m=m2");
-    expect(await screen.findByText(/Not given to an agent yet\. Pinned notes go into the session briefing/)).toBeInTheDocument();
+    let m = await margin();
+    expect(within(m).getByText("Never given to an agent")).toBeInTheDocument();
+    expect(within(m).getByText(/Pin it to put it in the session briefing/)).toBeInTheDocument();
     unmount();
     renderApp("/memory?m=m3");
-    expect(await screen.findByText(/Restrictions and pinned notes go into the session briefing while briefings are on/)).toBeInTheDocument();
+    m = await margin();
+    expect(within(m).getByText(/goes into the session briefing while briefings are on/)).toBeInTheDocument();
   });
 
-  it("says nothing about agents for a suggestion still waiting for review", async () => {
+  it("says a suggestion waiting for review won't be given until it is approved", async () => {
     fakeApi([project], {}, notes);
     renderApp("/memory?m=m4");
-    expect(await screen.findByRole("heading", { name: "Agent idea" })).toBeInTheDocument();
-    expect(screen.queryByText(/given to an agent/i)).not.toBeInTheDocument();
+    const m = await margin();
+    expect(within(m).getByText(/won't be given until you approve it/)).toBeInTheDocument();
+    expect(within(m).queryByText(/goes into the session briefing/)).not.toBeInTheDocument();
   });
 
-  it("filters to the notes no agent has been given, with a count, and from a link", async () => {
+  it("has a view of the notes no agent has been given, with a count", async () => {
     const user = userEvent.setup();
     const api = fakeApi([project], {}, notes);
     renderApp("/memory");
-    const toggle = await screen.findByRole("button", { name: /Not given to agents yet/ });
-    await waitFor(() => expect(toggle).toHaveTextContent("2")); // m2 and m3: active, reviewed, never given
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    const views = within(await screen.findByRole("group", { name: "Views" }));
+    const never = views.getByRole("button", { name: /Never given to an agent/ });
+    await waitFor(() => expect(never).toHaveTextContent("2")); // m2 and m3: active, reviewed, never given
+    await user.click(never);
+    expect(never).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(screen.queryByText("Never charge twice")).not.toBeInTheDocument());
     expect(screen.getByText("Tabs not spaces")).toBeInTheDocument();
     expect(api.calls.some((c) => c.url.includes("given=never"))).toBe(true);
   });
 
-  it("opens with the filter on from /memory?given=never", async () => {
+  it("opens that view from /memory?given=never", async () => {
     fakeApi([project], {}, notes);
     renderApp("/memory?given=never");
-    expect(await screen.findByRole("button", { name: /Not given to agents yet/ })).toHaveAttribute("aria-pressed", "true");
+    const views = within(await screen.findByRole("group", { name: "Views" }));
+    expect(views.getByRole("button", { name: /Never given to an agent/ })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("heading", { level: 1, name: /Never given to an agent/ })).toBeInTheDocument();
   });
 });
 

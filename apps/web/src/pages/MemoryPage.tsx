@@ -1,26 +1,28 @@
-import { ArrowLeft, Brain, Eye, FileText, Inbox, Plus, Search, SearchX, ServerCrash, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Eye, FileText, Inbox, Plus, Search, SearchX, ServerCrash, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { Memory, MemoryCategory, MemoryStatus, MemorySummary } from "@buddy/shared";
+import type { Memory, MemoryCategory } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
-import { Lead } from "@/components/ui/lead";
 import { Skeleton } from "@/components/ui/skeleton";
 import { State } from "@/components/ui/state";
-import { ContextPreviewDialog } from "@/features/memory/ContextPreview";
+import { useIndex } from "@/features/indexing/useIndex";
+import { AgentsGetDialog, type AgentsGetTarget } from "@/features/memory/AgentsGet";
 import { DocSuggestionsDialog } from "@/features/memory/DocSuggestions";
-import { MemoryDetail } from "@/features/memory/MemoryDetail";
+import { arrange, CHAPTER_ORDER, homeView, kindCounts, nextAfter, type Section } from "@/features/memory/handbook";
 import { MemoryFormDialog, type MemoryFormTarget } from "@/features/memory/MemoryForm";
-import { MemoryList } from "@/features/memory/MemoryList";
-import { CATEGORY_META, CATEGORY_ORDER, STARTERS, STATUS_LABEL } from "@/features/memory/meta";
-import { useMemories, useMemory, useMemorySummary } from "@/features/memory/queries";
+import { CATEGORY_META, STARTERS } from "@/features/memory/meta";
+import { NoteEntry } from "@/features/memory/NoteEntry";
+import { MEMORY_LIST_LIMIT, useBriefingPinnedCount, useMemories, useMemory, useMemorySummary } from "@/features/memory/queries";
+import { VIEW_ORDER, VIEWS, viewFrom, withView, type ViewCounts, type ViewId } from "@/features/memory/views";
 import { useCurrentProject } from "@/features/projects/queries";
 import { useDebounced } from "@/hooks/useDebounced";
 import { ApiClientError } from "@/lib/api";
+import { arrowList } from "@/lib/arrowList";
 import { cn } from "@/lib/cn";
-import { PageHeader } from "@/layout/PageHeader";
+import { plural } from "@/lib/format";
 
-type StatusFilter = MemoryStatus | "all";
-const STATUS_TABS: StatusFilter[] = ["active", "outdated", "archived", "all"];
+/** The most the list API returns; a view that reaches it says so instead of implying it is complete. */
+const LIST_LIMIT = MEMORY_LIST_LIMIT;
 
 export function MemoryPage() {
   const { project } = useCurrentProject();
@@ -28,40 +30,27 @@ export function MemoryPage() {
   return <MemoryContent key={project.id} projectId={project.id} />;
 }
 
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
+
 function MemoryContent({ projectId }: { projectId: string }) {
   const [params, setParams] = useSearchParams();
   const selectedId = params.get("m");
+  const view = viewFrom(params);
 
   const [text, setText] = useState("");
   const q = useDebounced(text.trim(), 250);
-  const [status, setStatus] = useState<StatusFilter>("active");
-  const [category, setCategory] = useState<MemoryCategory | "">("");
-  // Notes Buddy has never handed to an agent: candidates for better titles, linked files, or pinning.
-  const [neverGiven, setNeverGiven] = useState(() => params.get("given") === "never");
+  const [kind, setKind] = useState<MemoryCategory | "">("");
   const [form, setForm] = useState<MemoryFormTarget | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  // `?suggest=docs` opens the docs dialog (linked from the Overview when memory is empty)
+  const [agentsGet, setAgentsGet] = useState<AgentsGetTarget | null>(null);
+  // `?suggest=docs` opens the docs dialog (linked from the Overview while memory is empty)
   const [suggestOpen, setSuggestOpen] = useState(() => params.get("suggest") === "docs");
-  // Review mode lists only the notes agents have suggested and the developer hasn't approved yet.
-  const review = params.get("review") === "1";
+  const search = useRef<HTMLInputElement>(null);
+  const book = useRef<HTMLDivElement>(null);
 
   const summary = useMemorySummary(projectId);
-  const list = useMemories(projectId, {
-    ...(q ? { q } : {}),
-    ...(review ? { verified: false } : status !== "all" ? { status } : {}),
-    ...(category ? { category } : {}),
-    ...(neverGiven && !review ? { given: "never" as const } : {}),
-  });
-
-  const setReview = (on: boolean) =>
-    setParams((prev) => {
-      const next = new URLSearchParams(prev);
-      if (on) next.set("review", "1");
-      else next.delete("review");
-      next.delete("m");
-      next.delete("suggest");
-      return next;
-    });
+  const list = useMemories(projectId, { ...VIEWS[view].filters, ...(q ? { q } : {}), limit: LIST_LIMIT });
+  const { hasData: indexed } = useIndex(projectId);
+  const activePinned = useBriefingPinnedCount(projectId);
 
   const select = (id: string | null) =>
     setParams((prev) => {
@@ -70,8 +59,16 @@ function MemoryContent({ projectId }: { projectId: string }) {
       else next.delete("m");
       return next;
     });
+  const showView = (v: ViewId) => {
+    setKind("");
+    setParams((prev) => withView(prev, v));
+  };
+  const clearFilters = () => {
+    setText("");
+    setKind("");
+  };
 
-  // `/memory?new=1` (from the Overview) opens the form once, then cleans the URL.
+  // `/memory?new=1` (from the Overview) opens the form once, then cleans the address.
   useEffect(() => {
     if (params.get("new") === "1") {
       setForm({});
@@ -83,125 +80,82 @@ function MemoryContent({ projectId }: { projectId: string }) {
     }
   }, [params, setParams]);
 
-  const total = summary.data?.total ?? 0;
-  const filtering = q !== "" || category !== "" || neverGiven || (!review && status !== "active");
-  const noMemoriesAtAll = summary.isSuccess && total === 0 && q === "";
+  // `/` finds, from anywhere on the page but a field or a dialog.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || document.querySelector("[role=dialog]")) return;
+      if (!search.current) return;
+      e.preventDefault();
+      search.current.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-  const clearFilters = () => {
-    setText("");
-    setCategory("");
-    setStatus("active");
-    setNeverGiven(false);
+  const fetched = list.data;
+  const notes = useMemo(() => {
+    const keep = VIEWS[view].keep;
+    return keep ? (fetched ?? []).filter(keep) : (fetched ?? []);
+  }, [fetched, view]);
+  const shown = useMemo(() => (kind ? notes.filter((m) => m.category === kind) : notes), [notes, kind]);
+  const sections = useMemo(() => arrange(shown, { view, searching: q !== "" }), [shown, view, q]);
+  const counts = useMemo(() => kindCounts(notes), [notes]);
+  const listed = shown.some((m) => m.id === selectedId);
+
+  /** After an approval or rejection: open the next note of the same section, else close. */
+  const decided = (id: string) => {
+    const section = sections.find((s) => s.notes.some((m) => m.id === id));
+    select(section ? nextAfter(section.notes.map((m) => m.id), id) : null);
   };
 
-  const actions = (
-    <>
-      <Button size="sm" onClick={() => setSuggestOpen(true)}>
-        <FileText className="size-4" /> Suggest from docs
-      </Button>
-      <Button size="sm" onClick={() => setPreviewOpen(true)}>
-        <Eye className="size-4" /> Preview context
-      </Button>
-      <Button variant="primary" size="sm" onClick={() => setForm({})}>
-        <Plus className="size-4" /> New memory
-      </Button>
-    </>
-  );
+  const onBookKeys = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape" && selectedId && !typing(e.target)) {
+      const row = book.current?.querySelector<HTMLButtonElement>(`button[data-row="${CSS.escape(selectedId)}"]`);
+      select(null);
+      row?.focus();
+      return;
+    }
+    arrowList((id) => select(id))(e);
+  };
 
-  return (
-    <>
-      <PageHeader
-        title="Memory"
-        description="What this project should remember, so every session starts informed."
-        actions={noMemoriesAtAll ? null : actions}
-        className="max-w-[1680px]"
-      />
-
-      <div className="max-w-[1680px] px-4 pb-16 pt-1 sm:px-6 lg:px-10 2xl:px-12">
-        {summary.isError || (list.isError && !list.data) ? (
-          <State
-            tone="danger"
-            icon={ServerCrash}
-            title="Couldn't load memories"
-            action={
-              <Button size="sm" onClick={() => void (summary.isError ? summary.refetch() : list.refetch())}>
-                Try again
-              </Button>
-            }
-          >
-            The Buddy service didn't return this project's memories.
-          </State>
-        ) : summary.isPending ? (
-          <div aria-busy="true" aria-label="Loading memories" className="max-w-xl space-y-3">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-20 w-full" />
+  if (summary.isError) {
+    return (
+      <Page>
+        <State
+          tone="danger"
+          icon={ServerCrash}
+          title="Couldn't load this project's notes"
+          action={
+            <Button size="sm" onClick={() => void summary.refetch()}>
+              Try again
+            </Button>
+          }
+        >
+          The Buddy service didn't answer. The notes are stored on this computer; nothing was lost.
+        </State>
+      </Page>
+    );
+  }
+  if (summary.isPending) {
+    return (
+      <Page>
+        <div aria-busy="true" aria-label="Loading notes" className="grid gap-10 md:grid-cols-[13.5rem_minmax(0,1fr)]">
+          <Skeleton className="hidden h-80 md:block" />
+          <div className="max-w-[44rem] space-y-3">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-14 w-full" />
             ))}
           </div>
-        ) : noMemoriesAtAll ? (
-          <FirstMemory onStart={(category) => setForm({ category })} onSuggest={() => setSuggestOpen(true)} />
-        ) : (
-          <div className="space-y-4">
-            {summary.data!.unreviewed > 0 && !review ? <ReviewBanner count={summary.data!.unreviewed} onReview={() => setReview(true)} /> : null}
-            <Toolbar
-              review={review}
-              onExitReview={() => setReview(false)}
-              unreviewed={summary.data!.unreviewed}
-              text={text}
-              onText={setText}
-              status={status}
-              onStatus={setStatus}
-              category={category}
-              onCategory={setCategory}
-              counts={summary.data!.byStatus}
-              total={total}
-              neverGiven={neverGiven}
-              onNeverGiven={setNeverGiven}
-              neverGivenCount={summary.data!.neverGiven}
-            />
+        </div>
+      </Page>
+    );
+  }
 
-            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] xl:grid-cols-[12rem_minmax(0,25rem)_minmax(0,1fr)] xl:gap-8">
-              <KindRail byCategory={summary.data!.byCategory} category={category} onCategory={setCategory} />
-              <div className={cn("min-w-0", selectedId && "hidden lg:block")}>
-                {list.isPending ? (
-                  <div aria-busy="true" aria-label="Loading memories" className="space-y-3">
-                    {[0, 1, 2].map((i) => (
-                      <Skeleton key={i} className="h-20 w-full" />
-                    ))}
-                  </div>
-                ) : list.data && list.data.length > 0 ? (
-                  <MemoryList memories={list.data} selectedId={selectedId} onSelect={select} />
-                ) : (
-                  <NoResults query={q} status={status} filtering={filtering} review={review} neverGiven={neverGiven} onClear={clearFilters} onExitReview={() => setReview(false)} />
-                )}
-              </div>
-
-              <div className={cn("min-w-0 lg:sticky lg:top-6 lg:border-l lg:border-line lg:pl-8 xl:pl-10", !selectedId && "hidden lg:block")}>
-                <DetailPane
-                  projectId={projectId}
-                  selectedId={selectedId}
-                  hasMemories={(list.data?.length ?? 0) > 0}
-                  onBack={() => select(null)}
-                  onEdit={(memory) => setForm({ memory })}
-                  shelf={
-                    <Shelf
-                      summary={summary.data!}
-                      review={review}
-                      neverGiven={neverGiven}
-                      onReview={() => setReview(true)}
-                      onNeverGiven={() => setNeverGiven(true)}
-                      onPreview={() => setPreviewOpen(true)}
-                    />
-                  }
-                />
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <ContextPreviewDialog projectId={projectId} open={previewOpen} onOpenChange={setPreviewOpen} />
-      <DocSuggestionsDialog projectId={projectId} open={suggestOpen} onOpenChange={setSuggestOpen} onAdded={() => setReview(true)} />
-
+  const s: ViewCounts = { ...summary.data, activePinned };
+  const dialogs = (
+    <>
+      <AgentsGetDialog projectId={projectId} target={agentsGet} onTarget={setAgentsGet} />
+      <DocSuggestionsDialog projectId={projectId} open={suggestOpen} onOpenChange={setSuggestOpen} onAdded={() => showView("review")} />
       <MemoryFormDialog
         projectId={projectId}
         target={form}
@@ -212,386 +166,439 @@ function MemoryContent({ projectId }: { projectId: string }) {
         }}
         onOpenExisting={(id) => {
           setForm(null);
-          // Make sure the memory we are jumping to is not hidden by the current filters.
           clearFilters();
           select(id);
         }}
       />
     </>
   );
-}
 
-/** The screen's lead while suggested notes wait: the count in large type, and the button that opens review. */
-function ReviewBanner({ count, onReview }: { count: number; onReview: () => void }) {
+  if (s.total === 0) {
+    return (
+      <Page>
+        <EmptyHandbook onStart={(category) => setForm({ category })} onSuggest={() => setSuggestOpen(true)} />
+        {dialogs}
+      </Page>
+    );
+  }
+
+  const entry = (m: Memory, showKind: boolean) => (
+    <NoteEntry
+      key={m.id}
+      projectId={projectId}
+      memory={m}
+      open={m.id === selectedId}
+      showKind={showKind}
+      indexed={indexed}
+      onToggle={(id) => select(id === selectedId ? null : id)}
+      onOpen={(id) => {
+        clearFilters();
+        select(id);
+      }}
+      onEdit={(memory) => setForm({ memory })}
+      onDecided={decided}
+      onDeleted={() => select(null)}
+      onCheckFiles={(files) => setAgentsGet({ channel: "task", files })}
+    />
+  );
+
   return (
-    <div role="status">
-      <Lead
-        id="review-lead"
-        label="Needs your attention"
-        title={`${count === 1 ? "1 suggested note is" : `${count} suggested notes are`} waiting for your review.`}
-        actions={
-          <Button variant="signal" onClick={onReview}>
-            Review {count === 1 ? "it" : "them"}
-          </Button>
-        }
-      >
-        <p>Agents can't see {count === 1 ? "it" : "them"} until you approve.</p>
-      </Lead>
-    </div>
+    <Page>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-6 md:grid-cols-[13.5rem_minmax(0,1fr)]">
+        <Contents
+          summary={s}
+          view={view}
+          onView={showView}
+          kind={kind}
+          onKind={setKind}
+          counts={counts}
+          onNew={() => setForm({})}
+          onAgentsGet={() => setAgentsGet({ channel: "start" })}
+          onSuggest={() => setSuggestOpen(true)}
+        />
+
+        <div className="min-w-0">
+          <header className="max-w-[44rem]">
+            <div className="min-w-0">
+              <h1 className="text-title font-bold">
+                <span className="sr-only">Memory: </span>
+                {VIEWS[view].label}
+              </h1>
+              <p className="mt-1.5 text-ui leading-relaxed text-muted">{VIEWS[view].about}</p>
+            </div>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <div className="relative min-w-0 max-w-md flex-1 basis-56">
+                <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+                <input
+                  ref={search}
+                  type="search"
+                  aria-label="Search notes"
+                  aria-keyshortcuts="/"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && text) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setText("");
+                    }
+                  }}
+                  placeholder={countLabel(VIEWS[view].count(s)) ? `Find in ${plural(VIEWS[view].count(s) ?? 0, "note")}` : "Search notes"}
+                  className="h-9 w-full rounded-control border border-edge bg-canvas pl-9 pr-9 text-ui placeholder:text-faint transition-colors hover:border-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 [&::-webkit-search-cancel-button]:hidden"
+                />
+                {text ? (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setText("")}
+                    className="absolute right-1.5 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-control text-faint hover:bg-raised hover:text-fg"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                ) : (
+                  <kbd aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-meta text-faint">
+                    /
+                  </kbd>
+                )}
+              </div>
+              <select
+                aria-label="Filter by kind"
+                value={kind}
+                onChange={(e) => setKind(e.target.value as MemoryCategory | "")}
+                className="h-9 rounded-control border border-edge bg-canvas px-2.5 text-meta text-fg transition-colors hover:border-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 md:hidden"
+              >
+                <option value="">All kinds</option>
+                {CHAPTER_ORDER.map((c) => (
+                  <option key={c} value={c}>
+                    {CATEGORY_META[c].chapter} ({counts[c]})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </header>
+
+          <div className="mt-8">
+            {selectedId && list.isSuccess && !listed ? <Stray projectId={projectId} id={selectedId} view={view} render={(m) => entry(m, true)} onView={showView} onBack={() => select(null)} /> : null}
+
+            {list.isError && !list.data ? (
+              <State
+                tone="danger"
+                icon={ServerCrash}
+                title="Couldn't load these notes"
+                action={
+                  <Button size="sm" onClick={() => void list.refetch()}>
+                    Try again
+                  </Button>
+                }
+              >
+                The Buddy service didn't return the list. The counts beside it are still current.
+              </State>
+            ) : list.isPending ? (
+              <div aria-busy="true" aria-label="Loading notes" className="max-w-[44rem] space-y-3">
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} className="h-14 w-full" />
+                ))}
+              </div>
+            ) : (
+              <>
+                {q && shown.length > 0 ? (
+                  <p role="status" className="mb-4 px-1 text-ui text-muted">
+                    {plural(shown.length, "note")} {shown.length === 1 ? "matches" : "match"} “{q}”
+                  </p>
+                ) : null}
+                {sections.length > 0 ? (
+                  <div ref={book} role="region" aria-label="Notes" onKeyDown={onBookKeys} className="space-y-10">
+                    {sections.map((section) => (
+                      <Chapter key={section.key} section={section} render={(m) => entry(m, section.kind === null)} />
+                    ))}
+                  </div>
+                ) : (
+                  <Nothing view={view} query={q} kind={kind} onClear={clearFilters} onView={showView} />
+                )}
+                {(fetched?.length ?? 0) >= LIST_LIMIT ? <p className="mt-6 text-meta text-faint">Showing the first {LIST_LIMIT} notes of this view. Search to find the rest.</p> : null}
+                {sections.length > 0 ? (
+                  <p className="mt-12 hidden flex-wrap gap-x-5 gap-y-1 px-1 text-meta text-faint md:flex">
+                    <span>
+                      <Kbd>↑</Kbd> <Kbd>↓</Kbd> move between notes and open each
+                    </span>
+                    <span>
+                      <Kbd>/</Kbd> search
+                    </span>
+                    <span>
+                      <Kbd>Esc</Kbd> closes the open note
+                    </span>
+                  </p>
+                ) : null}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      {dialogs}
+    </Page>
   );
 }
 
-function Toolbar(props: {
-  review: boolean;
-  onExitReview: () => void;
-  unreviewed: number;
-  text: string;
-  onText: (v: string) => void;
-  status: StatusFilter;
-  onStatus: (s: StatusFilter) => void;
-  category: MemoryCategory | "";
-  onCategory: (c: MemoryCategory | "") => void;
-  counts: { active: number; outdated: number; archived: number };
-  total: number;
-  neverGiven: boolean;
-  onNeverGiven: (on: boolean) => void;
-  neverGivenCount: number;
-}) {
-  const countOf = (s: StatusFilter) => (s === "all" ? props.total : props.counts[s]);
+/** A count as shown: nothing while unknown, "500+" at the list limit (only list-derived counts can reach it). */
+function countLabel(n: number | undefined): string {
+  if (n === undefined) return "";
+  return n >= LIST_LIMIT ? `${LIST_LIMIT}+` : String(n);
+}
+
+function Page({ children }: { children: ReactNode }) {
+  return <div className="mx-auto w-full max-w-[1600px] px-4 pb-24 pt-6 sm:px-7 sm:pt-8 roomy:px-10 roomy:pt-10">{children}</div>;
+}
+
+function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="rounded-[4px] bg-raised px-1.5 py-px font-mono text-meta text-muted">{children}</kbd>;
+}
+
+function Chapter({ section, render }: { section: Section; render: (m: Memory) => ReactNode }) {
+  const id = `chapter-${section.key}`;
+  const list = (
+    <ul aria-label={section.title ?? "Notes"} className="space-y-1">
+      {section.notes.map(render)}
+    </ul>
+  );
+  if (section.title === null) return list;
   return (
-    <div className="flex flex-wrap items-center gap-2.5">
-      <div className="relative w-full max-w-sm">
-        <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
-        <input
-          type="search"
-          aria-label="Search memories"
-          value={props.text}
-          onChange={(e) => props.onText(e.target.value)}
-          placeholder="Search memories"
-          className="h-9 w-full rounded-control border border-edge bg-canvas pl-9 pr-8 text-ui placeholder:text-faint transition-colors hover:border-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 [&::-webkit-search-cancel-button]:hidden"
-        />
-        {props.text ? (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => props.onText("")}
-            className="absolute right-1.5 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-control text-faint hover:bg-raised hover:text-fg"
-          >
-            <X className="size-3.5" />
-          </button>
-        ) : null}
+    <section aria-labelledby={id}>
+      <div className="mb-2 max-w-[44rem] px-4 sm:px-5">
+        <h2 id={id} className={cn("text-ui font-bold", section.kind ? undefined : "text-signal")} style={section.kind ? { color: CATEGORY_META[section.kind].color } : undefined}>
+          {section.title}
+        </h2>
+        {section.about ? <p className="mt-0.5 text-meta text-muted">{section.about}</p> : null}
       </div>
-
-      {props.review ? (
-        <div className="inline-flex h-9 items-center gap-3 rounded-control border border-signal/30 bg-signal-soft px-3 text-meta">
-          <span className="font-medium text-signal">Reviewing suggestions ({props.unreviewed})</span>
-          <button type="button" onClick={props.onExitReview} className="font-medium text-fg underline decoration-faint hover:decoration-fg underline-offset-2">
-            Exit review
-          </button>
-        </div>
-      ) : (
-      <div role="group" aria-label="Filter by status" className="inline-flex h-9 items-center rounded-control border border-line bg-surface p-0.5">
-        {STATUS_TABS.map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={props.status === s}
-            onClick={() => props.onStatus(s)}
-            className={cn(
-              "h-full rounded-[4px] px-3 text-meta font-medium transition-colors duration-[120ms]",
-              props.status === s ? "bg-raised text-fg shadow-panel" : "text-muted hover:text-fg",
-            )}
-          >
-            {s === "all" ? "All" : STATUS_LABEL[s]} <span className="tabular-nums text-faint">{countOf(s)}</span>
-          </button>
-        ))}
-      </div>
-      )}
-
-      <select
-        aria-label="Filter by kind"
-        value={props.category}
-        onChange={(e) => props.onCategory(e.target.value as MemoryCategory | "")}
-        className="h-9 rounded-control border border-edge bg-canvas px-2.5 text-meta text-fg transition-colors hover:border-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 xl:hidden"
-      >
-        <option value="">All kinds</option>
-        {CATEGORY_ORDER.map((c) => (
-          <option key={c} value={c}>
-            {CATEGORY_META[c].label}
-          </option>
-        ))}
-      </select>
-
-      {props.review ? null : (
-        <button
-          type="button"
-          aria-pressed={props.neverGiven}
-          onClick={() => props.onNeverGiven(!props.neverGiven)}
-          title="Reviewed, active notes Buddy has never handed to an agent"
-          className={cn(
-            "h-9 rounded-control border px-3 text-meta font-medium transition-colors duration-[120ms]",
-            props.neverGiven ? "border-accent/60 bg-accent-soft text-fg" : "border-edge bg-canvas text-muted hover:border-faint hover:text-fg",
-          )}
-        >
-          Not given to agents yet <span className="tabular-nums text-faint">{props.neverGivenCount}</span>
-        </button>
-      )}
-    </div>
+      {list}
+    </section>
   );
 }
 
 /**
- * The kinds of note with how many of each, as the library's index; choosing one filters the list like the kind menu
- * does on narrower screens. Counts leave out archived notes, as the summary does.
+ * The contents: what to do, the views with the counts the summary keeps, and the kinds in the current view. On
+ * phones the same element is a row of actions and a scrolling row of views; the kinds become the menu by the search.
  */
-function KindRail({
-  byCategory,
-  category,
-  onCategory,
+function Contents({
+  summary,
+  view,
+  onView,
+  kind,
+  onKind,
+  counts,
+  onNew,
+  onAgentsGet,
+  onSuggest,
 }: {
-  byCategory: Record<MemoryCategory, number>;
-  category: MemoryCategory | "";
-  onCategory: (c: MemoryCategory | "") => void;
+  summary: ViewCounts;
+  view: ViewId;
+  onView: (v: ViewId) => void;
+  kind: MemoryCategory | "";
+  onKind: (k: MemoryCategory | "") => void;
+  counts: Record<MemoryCategory, number>;
+  onNew: () => void;
+  onAgentsGet: () => void;
+  onSuggest: () => void;
 }) {
   const item = (selected: boolean) =>
     cn(
-      "flex w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-meta transition-colors duration-[120ms]",
-      selected ? "bg-accent-soft font-semibold text-fg" : "text-muted hover:bg-raised hover:text-fg",
+      "flex shrink-0 items-center gap-2.5 rounded-control px-3 py-1.5 text-left text-ui transition-colors duration-[120ms] md:w-full md:px-2.5",
+      selected ? "bg-selected font-semibold text-fg" : "text-muted hover:bg-hover hover:text-fg max-md:bg-surface",
     );
   return (
-    <nav aria-label="Kinds of note" className="hidden xl:block">
-      <ul className="space-y-0.5">
-        <li>
-          <button type="button" aria-pressed={category === ""} onClick={() => onCategory("")} className={item(category === "")}>
-            <span aria-hidden className="size-2 rounded-full border border-faint" />
-            <span className="flex-1">All kinds</span>
-          </button>
-        </li>
-        {CATEGORY_ORDER.map((c) => (
-          <li key={c}>
-            <button type="button" aria-pressed={category === c} onClick={() => onCategory(category === c ? "" : c)} className={item(category === c)}>
-              <span aria-hidden className="size-2 rounded-full" style={{ background: CATEGORY_META[c].color }} />
-              <span className="min-w-0 flex-1 truncate">{CATEGORY_META[c].label}</span>
-              <span className="tabular-nums text-faint">{byCategory[c] ?? 0}</span>
+    <nav aria-label="Memory" className="min-w-0 md:sticky md:top-[4.5rem] md:max-h-[calc(100dvh-5.5rem)] md:self-start md:overflow-y-auto md:pb-6">
+      <div className="flex flex-wrap gap-2 md:grid">
+        <Button variant="primary" onClick={onNew}>
+          <Plus className="size-4" /> New note
+        </Button>
+        <Button onClick={onAgentsGet}>
+          <Eye className="size-4" /> What agents get
+        </Button>
+        <Button variant="ghost" onClick={onSuggest}>
+          <FileText className="size-4" /> Suggest from docs
+        </Button>
+      </div>
+
+      <p aria-hidden className="mb-1.5 mt-7 hidden px-2.5 text-meta font-semibold text-faint md:block">
+        Views
+      </p>
+      {/* phones: every view stays in sight, wrapping onto a second line rather than scrolling out of view */}
+      <div role="group" aria-label="Views" className="mt-4 flex flex-wrap gap-1.5 md:mt-0 md:block md:space-y-0.5">
+        {VIEW_ORDER.map((v) => {
+          const n = VIEWS[v].count(summary);
+          const signal = v === "review" && (n ?? 0) > 0;
+          return (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => onView(v)} className={item(view === v)}>
+              <span className="whitespace-nowrap md:min-w-0 md:flex-1 md:truncate">{VIEWS[v].label}</span>
+              <span className={cn("tabular-nums text-meta", signal ? "font-semibold text-signal" : "text-faint")}>{countLabel(n)}</span>
             </button>
-          </li>
+          );
+        })}
+      </div>
+
+      <p aria-hidden className="mb-1.5 mt-7 hidden px-2.5 text-meta font-semibold text-faint md:block">
+        Kinds
+      </p>
+      <div role="group" aria-label="Kinds" className="hidden space-y-0.5 md:block">
+        <button type="button" aria-pressed={kind === ""} onClick={() => onKind("")} className={item(kind === "")}>
+          <span aria-hidden className="size-2 rounded-full border border-faint" />
+          <span className="flex-1">All kinds</span>
+        </button>
+        {CHAPTER_ORDER.map((c) => (
+          <button key={c} type="button" aria-pressed={kind === c} onClick={() => onKind(kind === c ? "" : c)} className={item(kind === c)}>
+            <span aria-hidden className="size-2 rounded-full" style={{ background: CATEGORY_META[c].color }} />
+            <span className="min-w-0 flex-1 truncate">{CATEGORY_META[c].chapter}</span>
+            <span className="tabular-nums text-meta text-faint">{counts[c]}</span>
+          </button>
         ))}
-      </ul>
-      <p className="mt-3 px-2.5 text-micro leading-relaxed text-faint">Counts leave out archived notes.</p>
+        <p className="px-2.5 pt-1.5 text-meta leading-relaxed text-faint">Counted in the view you're in.</p>
+      </div>
+
+      <p className="mt-7 hidden px-2.5 text-meta leading-relaxed text-faint md:block">Notes live only on this computer. Agents get them through the session briefing and Buddy's MCP tools.</p>
     </nav>
   );
 }
 
-function NoResults({
-  query,
-  status,
-  filtering,
-  review,
-  neverGiven,
-  onClear,
-  onExitReview,
+/** A note opened from a link that the current view doesn't list: shown anyway, with the view it lives in. */
+function Stray({
+  projectId,
+  id,
+  view,
+  render,
+  onView,
+  onBack,
 }: {
-  query: string;
-  status: StatusFilter;
-  filtering: boolean;
-  review: boolean;
-  neverGiven: boolean;
-  onClear: () => void;
-  onExitReview: () => void;
+  projectId: string;
+  id: string;
+  view: ViewId;
+  render: (m: Memory) => ReactNode;
+  onView: (v: ViewId) => void;
+  onBack: () => void;
 }) {
-  if (review && !query) {
+  const one = useMemory(projectId, id);
+  if (one.isPending)
     return (
-      <State
-        icon={Inbox}
-        title="Nothing waiting for review"
-        action={
-          <Button size="sm" onClick={onExitReview}>
-            Back to all memories
-          </Button>
-        }
-      >
-        When an agent suggests a note, it appears here and stays hidden from agents until you approve it.
-      </State>
+      <div aria-busy="true" aria-label="Loading the note" className="mb-10 max-w-[44rem] space-y-3">
+        <Skeleton className="h-8 w-2/3" />
+        <Skeleton className="h-28 w-full" />
+      </div>
+    );
+  if (one.isError) {
+    const gone = one.error instanceof ApiClientError && one.error.code === "not_found";
+    return (
+      <div className="mb-10 max-w-[44rem]">
+        <State
+          icon={gone ? SearchX : ServerCrash}
+          title={gone ? "This note no longer exists" : "Couldn't load this note"}
+          action={
+            <Button size="sm" onClick={onBack}>
+              Close it
+            </Button>
+          }
+        >
+          {gone ? "It was deleted, or the link came from another project." : "The Buddy service didn't return it."}
+        </State>
+      </div>
     );
   }
-  const title = query ? `No memories match “${query}”` : neverGiven ? "Every note here has reached an agent" : status === "archived" ? "No archived memories" : status === "outdated" ? "Nothing is marked outdated" : "No memories here";
+  const m = one.data;
+  const home = homeView(m);
+  const why = home === "archived" ? ": it's archived" : home === "outdated" ? ": it's outdated" : home === "review" ? ": it's waiting for review" : "";
   return (
-    <State
-      icon={SearchX}
-      title={title}
-      action={
-        filtering ? (
-          <Button size="sm" onClick={onClear}>
-            Clear filters
-          </Button>
-        ) : undefined
-      }
-    >
-      {query ? "Try fewer or different words. Search looks at titles, text and reasons." : neverGiven ? "Each note in this view has been handed to an agent at least once." : "Nothing in this view yet."}
-    </State>
+    <section aria-label="Opened note" className="mb-10">
+      <p className="mb-2 flex max-w-[44rem] flex-wrap items-center gap-x-3 gap-y-1 px-1 text-meta text-muted">
+        <span>
+          This note isn't in {VIEWS[view].label}
+          {home !== view ? why : ": your search or kind filter hides it"}.
+        </span>
+        {home !== view ? (
+          <button type="button" onClick={() => onView(home)} className="font-medium text-accent underline-offset-2 hover:underline">
+            Show {VIEWS[home].label}
+          </button>
+        ) : null}
+      </p>
+      <ul>{render(m)}</ul>
+    </section>
   );
 }
 
-function DetailPane({
-  projectId,
-  selectedId,
-  hasMemories,
-  onBack,
-  onEdit,
-  shelf,
-}: {
-  projectId: string;
-  selectedId: string | null;
-  hasMemories: boolean;
-  onBack: () => void;
-  onEdit: (m: Memory) => void;
-  /** What the reading pane shows before a note is chosen. */
-  shelf: ReactNode;
-}) {
-  const one = useMemory(projectId, selectedId);
-
-  if (!selectedId) return hasMemories ? shelf : null;
-  return (
-    <div>
-      <Button variant="ghost" size="sm" className="-ml-2 mb-3 lg:hidden" onClick={onBack}>
-        <ArrowLeft className="size-4" /> All memories
-      </Button>
-      {one.isPending ? (
-        <div aria-busy="true" aria-label="Loading memory" className="space-y-3">
-          <Skeleton className="h-6 w-2/3" />
-          <Skeleton className="h-24 w-full" />
-        </div>
-      ) : one.isError ? (
+function Nothing({ view, query, kind, onClear, onView }: { view: ViewId; query: string; kind: MemoryCategory | ""; onClear: () => void; onView: (v: ViewId) => void }) {
+  if (query || kind) {
+    return (
+      <div className="max-w-[44rem]">
         <State
-          icon={one.error instanceof ApiClientError && one.error.code === "not_found" ? SearchX : ServerCrash}
-          title={one.error instanceof ApiClientError && one.error.code === "not_found" ? "This memory no longer exists" : "Couldn't load this memory"}
+          icon={SearchX}
+          title={query ? `No notes match “${query}”` : `No ${CATEGORY_META[kind as MemoryCategory].chapter.toLowerCase()} in ${VIEWS[view].label}`}
           action={
-            <Button size="sm" onClick={onBack}>
-              Back to the list
+            <Button size="sm" onClick={onClear}>
+              Clear filters
             </Button>
           }
-        />
-      ) : (
-        <MemoryDetail projectId={projectId} memory={one.data} onEdit={onEdit} onDeleted={onBack} />
-      )}
+        >
+          {query ? "Try fewer or different words. Search looks at titles, text and reasons." : "Other kinds in this view are hidden by the kind filter."}
+        </State>
+      </div>
+    );
+  }
+  const empty: Record<ViewId, { title: string; body: string }> = {
+    active: { title: "No active notes", body: "Every note is outdated or archived. Write one, or restore one from Archived." },
+    review: { title: "Nothing waiting for review", body: "When an agent suggests a note, or you add suggestions from your docs, it waits here, hidden from agents, until you decide." },
+    never: { title: "Every reviewed, active note has reached an agent", body: "Each one has been handed to an agent at least once." },
+    pinned: { title: "Nothing is pinned", body: "Pin a note to put it in the session briefing, so every agent starts with it." },
+    outdated: { title: "Nothing is marked outdated", body: "Mark a note outdated when it stops being true; agents then get it labelled as outdated." },
+    archived: { title: "Nothing is archived", body: "Archive a note to keep it without giving it to agents." },
+  };
+  return (
+    <div className="max-w-[44rem]">
+      <State
+        icon={Inbox}
+        title={empty[view].title}
+        action={
+          view !== "active" ? (
+            <Button size="sm" onClick={() => onView("active")}>
+              Back to All active
+            </Button>
+          ) : undefined
+        }
+      >
+        {empty[view].body}
+      </State>
     </div>
   );
 }
 
-function FirstMemory({ onStart, onSuggest }: { onStart: (category: MemoryCategory) => void; onSuggest: () => void }) {
-  const items = useMemo(() => STARTERS, []);
+function EmptyHandbook({ onStart, onSuggest }: { onStart: (category: MemoryCategory) => void; onSuggest: () => void }) {
   return (
-    <div className="max-w-2xl">
-      <State
-        icon={Brain}
-        title="Nothing remembered yet"
-        action={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="primary" onClick={() => onStart("decision")}>
-              <Plus className="size-4" /> Write the first memory
-            </Button>
-            <Button onClick={onSuggest}>
-              <FileText className="size-4" /> Suggest notes from your docs
-            </Button>
-          </div>
-        }
-      >
-        Memories are the things you'd otherwise explain again at the start of every session: why a choice was made, the rules to follow, what must not be touched.
-        Buddy keeps them for this project and finds them again when they matter.
-      </State>
+    <div className="max-w-[44rem] pt-2 roomy:pt-6">
+      <h1 className="text-title font-bold">This project's handbook is empty</h1>
+      <p className="mt-3 text-body leading-relaxed text-muted">
+        Notes are what you'd otherwise explain at the start of every session: a restriction an agent must respect, a decision and why it was made, a convention, a known issue, a lesson
+        from debugging. Restrictions and pinned notes reach agents when a session starts; the rest when an agent asks or opens a related file. Notes stay on this computer.
+      </p>
+      <div className="mt-6 flex flex-wrap gap-2">
+        <Button variant="primary" onClick={() => onStart("decision")}>
+          <Plus className="size-4" /> Write the first note
+        </Button>
+        <Button onClick={onSuggest}>
+          <FileText className="size-4" /> Suggest notes from your docs
+        </Button>
+      </div>
 
-      <h3 className="mb-3 mt-10 text-meta font-semibold text-muted">Good places to start</h3>
+      <h2 className="mb-2 mt-12 text-ui font-semibold text-muted">Good places to start</h2>
       <ul className="divide-y divide-line border-y border-line">
-        {items.map((s) => (
-          <li key={s.category}>
-            <button
-              type="button"
-              onClick={() => onStart(s.category)}
-              className="group flex w-full items-start justify-between gap-6 px-2 py-3.5 text-left transition-colors hover:bg-surface"
-            >
+        {STARTERS.map((st) => (
+          <li key={st.category}>
+            <button type="button" onClick={() => onStart(st.category)} className="group flex w-full items-start justify-between gap-6 px-2 py-3.5 text-left transition-colors hover:bg-surface">
               <span>
-                <span className="block text-ui font-medium">{s.title}</span>
-                <span className="mt-0.5 block text-meta text-muted">{s.text}</span>
+                <span className="block text-ui font-semibold">{st.title}</span>
+                <span className="mt-0.5 block text-meta text-muted">{st.text}</span>
               </span>
-              <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 text-meta font-medium text-accent opacity-80 group-hover:opacity-100">
+              <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 text-meta font-medium text-accent">
                 <Plus className="size-3.5" /> Add
               </span>
             </button>
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-/**
- * The reading pane before a note is chosen: what this project's memory holds and how it reaches agents, from the
- * summary Buddy already keeps, with the actions that act on it. Nothing here is a sample: every number is a count.
- */
-function Shelf({
-  summary,
-  review,
-  neverGiven,
-  onReview,
-  onNeverGiven,
-  onPreview,
-}: {
-  summary: MemorySummary;
-  review: boolean;
-  neverGiven: boolean;
-  onReview: () => void;
-  onNeverGiven: () => void;
-  onPreview: () => void;
-}) {
-  const { active, outdated, archived } = summary.byStatus;
-  return (
-    <section aria-labelledby="shelf-heading" className="max-w-[60ch] py-1">
-      <h2 id="shelf-heading" className="text-title font-semibold">
-        {summary.total === 1 ? "1 note" : `${summary.total} notes`} in this project's memory
-      </h2>
-      <p className="mt-2 text-body leading-relaxed text-muted">
-        {active} active, {outdated} outdated and {archived} archived{summary.pinned > 0 ? `; ${summary.pinned} pinned` : ""}.
-      </p>
-
-      <dl className="mt-6 divide-y divide-line border-y border-line">
-        {summary.unreviewed > 0 && !review ? (
-          <ShelfRow term="Waiting for your review" value={summary.unreviewed} tone="signal">
-            <button type="button" onClick={onReview} className="font-medium text-signal underline-offset-2 hover:underline">
-              Review
-            </button>
-          </ShelfRow>
-        ) : null}
-        <ShelfRow term="Never given to an agent" value={summary.neverGiven}>
-          {summary.neverGiven > 0 && !neverGiven ? (
-            <button type="button" onClick={onNeverGiven} className="font-medium text-accent underline-offset-2 hover:underline">
-              Show them
-            </button>
-          ) : null}
-        </ShelfRow>
-        <ShelfRow term="Pinned" value={summary.pinned} />
-      </dl>
-
-      <p className="mt-6 text-ui leading-relaxed text-muted">
-        Agents search these notes themselves through Buddy's tools, and restrictions and pinned notes go into the briefing at session start
-        when briefings are on.{" "}
-        <button type="button" onClick={onPreview} className="font-medium text-accent underline-offset-2 hover:underline">
-          Preview what they get
-        </button>
-      </p>
-      <p className="mt-8 text-meta text-faint">
-        <span>Select a memory to read it.</span> <kbd className="font-mono text-micro text-muted">↑</kbd>{" "}
-        <kbd className="font-mono text-micro text-muted">↓</kbd> move through the list.
-      </p>
-    </section>
-  );
-}
-
-function ShelfRow({ term, value, tone, children }: { term: string; value: number; tone?: "signal"; children?: ReactNode }) {
-  return (
-    <div className="flex items-baseline gap-4 py-3 text-ui">
-      <dt className="flex-1 text-muted">{term}</dt>
-      <dd className={cn("font-semibold tabular-nums", tone === "signal" ? "text-signal" : "text-fg")}>{value}</dd>
-      <dd className="w-24 text-right text-meta">{children}</dd>
     </div>
   );
 }

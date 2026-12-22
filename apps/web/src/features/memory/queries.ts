@@ -8,6 +8,9 @@ export interface MemoryFilters {
   category?: MemoryCategory;
   /** false = agent suggestions still waiting for review. */
   verified?: boolean;
+  pinned?: boolean;
+  /** "never": only notes Buddy has never handed to an agent. */
+  given?: "never";
   limit?: number;
 }
 
@@ -22,12 +25,26 @@ export const memoryKeys = {
   similar: (projectId: string, title: string, excludeId: string | undefined) => [...prefix(projectId), "similar", title, excludeId ?? null] as const,
 };
 
+/** Pinned notes the session briefing can carry: reviewed and active. The summary's `pinned` counts every status. */
+export const BRIEFING_PINNED: MemoryFilters = { status: "active", verified: true, pinned: true };
+/** The most the list API returns in one call. */
+export const MEMORY_LIST_LIMIT = 500;
+
+/**
+ * How many pinned notes the briefing can carry, counted from the list (no summary field holds it). Shares its cache
+ * with the Pinned view. `undefined` until read; a count at the list limit means "at least".
+ */
+export function useBriefingPinnedCount(projectId: string): number | undefined {
+  return useMemories(projectId, { ...BRIEFING_PINNED, limit: MEMORY_LIST_LIMIT }).data?.length;
+}
+
 export function useMemories(projectId: string, filters: MemoryFilters) {
   return useQuery({
     queryKey: memoryKeys.list(projectId, filters),
     queryFn: () => {
-      const { verified, ...rest } = filters;
-      return api.listMemories(projectId, { ...rest, ...(verified === undefined ? {} : { verified: verified ? "true" : "false" }) });
+      const { verified, pinned, ...rest } = filters;
+      const flag = (v: boolean) => (v ? "true" : "false");
+      return api.listMemories(projectId, { ...rest, ...(verified === undefined ? {} : { verified: flag(verified) }), ...(pinned === undefined ? {} : { pinned: flag(pinned) }) });
     },
     // Keep the previous results on screen while a new search loads, so typing doesn't flash the list.
     placeholderData: (previous) => previous,

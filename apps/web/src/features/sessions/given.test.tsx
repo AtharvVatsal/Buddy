@@ -22,7 +22,7 @@ const withDeliveries = (deliveries: ContextDelivery[], agent = "claude-code") =>
   const detail: SessionDetail = { session, events: [], suggestedMemories: [], deliveries, truncated: false };
   return fakeApi([project], {}, [], { sessions: [session], details: { [session.id]: detail } });
 };
-const given = async () => within(await screen.findByRole("region", { name: "Context Buddy gave this session" }));
+const given = async () => within(await screen.findByRole("region", { name: "What Buddy gave the agent" }));
 
 describe("the context a session was given", () => {
   it("lists each hand-over in order with how, how many, and links to the notes", async () => {
@@ -46,6 +46,16 @@ describe("the context a session was given", () => {
     withDeliveries([]);
     renderApp("/sessions");
     expect((await given()).getByText(/Nothing: there was no briefing at the start, and the agent didn't ask Buddy for notes/)).toBeInTheDocument();
+  });
+
+  it("for Codex, says no briefing is recorded rather than that none reached the session", async () => {
+    withDeliveries([], "codex");
+    renderApp("/sessions");
+    const g = await given();
+    expect(g.getByText("No briefing is recorded for this session.")).toBeInTheDocument();
+    // a briefing Buddy couldn't tie to the session, and notes Codex asked for over MCP, are recorded without it
+    expect(g.getByText(/That doesn't mean none was given/)).toBeInTheDocument();
+    expect(g.queryByText(/reached/)).not.toBeInTheDocument();
   });
 
   it("explains that only the briefing can be shown for Codex", async () => {

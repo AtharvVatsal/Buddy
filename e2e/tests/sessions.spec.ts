@@ -40,7 +40,11 @@ test("activity reported by the real hook shows up on the Sessions page, without 
   await expect(body).toContainText("Ran a test command");
   await expect(body).toContainText("failed (exit 1)");
   // the briefing the installed hook printed at session start is recorded as given to this session
-  await expect(page.getByRole("region", { name: "Context Buddy gave this session" })).toContainText("Briefing at session start");
+  await expect(page.getByRole("region", { name: "What Buddy gave the agent" })).toContainText("Briefing at session start");
+  // an event opens in place and says who established each fact
+  await page.getByRole("list", { name: "Session timeline" }).getByRole("button", { name: /failed \(exit 1\)/ }).click();
+  await expect(page.getByRole("region", { name: "Ran a test command" })).toContainText("Claude Code reported a failure with exit code 1");
+  await expect(page.getByRole("region", { name: "Ran a test command" })).toContainText("The command text isn't recorded");
   await page.screenshot({ path: "test-results/sessions-timeline.png", fullPage: true });
 
   const stored = JSON.stringify((await buddy.current.api(`/api/projects/${project.id}/sessions`)).body);
@@ -66,8 +70,35 @@ test("a Codex session is labelled as such and shows 'not reported' instead of in
     await page.getByRole("menuitem", { name: new RegExp(project.name) }).click();
   }
   await expect(page.getByRole("heading", { name: /Codex session/ })).toBeVisible();
-  await expect(page.locator("body")).toContainText("does not tell Buddy whether a tool call succeeded");
+  await expect(page.locator("body")).toContainText("Codex doesn't tell Buddy whether a call succeeded");
+  await expect(page.getByRole("list", { name: "Session timeline" })).toContainText("result not reported");
   await expect(page.locator("body")).toContainText("src/api.ts");
   await expect(page.locator("body")).not.toContainText("failed (exit");
   await page.screenshot({ path: "test-results/sessions-codex.png", fullPage: true });
+});
+
+test("on a phone, the session list opens a session, switches between its timeline and details, and goes back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dir = makeProject("shop-phone");
+  await addProject(buddy.current, dir);
+  const { dataDir, port } = buddy.current;
+  fireHook(dataDir, port, dir, "SessionStart", { source: "startup" });
+  fireHook(dataDir, port, dir, "PostToolUse", { tool_name: "Edit", tool_input: { file_path: join(dir, "src", "cart.ts") }, tool_response: { filePath: "x" }, duration_ms: 12 });
+
+  await page.goto(`${buddy.current.baseUrl}/sessions`);
+  const list = page.getByRole("list", { name: "Sessions" });
+  await expect(list).toBeVisible();
+  // the list stands alone on a phone: no session is open beside it
+  await expect(page.getByRole("heading", { level: 2, name: /Claude Code session/ })).toBeHidden();
+  await list.getByRole("button").first().click();
+  await expect(page.getByRole("heading", { level: 2, name: /Claude Code session/ })).toBeVisible();
+  await expect(list).toBeHidden();
+  await expect(page.getByRole("list", { name: "Session timeline" })).toContainText("src/cart.ts");
+  await page.getByRole("button", { name: "Session details" }).click();
+  await expect(page.getByRole("complementary", { name: "Session details" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Session timeline" })).toBeHidden();
+  const width = await page.evaluate("document.documentElement.scrollWidth");
+  expect(width).toBeLessThanOrEqual(390);
+  await page.getByRole("button", { name: "All sessions" }).click();
+  await expect(list).toBeVisible();
 });

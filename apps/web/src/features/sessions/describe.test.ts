@@ -79,9 +79,11 @@ describe("matchesFilter", () => {
   it("filters by what the reader is looking for", () => {
     const pick = (f: Parameters<typeof matchesFilter>[1]) => Object.entries(events).filter(([, e]) => matchesFilter(e, f)).map(([k]) => k);
     expect(pick("all")).toEqual(Object.keys(events));
-    expect(pick("changes")).toEqual(["edit"]); // a failed edit changed nothing
+    // every file the agent read, wrote or edited, whatever came of it
+    expect(pick("files")).toEqual(["read", "edit", "failedEdit", "secret"]);
     expect(pick("commands")).toEqual(["shellOk", "shellBad"]);
-    expect(pick("problems")).toEqual(["failedEdit", "shellBad", "secret"]);
+    // only what the agent reported as failed: a secrets-looking name is Buddy's flag, not a reported problem
+    expect(pick("problems")).toEqual(["failedEdit", "shellBad"]);
   });
 });
 
@@ -100,21 +102,20 @@ describe("describeEvent: outcomes the agent did not report (Codex)", () => {
   const unreported = (category: string, extra = {}) =>
     toolEvent({ name: "Bash", kind: "shell", ok: null, path: null, command: { category: category as never, exitCode: null }, ...extra });
 
-  it("says nothing about success or failure instead of guessing", () => {
-    expect(describeEvent(unreported("test"))).toMatchObject({ text: "Ran a test command", result: null, tone: "normal" });
-    expect(describeEvent(unreported("other"))).toMatchObject({ text: "Ran a command", result: null, tone: "normal" });
+  it("says a command's result wasn't reported instead of guessing", () => {
+    expect(describeEvent(unreported("test"))).toMatchObject({ text: "Ran a test command", result: "result not reported", tone: "normal" });
+    expect(describeEvent(unreported("other"))).toMatchObject({ text: "Ran a command", result: "result not reported", tone: "normal" });
     expect(describeEvent(toolEvent({ name: "apply_patch", kind: "edit", ok: null, path: "src/a.ts" }))).toMatchObject({ text: "Edited", path: "src/a.ts", result: null, tone: "normal" });
   });
 
   it("keeps a reported duration, and still never calls it a failure", () => {
-    expect(describeEvent(unreported("build", { durationMs: 2400 })).result).toBe("2.4 s");
+    expect(describeEvent(unreported("build", { durationMs: 2400 })).result).toBe("result not reported · 2.4 s");
   });
 
-  it("does not count unreported calls as problems, but does count unreported edits as changes", () => {
+  it("does not count unreported calls as problems, but does count unreported edits as file work", () => {
     expect(matchesFilter(makeEvent({ ...unreported("test") }), "problems")).toBe(false);
     expect(matchesFilter(makeEvent({ ...unreported("test") }), "commands")).toBe(true);
-    expect(matchesFilter(toolEvent({ name: "apply_patch", kind: "edit", ok: null, path: "a.ts" }), "changes")).toBe(true);
-    expect(matchesFilter(toolEvent({ name: "Edit", kind: "edit", ok: false, path: "a.ts" }), "changes")).toBe(false);
+    expect(matchesFilter(toolEvent({ name: "apply_patch", kind: "edit", ok: null, path: "a.ts" }), "files")).toBe(true);
   });
 
   it("understands a forked Codex session", () => {

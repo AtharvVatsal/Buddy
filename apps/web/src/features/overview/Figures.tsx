@@ -3,7 +3,8 @@ import type { Project, SessionSummary } from "@buddy/shared";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBriefingPinnedCount, useMemories, useMemorySummary } from "@/features/memory/queries";
 import { useDeliverySummary, useSessions } from "@/features/sessions/queries";
-import { agentName, formatDuration, StateDot, testOutcome } from "@/features/sessions/SessionViews";
+import { durationPhrase, sessionDuration } from "@/features/sessions/observatory";
+import { agentName, StateDot, testOutcome } from "@/features/sessions/SessionViews";
 import { cn } from "@/lib/cn";
 import { formatNumber, plural, timeAgo } from "@/lib/format";
 
@@ -223,7 +224,7 @@ export function LatestSession({ project }: { project: Project }) {
         </Link>
       </p>
       <p className="mt-1 text-meta leading-relaxed text-muted">
-        {plural(latest.counts.toolCalls, "tool call")}, {plural(latest.counts.filesChanged, "file")} changed, {formatDuration(latest.durationSeconds)}.
+        {plural(latest.counts.toolCalls, "tool call")}, {plural(latest.counts.filesChanged, "file")} changed, {durationPhrase(sessionDuration(latest))}.
         {latest.counts.failures > 0 ? <span className="text-danger"> {plural(latest.counts.failures, "problem")}.</span> : null}
         {test ? <span className={cn(test.tone === "good" ? "text-ok" : test.tone === "bad" ? "text-danger" : "text-muted")}> {test.text}.</span> : null}
       </p>

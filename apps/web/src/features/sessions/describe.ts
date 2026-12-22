@@ -1,8 +1,8 @@
-import { AlertTriangle, FileEdit, FilePlus2, FileText, Flag, GitBranch, Hammer, MessageSquare, Package, Play, Search, ShieldAlert, SquareTerminal, TestTube2, Wrench, type LucideIcon } from "lucide-react";
+import { AlertTriangle, FileEdit, FilePlus2, FileText, Flag, GitBranch, Hammer, MessageSquare, Package, Play, Search, ShieldAlert, SquareTerminal, FlaskConical, Wrench, type LucideIcon } from "lucide-react";
 import type { CommandCategory, SessionEvent } from "@buddy/shared";
 
 export type Tone = "normal" | "bad" | "warn" | "muted";
-export type Filter = "all" | "changes" | "commands" | "problems";
+export type Filter = "all" | "files" | "commands" | "problems";
 
 export interface EventView {
   icon: LucideIcon;
@@ -18,7 +18,7 @@ export interface EventView {
 }
 
 const COMMAND_TEXT: Record<CommandCategory, { text: string; icon: LucideIcon }> = {
-  test: { text: "Ran a test command", icon: TestTube2 },
+  test: { text: "Ran a test command", icon: FlaskConical },
   build: { text: "Ran a build", icon: Hammer },
   git: { text: "Ran a git command", icon: GitBranch },
   install: { text: "Installed or changed dependencies", icon: Package },
@@ -28,7 +28,7 @@ const COMMAND_TEXT: Record<CommandCategory, { text: string; icon: LucideIcon }> 
 };
 
 const START_SOURCE: Record<string, string> = { resume: " (resumed)", clear: " (after a clear)", compact: " (after compaction)", fork: " (forked from another session)" };
-const END_REASON: Record<string, string> = { clear: "cleared", logout: "logged out", prompt_input_exit: "exited", resume: "resumed elsewhere" };
+export const END_REASON: Record<string, string> = { clear: "cleared", logout: "logged out", prompt_input_exit: "exited", resume: "resumed elsewhere" };
 
 export function formatDurationMs(ms: number): string {
   if (ms < 1000) return `${ms} ms`;
@@ -94,13 +94,15 @@ export function describeEvent(e: SessionEvent): EventView {
   }
 
   let result: string | null = null;
-  // `ok === null` means the agent did not report an outcome (Codex): say nothing rather than "succeeded".
+  // `ok === null` means the agent did not report an outcome (Codex): never "succeeded"; a command says so outright.
   const failed = t.ok === false;
   if (failed) {
     const code = t.command?.exitCode;
     result = t.interrupted ? "interrupted" : t.kind === "shell" ? (code !== null && code !== undefined ? `failed (exit ${code})` : "failed") : "failed";
   } else if (t.ok === true && t.kind === "shell") {
     result = t.command?.category === "test" ? "passed" : "succeeded";
+  } else if (t.ok === null && t.kind === "shell") {
+    result = "result not reported";
   }
   if (t.durationMs !== null && t.durationMs >= 1000) result = [result, formatDurationMs(t.durationMs)].filter(Boolean).join(" · ");
 
@@ -111,7 +113,8 @@ export function matchesFilter(e: SessionEvent, filter: Filter): boolean {
   if (filter === "all") return true;
   if (e.kind !== "tool") return false;
   const t = e.tool!;
-  if (filter === "changes") return t.ok !== false && (t.kind === "write" || t.kind === "edit");
+  if (filter === "files") return t.kind === "read" || t.kind === "write" || t.kind === "edit";
   if (filter === "commands") return t.kind === "shell";
-  return t.ok === false || t.sensitive;
+  // only what the agent reported: a secrets-looking name is Buddy's flag, shown on the event itself
+  return t.ok === false;
 }

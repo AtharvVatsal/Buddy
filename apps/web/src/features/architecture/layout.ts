@@ -62,7 +62,7 @@ const LENS_MAX_W = 320;
 
 const MARGIN = 24;
 const GROUP_PAD = 18;
-const GROUP_TITLE = 42;
+export const GROUP_TITLE = 42;
 const ROW_GAP = 26;
 /** Space between two boxes stacked in one column. */
 const STACK_GAP = 28;

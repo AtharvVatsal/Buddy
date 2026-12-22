@@ -17,9 +17,24 @@ const item = (over: Partial<AttentionItem> = {}): AttentionItem => ({
   ...over,
 });
 
-const section = async () => within(await screen.findByRole("region", { name: /Needs your attention/ }));
+const section = async () => within(await screen.findByRole("region", { name: "Needs you" }));
 
 describe("the attention list on Overview", () => {
+  it("keeps the explanation of a finding without evidence one click away too", async () => {
+    fakeApi([project], {}, [], {
+      attention: {
+        items: [item({ kind: "failing_test", tone: "danger", title: "Lead", detail: "Lead detail.", evidence: [] }), item({ kind: "sensitive_files", title: "Second", detail: "Why the second one matters.", evidence: [] })],
+        unavailable: [],
+      },
+    });
+    renderApp("/");
+    const s = await section();
+    const second = (await s.findByRole("heading", { name: "Second" })).closest("li")!;
+    expect(second).not.toHaveTextContent("Why the second one matters.");
+    await userEvent.setup().click(within(second).getByRole("button", { name: "Details" }));
+    expect(second).toHaveTextContent("Why the second one matters.");
+  });
+
   it("lists each item with its reason, evidence links and where to deal with it", async () => {
     fakeApi([project], {}, [], {
       attention: {
@@ -32,13 +47,19 @@ describe("the attention list on Overview", () => {
     });
     renderApp("/");
     const s = await section();
-    expect(await s.findByRole("heading", { name: "Needs your attention (2)" })).toBeInTheDocument();
+    expect(await s.findByRole("heading", { name: "Needs you" })).toBeInTheDocument();
+    expect(s.getByText("2 findings")).toBeInTheDocument();
     const rows = s.getAllByRole("listitem").filter((li) => li.parentElement?.getAttribute("data-attention") === "items");
     expect(rows[0]).toHaveTextContent("The latest test run failed");
     expect(rows[0]).toHaveTextContent("Failed"); // tone in words, not only colour
     expect(rows[0]).toHaveTextContent("2 minutes ago");
     expect(within(rows[0]!).getByRole("link", { name: "Open the session" })).toHaveAttribute("href", "/sessions?s=s1");
     expect(rows[1]).toHaveTextContent("Worth a look");
+    // the lead is explained in full; the others are a title and their actions, the explanation one click away
+    expect(rows[0]).toHaveTextContent("The newest command that looked like a test run failed.");
+    expect(rows[1]).not.toHaveTextContent(item().detail);
+    await userEvent.setup().click(within(rows[1]!).getByRole("button", { name: "Details" }));
+    expect(rows[1]).toHaveTextContent(item().detail);
     expect(within(rows[1]!).getByRole("link", { name: "Use tabs" })).toHaveAttribute("href", "/memory?m=m1");
     expect(within(rows[1]!).getByRole("link", { name: "Review them" })).toHaveAttribute("href", "/memory?review=1");
   });

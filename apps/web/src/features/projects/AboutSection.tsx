@@ -22,34 +22,34 @@ export function AboutSection({ project }: { project: Project }) {
 
   return (
     <section aria-labelledby="about-heading" className="min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 id="about-heading" className="whitespace-nowrap text-meta font-semibold text-muted">
-          About this project
-        </h2>
-        <BriefingPreviewButton projectId={project.id} />
-      </div>
-
-      <div className="mt-2">
-        {editing ? (
-          <DescriptionEditor project={project} onDone={() => setEditing(false)} />
-        ) : project.description ? (
-          <div className="max-w-[75ch]">
-            <p className="whitespace-pre-line text-body leading-relaxed text-fg/90">{project.description}</p>
-            <Button size="sm" variant="ghost" className="-ml-3 mt-1.5" onClick={() => setEditing(true)}>
+      <h2 id="about-heading" className="sr-only">
+        About this project
+      </h2>
+      {editing ? (
+        <DescriptionEditor project={project} onDone={() => setEditing(false)} />
+      ) : project.description ? (
+        <div className="max-w-[46ch]">
+          <p className="whitespace-pre-line text-section leading-relaxed text-muted">{project.description}</p>
+          <div className="-ml-2.5 mt-1.5 flex flex-wrap gap-x-1">
+            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
               <Pencil className="size-3.5" /> Edit description
             </Button>
+            <BriefingPreviewButton projectId={project.id} />
           </div>
-        ) : (
-          <div className="max-w-[64ch]">
-            <p className="text-ui leading-relaxed text-muted">
-              Agents start each session knowing nothing about this project. Describe what it is and who it's for in a few sentences, and Buddy will tell Claude Code and Codex when a session starts.
-            </p>
-            <Button size="sm" className="mt-3" onClick={() => setEditing(true)}>
+        </div>
+      ) : (
+        <div className="max-w-[52ch]">
+          <p className="text-ui leading-relaxed text-muted">
+            Agents start each session knowing nothing about this project. Describe what it is and who it's for in a few sentences, and Buddy will tell Claude Code and Codex when a session starts.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => setEditing(true)}>
               <Pencil className="size-3.5" /> Write a description
             </Button>
+            <BriefingPreviewButton projectId={project.id} />
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

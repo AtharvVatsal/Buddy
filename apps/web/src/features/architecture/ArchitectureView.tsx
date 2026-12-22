@@ -10,6 +10,7 @@ import { Lead } from "@/components/ui/lead";
 import { State } from "@/components/ui/state";
 import { FileInspector } from "@/features/codebase/FileInspector";
 import { ApiClientError } from "@/lib/api";
+import { useElementSize } from "@/lib/useElementSize";
 import { cn } from "@/lib/cn";
 import { timeAgo } from "@/lib/format";
 import { ArchitectureCanvas, MinimapShapes, NodeTooltip, placesOf } from "./ArchitectureCanvas";
@@ -580,21 +581,6 @@ function FindComponent({ diagram, onPick, inputRef }: { diagram: ArchitectureDia
 }
 
 /** The size of an element, followed as it changes; zero where it can't be watched (tests). */
-function useSize(ref: RefObject<HTMLElement | null>) {
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const read = () => setSize((s) => (s.w === el.offsetWidth && s.h === el.offsetHeight ? s : { w: el.offsetWidth, h: el.offsetHeight }));
-    read();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(read);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ref]);
-  return size;
-}
-
 /**
  * Below this width the inspector becomes a sheet along the bottom, and the map a single column: a panel beside the
  * drawing would leave it too little room. The same width at which the top bar folds its pages into a menu.
@@ -648,9 +634,9 @@ function Studio(p: StudioProps) {
   const box = useRef<HTMLElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const side = useRef<HTMLDivElement>(null);
-  const studio = useSize(box);
-  const barSize = useSize(bar);
-  const sideSize = useSize(side);
+  const studio = useElementSize(box);
+  const barSize = useElementSize(bar);
+  const sideSize = useElementSize(side);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [lensOf, setLensOf] = useState<string | null>(p.selected);
   useEffect(() => {

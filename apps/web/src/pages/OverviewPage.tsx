@@ -1,46 +1,50 @@
-import { AlertTriangle, FolderX, GitBranch, GitFork, Loader2, ServerCrash } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Fragment, useEffect, useState } from "react";
+import { Check, Copy, FolderX, GitBranch, Loader2 } from "lucide-react";
 import type { Project } from "@buddy/shared";
-import { Button } from "@/components/ui/button";
-import { LoadingNote } from "@/components/ui/loading-note";
-import { Skeleton } from "@/components/ui/skeleton";
-import { State } from "@/components/ui/state";
-import { CommitRail, describeChanges, NoCommitsYet } from "@/features/git/CommitRail";
+import { describeChanges } from "@/features/git/CommitRail";
+import { useArchitecture } from "@/features/architecture/queries";
 import { AttentionSection } from "@/features/attention/AttentionSection";
 import { CodebaseSection } from "@/features/indexing/CodebaseSection";
 import { useIndex } from "@/features/indexing/useIndex";
-import { MemorySection } from "@/features/memory/MemorySection";
-import { AgentSection } from "@/features/sessions/AgentSection";
+import { Figures, LatestSession } from "@/features/overview/Figures";
+import { ProjectMap } from "@/features/overview/ProjectMap";
+import { ProjectTimeline } from "@/features/overview/ProjectTimeline";
 import { AboutSection } from "@/features/projects/AboutSection";
 import { RemoveProjectButton } from "@/features/projects/RemoveProjectDialog";
 import { useCurrentProject, useProjectGit } from "@/features/projects/queries";
 import { cn } from "@/lib/cn";
-import { timeAgo } from "@/lib/format";
+import { formatNumber, timeAgo } from "@/lib/format";
 
 /**
- * The project at a glance: who it is, what needs you, what happened lately, and what Buddy knows. An open page rather
- * than a stack of boxes: the identity is a header, the working column (attention, then the commits) takes two thirds,
- * and what Buddy knows sits in a quieter column beside it, divided by hairlines.
+ * The project's command centre. On the left, who the project is, what needs the developer and three figures; on the
+ * right, the architecture as a small map (or, until one is drawn, what Buddy is doing for the project) and the code
+ * index; across the bottom, what happened over time.
  */
 export function OverviewPage() {
   const { project } = useCurrentProject();
   if (!project) return null;
+  return <Overview project={project} />;
+}
 
+function Overview({ project }: { project: Project }) {
+  // Without a diagram the right column lists the setup steps, which offer to index and follow the run themselves.
+  const arch = useArchitecture(project.id, null);
+  const steps = arch.isError || (arch.isSuccess && arch.data.diagram === null);
   return (
-    <div className="w-full max-w-[1560px] px-4 pb-24 pt-6 sm:px-6 sm:pt-8 lg:px-10 2xl:px-12">
-      <ProjectIdentity project={project} />
-      {project.pathStatus === "missing" ? <MissingFolderBanner /> : null}
-
-      <div className="mt-8 grid grid-cols-[minmax(0,1fr)] items-start gap-x-12 gap-y-12 xl:grid-cols-12">
-        <div className="min-w-0 space-y-12 xl:col-span-8">
-          <AttentionSection project={project} />
-          <RepositorySection project={project} />
-        </div>
-        <div className="min-w-0 divide-y divide-line xl:col-span-4 xl:border-l xl:border-line xl:pl-10 [&>*]:py-7 [&>*:first-child]:pt-0">
-          <CodebaseSection project={project} />
-          <MemorySection project={project} />
-          <AgentSection project={project} />
-        </div>
+    <div className="mx-auto grid w-full max-w-[1680px] grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-8 px-4 pb-24 pt-6 sm:px-7 sm:pt-8 tabs:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] roomy:grid-cols-[minmax(380px,520px)_minmax(0,1fr)] roomy:px-10 roomy:pt-10">
+      <div className="min-w-0 space-y-[22px]">
+        <ProjectIdentity project={project} />
+        {project.pathStatus === "missing" ? <MissingFolderBanner /> : null}
+        <AttentionSection project={project} />
+        <Figures project={project} />
+      </div>
+      <div className="min-w-0 space-y-8 tabs:col-start-2 tabs:row-start-1 tabs:pt-14">
+        <ProjectMap project={project} />
+        <CodebaseSection project={project} quietUntilIndexed={steps} />
+        <LatestSession project={project} />
+      </div>
+      <div className="min-w-0 tabs:col-span-2">
+        <ProjectTimeline project={project} />
       </div>
     </div>
   );
@@ -48,30 +52,73 @@ export function OverviewPage() {
 
 function ProjectIdentity({ project }: { project: Project }) {
   return (
-    <header className="border-b border-line pb-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="truncate text-display font-bold">{project.name}</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta text-muted">
-            <span className="min-w-0 truncate font-mono text-faint" title={project.rootPath}>
-              {project.rootPath}
-            </span>
-            <GitFacts project={project} />
-            <IndexFact project={project} />
-          </div>
+    <header className="min-w-0">
+      <div className="flex items-start justify-between gap-4">
+        <FolderPath path={project.rootPath} />
+        <div className="-mr-2 -mt-1 shrink-0">
+          <RemoveProjectButton project={project} />
         </div>
-        <RemoveProjectButton project={project} />
       </div>
-      <div className="mt-6">
+      <h1 className="mt-1.5 break-words text-display font-extrabold md:text-hero">{project.name}</h1>
+      <div className="mt-3.5">
         <AboutSection project={project} />
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-ui text-muted">
+        <GitFacts project={project} />
+        <IndexFact project={project} />
       </div>
     </header>
   );
 }
 
-/** Branch and working tree, in words. */
+/** The whole folder path, wrapped rather than cut, with a button that copies it. */
+function FolderPath({ path }: { path: string }) {
+  const [said, setSaid] = useState<"" | "Copied" | "Couldn't copy">("");
+  useEffect(() => {
+    if (!said) return;
+    const t = setTimeout(() => setSaid(""), 1800);
+    return () => clearTimeout(t);
+  }, [said]);
+  const copy = () => {
+    // clipboard access can be refused (permissions, an insecure origin): say so instead of failing silently
+    if (!navigator.clipboard) return setSaid("Couldn't copy");
+    navigator.clipboard.writeText(path).then(
+      () => setSaid("Copied"),
+      () => setSaid("Couldn't copy"),
+    );
+  };
+  return (
+    <div className="flex min-w-0 items-start gap-1.5">
+      {/* breaks only after a separator, so no folder name is split; one too long for the line still wraps */}
+      <p className="min-w-0 py-0.5 font-mono text-meta text-faint [overflow-wrap:anywhere]">
+        {path.split(/(?<=[\\/])/).map((part, i) => (
+          <Fragment key={i}>
+            {i > 0 ? <wbr /> : null}
+            {part}
+          </Fragment>
+        ))}
+      </p>
+      <button
+        type="button"
+        onClick={copy}
+        aria-label="Copy the folder path"
+        title="Copy the folder path"
+        className="-my-0.5 grid size-6 shrink-0 place-items-center rounded-control text-faint transition-colors duration-[120ms] hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+      >
+        {said === "Copied" ? <Check aria-hidden className="size-3.5 text-ok" /> : <Copy aria-hidden className="size-3.5" />}
+      </button>
+      <span role="status" className={cn("shrink-0 py-0.5 text-meta", said === "Copied" ? "text-ok" : "text-danger")}>
+        {said}
+      </span>
+    </div>
+  );
+}
+
+/** Branch and working tree, in words; or that there is no Git, or that Git couldn't be read. */
 function GitFacts({ project }: { project: Project }) {
-  const { data } = useProjectGit(project.id);
+  const { data, isError } = useProjectGit(project.id);
+  if (isError || data?.state === "git_unavailable") return <span className="text-faint">Git couldn't be read</span>;
+  if (data?.state === "not_a_repo") return <span className="text-faint">Not a Git repository</span>;
   if (!data || data.state !== "ok") return null;
   const changes = describeChanges(data.changes);
   return (
@@ -80,7 +127,7 @@ function GitFacts({ project }: { project: Project }) {
         <GitBranch aria-hidden className="size-3.5 shrink-0 text-faint" />
         <span className="truncate font-mono text-fg">{data.branch ?? "Detached HEAD"}</span>
       </span>
-      <span className={cn("inline-flex items-center gap-1.5", changes ? "text-signal" : "text-ok")}>
+      <span className={cn("inline-flex items-center gap-1.5 font-medium", changes ? "text-signal" : "text-ok")}>
         <span aria-hidden className={cn("size-1.5 rounded-full", changes ? "bg-signal" : "bg-ok")} />
         {changes ?? "Working tree clean"}
       </span>
@@ -88,14 +135,26 @@ function GitFacts({ project }: { project: Project }) {
   );
 }
 
-/** Whether the code index is current. */
+/** Whether the code index is current; while a run reads the files, how far it has got. */
 function IndexFact({ project }: { project: Project }) {
   const { run, summary, isRunning } = useIndex(project.id);
-  if (isRunning) {
+  if (isRunning && run) {
+    const counted = run.phase === "scanning" && run.filesTotal !== null && run.filesTotal > 0;
     return (
-      <span className="inline-flex items-center gap-1.5">
-        <Loader2 aria-hidden className="size-3.5 animate-spin text-accent" />
-        Indexing
+      <span role="status" className="inline-flex items-center gap-2.5 text-signal">
+        <Loader2 aria-hidden className="size-3.5 animate-spin" />
+        {counted ? (
+          <>
+            <span>
+              Reading the files: <b className="font-semibold tabular-nums">{formatNumber(run.filesProcessed)}</b> of <span className="tabular-nums">{formatNumber(run.filesTotal!)}</span>
+            </span>
+            <span aria-hidden className="h-1 w-24 overflow-hidden rounded-full bg-raised">
+              <span className="block h-full rounded-full bg-signal" style={{ width: `${Math.min(100, (run.filesProcessed / run.filesTotal!) * 100)}%` }} />
+            </span>
+          </>
+        ) : (
+          "Finding the project's files"
+        )}
       </span>
     );
   }
@@ -106,76 +165,11 @@ function IndexFact({ project }: { project: Project }) {
 
 function MissingFolderBanner() {
   return (
-    <div role="alert" className="mt-6 flex items-start gap-3 rounded-r-panel border-l-2 border-signal bg-signal-soft px-5 py-3 text-ui">
+    <div role="alert" className="flex items-start gap-3 rounded-r-row border-l-2 border-signal bg-signal-soft px-4 py-3 text-ui">
       <FolderX aria-hidden className="mt-0.5 size-4 shrink-0 text-signal" />
-      <p className="text-signal">
+      <p className="text-fg">
         This folder can no longer be found. It may have been moved or deleted. Restore it, or remove this project and add it again from its new location.
       </p>
     </div>
-  );
-}
-
-/** What happened lately in the repository: its newest commits, as a rail. */
-function RepositorySection({ project }: { project: Project }) {
-  const { data: git, isPending, isError, refetch, isFetching } = useProjectGit(project.id);
-
-  return (
-    <section aria-labelledby="repo-heading" className="min-w-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
-        <h2 id="repo-heading" className="text-section font-semibold">
-          Recent development
-        </h2>
-        {git?.state === "ok" && git.recentCommits.length > 0 ? (
-          <span className="flex items-baseline gap-4 text-meta text-faint">
-            Newest commits on {git.branch ?? "this checkout"}
-            <Link to="/history" className="font-medium text-accent underline-offset-2 hover:underline">
-              The whole history
-            </Link>
-          </span>
-        ) : null}
-      </div>
-
-      <div className="mt-4">
-        {isPending ? (
-          <div aria-busy="true" aria-label="Reading repository" className="space-y-4">
-            <LoadingNote>Reading the repository…</LoadingNote>
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-10 w-full" />
-            ))}
-          </div>
-        ) : isError ? (
-          <State
-            tone="danger"
-            icon={ServerCrash}
-            title="Couldn't read this repository"
-            action={
-              <Button size="sm" onClick={() => void refetch()} disabled={isFetching}>
-                Try again
-              </Button>
-            }
-          >
-            The Buddy service didn't return Git details. Check that it's still running.
-          </State>
-        ) : git.state === "ok" ? (
-          git.recentCommits.length > 0 ? (
-            <CommitRail commits={git.recentCommits} />
-          ) : (
-            <NoCommitsYet />
-          )
-        ) : git.state === "not_a_repo" ? (
-          <State icon={GitFork} title="This folder isn't a Git repository">
-            Buddy can still keep notes and, later, index the files here. Commit history and change tracking need Git; run <code className="font-mono text-fg">git init</code> in the folder to turn it on.
-          </State>
-        ) : git.state === "git_unavailable" ? (
-          <State icon={AlertTriangle} title="Buddy couldn't read Git for this folder">
-            Git may not be installed, or it declined to open this repository (for example, because another user owns the folder). Run <code className="font-mono text-fg">git status</code> in the folder to see the reason.
-          </State>
-        ) : (
-          <State icon={FolderX} title="Folder not found">
-            There's no Git information to show until the folder is back.
-          </State>
-        )}
-      </div>
-    </section>
   );
 }

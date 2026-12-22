@@ -1,17 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, CheckCircle2, CircleAlert } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AttentionDismissReason, AttentionItem, AttentionKind, DismissedAttention, Memory, Project } from "@buddy/shared";
 import { Button, buttonStyles } from "@/components/ui/button";
-import { LEAD_TITLE } from "@/components/ui/lead";
 import { LoadingNote } from "@/components/ui/loading-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { timeAgo } from "@/lib/format";
+import { plural, timeAgo } from "@/lib/format";
 import { CATEGORY_META } from "@/features/memory/meta";
 import { useMemories, useUpdateMemory } from "@/features/memory/queries";
+import { useProjectGit } from "@/features/projects/queries";
+import { whatWasChecked } from "./checked";
 
 /** Sessions, notes and the working tree change on their own; the Changes page polls every 8 s, this list less often. */
 const POLL_MS = 20_000;
@@ -21,8 +22,8 @@ export function useAttention(projectId: string) {
 }
 
 const TONE = {
-  danger: { label: "Failed", className: "text-danger", band: "border-danger bg-danger-soft", dot: "bg-danger", icon: CircleAlert },
-  warn: { label: "Worth a look", className: "text-signal", band: "border-signal bg-signal-soft", dot: "bg-signal", icon: AlertTriangle },
+  danger: { label: "Failed", className: "text-danger", dot: "bg-danger", ring: "shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-danger)_25%,transparent)]" },
+  warn: { label: "Worth a look", className: "text-signal", dot: "bg-signal", ring: "shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-signal)_25%,transparent)]" },
 } as const;
 
 /** Dismissing asks why: the reasons are kept as feedback on the list. */
@@ -34,32 +35,40 @@ const DISMISS_CHOICES: { reason: AttentionDismissReason; label: string }[] = [
 const REASON_LABEL: Record<AttentionDismissReason, string> = { handled: "Dealt with", not_useful: "Not useful", wrong: "Marked wrong" };
 
 /**
- * Overview: one list of what needs the developer, gathered from the other pages, in one panel. The first item reads
- * first (larger, with its explanation); the rest are rows. Nothing waiting is one quiet line.
+ * Overview: what needs the developer, gathered from the other pages. Each finding is a card: the first reads first
+ * (larger, with its explanation, evidence and the way to deal with it); the others are shorter, their evidence one
+ * click away. Nothing waiting is one quiet band that says what was checked.
  */
 export function AttentionSection({ project }: { project: Project }) {
   const q = useAttention(project.id);
+  const git = useProjectGit(project.id);
+  const said = whatWasChecked(git.isError ? "failed" : git.data);
   const items = q.data?.items ?? [];
   const unavailable = q.data?.unavailable ?? [];
   const dismissed = q.data?.dismissed ?? [];
-  const first = items[0];
+  const [showDismissed, setShowDismissed] = useState(false);
 
   return (
     <section aria-labelledby="attention-heading" className="min-w-0">
-      <div className="flex items-center gap-2.5 border-b border-line pb-3">
-        <span aria-hidden className={cn("size-2 rounded-full", first ? TONE[first.tone].dot : q.isSuccess && unavailable.length === 0 ? "bg-ok" : "bg-faint")} />
-        <h2 id="attention-heading" className="text-section font-semibold">
-          Needs your attention{items.length > 0 ? ` (${items.length})` : ""}
+      <div className="flex items-baseline gap-2.5">
+        <h2 id="attention-heading" className="text-section font-bold">
+          Needs you
         </h2>
+        {items.length > 0 ? <span className="text-meta text-faint">{plural(items.length, "finding")}</span> : null}
+        {dismissed.length > 0 ? (
+          <button type="button" className={cn(QUIET_BUTTON, "ml-auto font-medium text-accent hover:text-accent-strong")} aria-expanded={showDismissed} onClick={() => setShowDismissed((s) => !s)}>
+            {showDismissed ? "Hide dismissed" : `Show dismissed (${dismissed.length})`}
+          </button>
+        ) : null}
       </div>
-      <div>
+      <div className="mt-3 space-y-2.5">
         {q.isPending ? (
-          <div aria-busy="true" aria-label="Checking what needs attention" className="space-y-2 py-4">
+          <div aria-busy="true" aria-label="Checking what needs attention" className="space-y-2">
             <LoadingNote>Checking what needs your attention…</LoadingNote>
-            <Skeleton className="h-12 w-full max-w-2xl" />
+            <Skeleton className="h-28 w-full rounded-panel" />
           </div>
         ) : q.isError ? (
-          <div className="flex items-center gap-3 py-4 text-ui text-muted">
+          <div className="flex flex-wrap items-center gap-3 rounded-r-row border-l-2 border-danger bg-danger-soft px-4 py-3 text-ui text-fg">
             <p>Couldn't load what needs your attention.</p>
             <Button size="sm" onClick={() => void q.refetch()} disabled={q.isFetching}>
               Try again
@@ -67,23 +76,32 @@ export function AttentionSection({ project }: { project: Project }) {
           </div>
         ) : (
           <>
-            {first ? (
-              <ul data-attention="items" className="divide-y divide-line">
-                <LeadRow item={first} projectId={project.id} />
-                {items.slice(1).map((it, i) => (
-                  <Row key={`${it.kind}.${i + 1}`} item={it} projectId={project.id} />
+            {items.length > 0 ? (
+              <ul data-attention="items" className="space-y-2.5">
+                {items.map((it, i) => (
+                  <Finding key={`${it.kind}.${i}`} item={it} projectId={project.id} lead={i === 0} />
                 ))}
               </ul>
             ) : unavailable.length === 0 ? (
-              <p className="flex items-start gap-2.5 py-4 text-ui text-muted">
-                <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" />
-                <span>
-                  <span className="text-fg">{dismissed.length > 0 ? "Nothing new needs your attention." : "Nothing needs your attention."}</span> Buddy checked recorded test runs, sensitive files, uncommitted changes, notes awaiting review and notes about missing files.
-                </span>
+              <div className="rounded-r-row border-l-2 border-accent bg-accent-soft px-4 py-3 text-ui">
+                <p className="font-semibold text-fg">{dismissed.length > 0 ? "Nothing new needs your attention." : "Nothing needs your attention."}</p>
+                <p className="mt-0.5 text-muted">{said.checked}</p>
+              </div>
+            ) : null}
+            {said.git ? (
+              <p
+                className={cn(
+                  "text-meta",
+                  said.git.kind === "unavailable" ? "rounded-r-row border-l-2 border-signal bg-signal-soft px-4 py-2.5 text-fg" : "px-1 text-muted",
+                )}
+              >
+                {said.git.text}
               </p>
             ) : null}
-            {unavailable.length > 0 ? <p className="border-t border-line py-3 text-meta text-signal">Couldn't check: {unavailable.join(", ")}. Items from there may be missing.</p> : null}
-            {dismissed.length > 0 ? <DismissedList dismissed={dismissed} projectId={project.id} /> : null}
+            {unavailable.length > 0 ? (
+              <p className="rounded-r-row border-l-2 border-signal bg-signal-soft px-4 py-2.5 text-meta text-fg">Couldn't check: {unavailable.join(", ")}. Items from there may be missing.</p>
+            ) : null}
+            {showDismissed && dismissed.length > 0 ? <DismissedList dismissed={dismissed} projectId={project.id} /> : null}
           </>
         )}
       </div>
@@ -91,19 +109,17 @@ export function AttentionSection({ project }: { project: Project }) {
   );
 }
 
-/** Tone in words as well as colour, and when it happened. */
+/** The tone in words beside its dot, so colour is never the only sign; when it happened on the right. */
 function ToneLine({ item }: { item: AttentionItem }) {
   const tone = TONE[item.tone];
-  const Icon = tone.icon;
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta">
-      <span className={cn("inline-flex items-center gap-1.5", tone.className)}>
-        <Icon aria-hidden className="size-3.5 shrink-0" />
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta">
+      <span className={cn("inline-flex items-center gap-2 text-ui font-semibold", tone.className)}>
+        <span aria-hidden className={cn("size-2 shrink-0 rounded-full", tone.dot, tone.ring)} />
         {tone.label}
       </span>
-      {item.at ? <span className="text-faint">{timeAgo(item.at)}</span> : null}
-      {item.reopened ? <span className="text-faint">Back: its evidence changed since you dismissed it {timeAgo(item.reopened.dismissedAt)}</span> : null}
-    </span>
+      {item.at ? <span className="ml-auto text-faint">{timeAgo(item.at)}</span> : null}
+    </div>
   );
 }
 
@@ -132,62 +148,38 @@ function Details({ item, projectId }: { item: AttentionItem; projectId: string }
   return item.kind === "unreviewed_notes" ? <SuggestedNoteRows projectId={projectId} fallback={<Evidence item={item} />} /> : <Evidence item={item} />;
 }
 
-/** The tone as a mark beside a row: its icon in its colour. The word is in the tone line. */
-function ToneMark({ item }: { item: AttentionItem }) {
-  const tone = TONE[item.tone];
-  const Icon = tone.icon;
-  return <Icon aria-hidden className={cn("mt-1 hidden size-4 shrink-0 sm:block", tone.className)} strokeWidth={2} />;
-}
-
-function LeadRow({ item, projectId }: { item: AttentionItem; projectId: string }) {
+/** One finding. The lead shows everything; the others keep their evidence behind Details. */
+function Finding({ item, projectId, lead }: { item: AttentionItem; projectId: string; lead: boolean }) {
+  const [open, setOpen] = useState(false);
+  // the lead is explained in full; the others read as a title and their actions, so several fit beside the map
+  const shown = lead || open;
   return (
-    <li className={cn("my-4 flex gap-4 rounded-r-panel border-l-2 py-5 pl-5 pr-5 sm:pl-6", TONE[item.tone].band)}>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="min-w-0">
-            <h3 className={LEAD_TITLE}>{item.title}</h3>
-            <p className="mt-1.5">
-              <ToneLine item={item} />
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-3">
-            <DismissButton item={item} projectId={projectId} />
-            <Link to={item.action.to} className={buttonStyles({ variant: "primary", size: "md" })}>
-              {item.action.label}
-              <ArrowRight aria-hidden className="size-4" />
-            </Link>
-          </div>
-        </div>
-        <p className="mt-2.5 max-w-[72ch] text-ui leading-relaxed text-muted">{item.detail}</p>
-        <Details item={item} projectId={projectId} />
-      </div>
-    </li>
-  );
-}
-
-function Row({ item, projectId }: { item: AttentionItem; projectId: string }) {
-  return (
-    <li className="flex gap-4 py-4">
-      <ToneMark item={item} />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <h3 className="text-body font-semibold">{item.title}</h3>
-          <ToneLine item={item} />
-        </div>
-        <p className="mt-1 text-ui text-muted">{item.detail}</p>
-        <Details item={item} projectId={projectId} />
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-1.5 self-start">
-        <Link to={item.action.to} className="inline-flex items-center gap-1 text-ui font-medium text-accent underline-offset-2 hover:underline">
+    <li className={cn("rounded-panel bg-panel shadow-panel", lead ? "px-[18px] py-4" : "px-[18px] py-3", lead && item.tone === "danger" && "ring-1 ring-inset ring-danger/30")}>
+      <ToneLine item={item} />
+      <h3 className={cn("font-bold text-fg [overflow-wrap:anywhere]", lead ? "mt-2 text-lead" : "mt-1.5 text-section")}>{item.title}</h3>
+      {item.reopened ? <p className="mt-1 text-meta text-faint">Back: its evidence changed since you dismissed it {timeAgo(item.reopened.dismissedAt)}.</p> : null}
+      {shown ? (
+        <>
+          <p className={cn("mt-1.5 leading-relaxed text-muted", lead ? "text-body" : "text-ui")}>{item.detail}</p>
+          <Details item={item} projectId={projectId} />
+        </>
+      ) : null}
+      <div className={cn("flex flex-wrap items-center gap-2", lead ? "mt-3.5" : "mt-2.5")}>
+        <Link to={item.action.to} className={buttonStyles({ variant: lead ? "primary" : "secondary", size: lead ? "md" : "sm" })}>
           {item.action.label}
         </Link>
-        <DismissButton item={item} projectId={projectId} />
+        {lead ? null : (
+          <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            {open ? "Hide details" : "Details"}
+          </Button>
+        )}
+        <DismissButton item={item} projectId={projectId} size={lead ? "md" : "sm"} />
       </div>
     </li>
   );
 }
 
-const QUIET_BUTTON = "rounded-control text-meta text-faint underline-offset-2 transition-colors hover:text-fg hover:underline disabled:opacity-50";
+const QUIET_BUTTON = "rounded-control text-meta underline-offset-2 transition-colors hover:underline disabled:opacity-50";
 
 function useRefreshAttention(projectId: string) {
   const qc = useQueryClient();
@@ -195,7 +187,7 @@ function useRefreshAttention(projectId: string) {
 }
 
 /** "Dismiss" with a short menu of reasons. Escape or a click elsewhere closes it; the choice is sent at once. */
-function DismissButton({ item, projectId }: { item: AttentionItem; projectId: string }) {
+function DismissButton({ item, projectId, size }: { item: AttentionItem; projectId: string; size: "sm" | "md" }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const refresh = useRefreshAttention(projectId);
@@ -207,6 +199,8 @@ function DismissButton({ item, projectId }: { item: AttentionItem; projectId: st
     const onPointer = (e: PointerEvent) => root.current && !root.current.contains(e.target as Node) && setOpen(false);
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onPointer);
+    // the first reason takes focus, so the menu can be used from the keyboard straight away
+    root.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
     return () => {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onPointer);
@@ -215,17 +209,21 @@ function DismissButton({ item, projectId }: { item: AttentionItem; projectId: st
 
   return (
     <div ref={root} className="relative">
-      <button type="button" className={QUIET_BUTTON} aria-haspopup="menu" aria-expanded={open} aria-label={`Dismiss: ${item.title}`} onClick={() => setOpen((o) => !o)} disabled={dismiss.isPending}>
+      <Button variant="ghost" size={size} aria-haspopup="menu" aria-expanded={open} aria-label={`Dismiss: ${item.title}`} onClick={() => setOpen((o) => !o)} disabled={dismiss.isPending}>
         Dismiss
-      </button>
+        <ChevronDown aria-hidden className="size-3.5" />
+      </Button>
       {open ? (
-        <div role="menu" aria-label="Why dismiss it?" className="absolute right-0 z-20 mt-1.5 min-w-48 rounded-panel border border-line-strong bg-raised p-1 shadow-pop animate-[fade-in_120ms_ease-out]">
+        <div role="menu" aria-label="Why dismiss it?" className="absolute left-0 z-20 mt-1.5 w-60 rounded-panel bg-raised p-1 shadow-pop animate-[fade-in_120ms_ease-out]">
+          <p aria-hidden className="px-2.5 pb-1 pt-1.5 text-meta text-faint">
+            Why dismiss it?
+          </p>
           {DISMISS_CHOICES.map((c) => (
             <button
               key={c.reason}
               type="button"
               role="menuitem"
-              className="block w-full rounded-control px-3 py-1.5 text-left text-meta text-fg hover:bg-hover focus-visible:bg-hover"
+              className="block w-full rounded-control px-2.5 py-2 text-left text-ui text-fg hover:bg-hover focus-visible:bg-hover focus-visible:outline-none"
               onClick={() => {
                 setOpen(false);
                 dismiss.mutate(c.reason);
@@ -234,10 +232,11 @@ function DismissButton({ item, projectId }: { item: AttentionItem; projectId: st
               {c.label}
             </button>
           ))}
+          <p className="px-2.5 pb-1.5 pt-1 text-meta text-faint">It comes back if its evidence changes.</p>
         </div>
       ) : null}
       {dismiss.isError ? (
-        <p role="alert" className="mt-1 max-w-64 text-right text-meta text-danger">
+        <p role="alert" className="mt-1 max-w-64 text-meta text-danger">
           {dismiss.error.message}
         </p>
       ) : null}
@@ -247,20 +246,12 @@ function DismissButton({ item, projectId }: { item: AttentionItem; projectId: st
 
 /** What the developer dismissed and why, so a shorter list is never mistaken for a clean one. Each can be restored. */
 function DismissedList({ dismissed, projectId }: { dismissed: DismissedAttention[]; projectId: string }) {
-  const [shown, setShown] = useState(false);
   return (
-    <div className="border-t border-line py-3">
-      <button type="button" className={QUIET_BUTTON} aria-expanded={shown} onClick={() => setShown((s) => !s)}>
-        {shown ? "Hide dismissed" : `Show dismissed (${dismissed.length})`}
-      </button>
-      {shown ? (
-        <ul aria-label="Dismissed" className="mt-2 divide-y divide-line">
-          {dismissed.map((d) => (
-            <DismissedRow key={d.kind} item={d} projectId={projectId} />
-          ))}
-        </ul>
-      ) : null}
-    </div>
+    <ul aria-label="Dismissed" className="divide-y divide-line rounded-row bg-surface px-3.5">
+      {dismissed.map((d) => (
+        <DismissedRow key={d.kind} item={d} projectId={projectId} />
+      ))}
+    </ul>
   );
 }
 
@@ -268,9 +259,9 @@ function DismissedRow({ item, projectId }: { item: DismissedAttention; projectId
   const refresh = useRefreshAttention(projectId);
   const restore = useMutation({ mutationFn: (kind: AttentionKind) => api.restoreAttention(projectId, kind), onSettled: refresh });
   return (
-    <li className="flex items-baseline gap-4 py-2.5">
+    <li className="flex items-center gap-4 py-2.5">
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-ui text-muted">{item.title}</span>
+        <span className="block truncate text-ui font-semibold text-fg">{item.title}</span>
         <span className="block text-meta text-faint">
           {REASON_LABEL[item.reason]}, dismissed {timeAgo(item.dismissedAt)}. It comes back if its evidence changes.
         </span>
@@ -280,9 +271,9 @@ function DismissedRow({ item, projectId }: { item: DismissedAttention; projectId
           </span>
         ) : null}
       </span>
-      <button type="button" className={QUIET_BUTTON} aria-label={`Restore: ${item.title}`} onClick={() => restore.mutate(item.kind)} disabled={restore.isPending}>
+      <Button size="sm" aria-label={`Restore: ${item.title}`} onClick={() => restore.mutate(item.kind)} disabled={restore.isPending}>
         Restore
-      </button>
+      </Button>
     </li>
   );
 }

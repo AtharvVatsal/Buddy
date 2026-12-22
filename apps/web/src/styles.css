@@ -16,9 +16,10 @@
  * surface (WCAG 1.4.11); `line` is for dividers only.
  */
 @theme {
-  /* The top bar's two widths: tabs from 920px, the utility labels from 1180px. */
-  --breakpoint-tabs: 920px;
-  --breakpoint-roomy: 1180px;
+  /* The top bar's two widths: tabs from 920px, the utility labels from 1180px. In rem like Tailwind's own
+     breakpoints: mixed units can't be ordered, and a px breakpoint's rules then lose to every sm:/md: rule. */
+  --breakpoint-tabs: 57.5rem;
+  --breakpoint-roomy: 73.75rem;
 
   --font-sans: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Commit Mono", ui-monospace, "Cascadia Code", Consolas, monospace;

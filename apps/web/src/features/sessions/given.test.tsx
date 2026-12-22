@@ -109,16 +109,29 @@ describe("on the Memory page", () => {
 
 describe("on the Overview", () => {
   it("counts what reached agents this week and flags Claude Code sessions that got nothing", async () => {
-    fakeApi([project], {}, [], { sessions: [makeSession()], deliverySummary: { days: 7, deliveries: 5, notesGiven: 4, claudeSessions: 3, claudeSessionsWithoutContext: 1 } });
+    fakeApi([project], {}, [makeMemory({ id: "m1", title: "Never charge twice" })], { sessions: [makeSession()], deliverySummary: { days: 7, deliveries: 5, notesGiven: 4, claudeSessions: 3, claudeSessionsWithoutContext: 1 } });
     renderApp("/");
-    expect(await screen.findByText(/4 notes in 5 hand-overs in the last 7 days\./)).toBeInTheDocument();
-    expect(screen.getByText(/1 of 3 Claude Code sessions got none\./)).toBeInTheDocument();
+    const given = await screen.findByRole("region", { name: "Notes given to agents" });
+    await waitFor(() => expect(given).toHaveTextContent(/4\s*notes given to agents in 5 hand-overs in the last 7 days\./));
+    expect(within(given).getByText(/1 of 3 Claude Code sessions got none\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Notes no agent has been given" })).toHaveAttribute("href", "/memory?given=never");
   });
 
   it("says when nothing was given", async () => {
     fakeApi([project], {}, [], { sessions: [makeSession()] });
     renderApp("/");
-    expect(await screen.findByText(/None in the last 7 days\./)).toBeInTheDocument();
+    const given = await screen.findByRole("region", { name: "Notes given to agents" });
+    await waitFor(() => expect(given).toHaveTextContent(/0\s*notes given to agents in the last 7 days\./));
+    // nothing to review behind the link: there are no notes at all
+    expect(given).toHaveTextContent("No notes to give yet.");
+    expect(within(given).queryByRole("link", { name: "Notes no agent has been given" })).not.toBeInTheDocument();
+  });
+
+  it("offers the never-given notes only when there are some", async () => {
+    fakeApi([project], {}, [makeMemory({ id: "m1", givenToAgents: { count: 2, lastAt: new Date().toISOString() } })], { sessions: [makeSession()] });
+    renderApp("/");
+    const given = await screen.findByRole("region", { name: "Notes given to agents" });
+    await waitFor(() => expect(given).toHaveTextContent("Every verified, active note has reached an agent at least once."));
+    expect(within(given).queryByRole("link", { name: "Notes no agent has been given" })).not.toBeInTheDocument();
   });
 });

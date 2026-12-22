@@ -323,14 +323,16 @@ describe("memory on the overview", () => {
   it("invites the first memory when there are none", async () => {
     fakeApi([project]);
     renderApp("/overview");
-    expect(await screen.findByText(/nothing remembered yet/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /add the first memory/i })).toHaveAttribute("href", "/memory?new=1");
+    const notes = await screen.findByRole("region", { name: "Notes" });
+    await waitFor(() => expect(notes).toHaveTextContent(/0\s*notes/));
+    expect(within(notes).getByRole("link", { name: /add the first memory/i })).toHaveAttribute("href", "/memory?new=1");
+    expect(within(notes).getByRole("link", { name: /suggest notes from your docs/i })).toHaveAttribute("href", "/memory?suggest=docs");
   });
 
   it("shows real counts and links to the latest memories", async () => {
     fakeApi([project], {}, [auth, db, old]);
     renderApp("/overview");
-    const section = (await screen.findByRole("heading", { name: "Memory" })).closest("section")!;
+    const section = await screen.findByRole("region", { name: "Notes" });
     await waitFor(() => expect(within(section).getByText("Use PostgreSQL")).toBeInTheDocument());
     expect(section).toHaveTextContent("2 active, 1 outdated, 1 pinned");
     expect(within(section).getByRole("link", { name: /use postgresql/i })).toHaveAttribute("href", "/memory?m=m-db");

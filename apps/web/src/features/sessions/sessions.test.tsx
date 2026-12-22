@@ -239,8 +239,8 @@ describe("the agents section on the overview", () => {
     const live = makeSession({ id: "live", state: "active", endedAt: null, counts: { ...makeSession().counts, toolCalls: 9, filesChanged: 2, failures: 0 } });
     fakeApi([project], {}, [], { sessions: [live] });
     renderApp("/overview");
-    const section = (await screen.findByRole("heading", { name: "Agents" })).closest("aside")!;
-    await waitFor(() => expect(within(section).getByText("working now")).toBeInTheDocument());
+    const section = await screen.findByRole("region", { name: "Latest agent session" });
+    await waitFor(() => expect(within(section).getByText("Working now")).toBeInTheDocument());
     expect(section).toHaveTextContent("9 tool calls, 2 files changed");
     expect(within(section).getByRole("link", { name: /open the timeline/i })).toHaveAttribute("href", "/sessions?s=live");
   });
@@ -248,10 +248,21 @@ describe("the agents section on the overview", () => {
   it("shows the last finished session with its observed test result and problems", async () => {
     fakeApi([project], {}, [], { sessions: [makeSession({ lastTest: { passed: false, exitCode: 1, at: "2026-10-31T09:11:00.000Z" } })] });
     renderApp("/overview");
-    const section = (await screen.findByRole("heading", { name: "Agents" })).closest("aside")!;
-    await waitFor(() => expect(section).toHaveTextContent(/finished/));
+    const section = await screen.findByRole("region", { name: "Latest agent session" });
+    // the same state words as the Sessions page: Working now / No recent activity / Ended
+    await waitFor(() => expect(section).toHaveTextContent(/Ended .* ago/));
+    expect(section).not.toHaveTextContent(/finished/);
     expect(section).toHaveTextContent("Last test command failed (exit 1).");
     expect(section).toHaveTextContent("1 problem");
+  });
+
+  it("says a quiet session has had no recent activity, in the Sessions page's words", async () => {
+    const quiet = makeSession({ id: "q", state: "quiet", endedAt: null, lastEventAt: new Date(Date.now() - 20 * 60_000).toISOString() });
+    fakeApi([project], {}, [], { sessions: [quiet] });
+    renderApp("/overview");
+    const section = await screen.findByRole("region", { name: "Latest agent session" });
+    await waitFor(() => expect(section).toHaveTextContent("No recent activity, last event 20 minutes ago"));
+    expect(section).not.toHaveTextContent(/quiet/i);
   });
 
   it("invites connecting when no agent has worked here", async () => {

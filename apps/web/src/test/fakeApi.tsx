@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
-import type { AttentionList, DocSuggestionPreview, DeliverySummary, ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, FolderListing, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
+import type { AttentionList, DocSuggestionPreview, DeliverySummary, ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, FolderListing, GitSummary, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
 import { App } from "@/App";
 import { architectureRoute, makeFakeArchitecture, type FakeArchitecture } from "./fakeArchitecture";
 import { historyRoute, makeFakeHistory, type FakeHistory } from "./fakeHistory";
@@ -309,6 +309,8 @@ export interface FakeAgents {
   history: FakeHistory;
   /** The architecture diagram (`/projects/:id/architecture`). */
   architecture: FakeArchitecture;
+  /** What `GET /projects/:id/git` answers. */
+  git: GitSummary;
 }
 
 export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {}, initialMemories: Memory[] = [], agentState: Partial<FakeAgents> = {}) {
@@ -327,6 +329,14 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     backupError: false,
     history: makeFakeHistory(),
     architecture: makeFakeArchitecture(),
+    git: {
+      state: "ok",
+      branch: "main",
+      detached: false,
+      head: null,
+      changes: { staged: 0, unstaged: 1, untracked: 0, conflicted: 0 },
+      recentCommits: [{ hash: "a".repeat(40), shortHash: "aaaaaaa", subject: "feat: first thing", author: "Ada", date: new Date().toISOString() }],
+    },
     code: makeCodeSummary(),
     modules: makeModules(),
     files: { "src/auth.ts": makeFileDetail() },
@@ -593,18 +603,7 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       }
       return json({ run: idx.run, autoReindex: agents.settings.indexing.autoReindex ? { state: "watching", detail: null } : { state: "off", detail: null } });
     }
-    if (/^\/api\/projects\/[^/]+\/git$/.test(url)) {
-      return json({
-        state: "ok",
-        branch: "main",
-        detached: false,
-        head: null,
-        changes: { staged: 0, unstaged: 1, untracked: 0, conflicted: 0 },
-        recentCommits: [
-          { hash: "a".repeat(40), shortHash: "aaaaaaa", subject: "feat: first thing", author: "Ada", date: new Date().toISOString() },
-        ],
-      });
-    }
+    if (/^\/api\/projects\/[^/]+\/git$/.test(url)) return json(agents.git);
     const architecture = architectureRoute(url, method, body, agents.architecture);
     if (architecture) return architecture;
     const history = historyRoute(url, method, body, agents.history);

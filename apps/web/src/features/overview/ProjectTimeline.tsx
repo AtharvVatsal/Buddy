@@ -316,7 +316,7 @@ function Footer({ git, historyOn, historyFailed, collected, period, hasPeriods }
           </span>
         ) : null}
         {end ? <span>{end}</span> : null}
-        <Link to="/history" className={cn(LINK, "sm:ml-auto")}>
+        <Link to={`/history?period=${period.index}`} className={cn(LINK, "sm:ml-auto")}>
           Open History
         </Link>
       </div>

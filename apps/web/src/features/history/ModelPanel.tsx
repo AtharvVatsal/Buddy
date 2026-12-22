@@ -19,6 +19,8 @@ const WORKING = "The model is reading the evidence. On a local model this can ta
 
 interface Shared {
   projectId: string;
+  /** Commits in the collected history. */
+  commits: number;
   milestones: MilestoneCandidate[];
   selectedMilestone: string | null;
   onMilestone: (id: string) => void;
@@ -80,7 +82,7 @@ export function ModelPanel({ tab, onTab, ...shared }: Shared & { tab: ModelTab; 
 }
 
 function Explanation(shared: Shared) {
-  const { projectId } = shared;
+  const { projectId, commits } = shared;
   const model = useModelSettings();
   const summary = useProjectSummary(projectId);
   const explain = useExplainProject(projectId);
@@ -110,9 +112,14 @@ function Explanation(shared: Shared) {
           Couldn't load the explanation.
         </p>
       ) : null}
-      {on && !current && !explain.isPending && summary.data ? (
-        <div className="space-y-2">
+      {on && !current && commits === 0 ? <p className="text-ui text-muted">There's no history to explain yet: the repository has no commits.</p> : null}
+      {on && !current && commits > 0 && !explain.isPending && summary.data ? (
+        <div className="space-y-3">
           <p className="text-ui text-muted">Have the model explain what this project is, citing the commits, docs and milestone candidates it draws on.</p>
+          <div className="space-y-0.5 text-micro text-muted">
+            {model.data ? <p className="[overflow-wrap:anywhere]">{`Made by ${model.data.model} at ${model.data.endpoint}.`}</p> : null}
+            <p>{`The history has ${plural(commits, "commit")}. The model reads what Buddy picks from it, as the project's data controls allow, and its explanation can't go further than that.`}</p>
+          </div>
           <Button variant="primary" size="sm" onClick={() => explain.mutate()}>
             <Sparkles className="size-3.5" /> Explain this project
           </Button>

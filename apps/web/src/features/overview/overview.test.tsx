@@ -125,7 +125,7 @@ describe("the timeline on the Overview", () => {
     const timeline = screen.getByRole("region", { name: /The last \d+ days|Since/ });
     expect(timeline).toHaveTextContent("47 commits");
     expect(timeline).toHaveTextContent("Ended at version 0.1.0 (documented in CHANGELOG.md)");
-    expect(within(timeline).getByRole("link", { name: "Open History" })).toHaveAttribute("href", "/history");
+    expect(within(timeline).getByRole("link", { name: "Open History" })).toHaveAttribute("href", "/history?period=1");
 
     await user.keyboard("{ArrowRight}");
     const second = within(periods).getByRole("button", { name: /^Period 2:/ });

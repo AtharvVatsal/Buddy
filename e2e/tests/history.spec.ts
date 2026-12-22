@@ -38,10 +38,18 @@ test("collects a project's history and shows what was collected, with no model a
   await expect(page.getByRole("heading", { name: "Buddy hasn't read this project's history yet" })).toBeVisible();
   await page.getByRole("button", { name: "Collect the history" }).click();
 
+  await expect(page.getByRole("heading", { level: 1, name: "How shop came to be" })).toBeVisible();
+  await expect(page.getByText(/^1 commit by 1 contributor since /)).toBeVisible();
+  // one commit, all of it known: drawn as itself, not as a day's bar
+  const timeline = page.getByRole("region", { name: "Timeline" });
+  await expect(timeline.getByRole("img", { name: /^1 commit, each drawn at the time Git recorded it/ })).toBeVisible();
   const record = page.getByRole("region", { name: "The record" });
-  await expect(record.getByText(/^1 commit by 1 contributor since /)).toBeVisible();
-  await expect(record.getByRole("img", { name: /^Commits per day from / })).toBeVisible();
-  await expect(page.getByRole("region", { name: "How it developed" })).toContainText("initial");
+  await expect(record.getByRole("heading", { level: 3, name: /^#1 · / })).toBeVisible();
+  await expect(record.getByRole("list", { name: "Commits on main" })).toContainText("initial");
+  await record.getByRole("list", { name: "Commits on main" }).getByRole("button", { name: /initial/ }).click();
+  await expect(page.getByRole("dialog", { name: "initial" })).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  expect(await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")).toBeLessThanOrEqual(0);
   await expect(page.getByRole("region", { name: "Where it stands" })).toContainText("On main");
   await expect(page.getByRole("link", { name: "Switch on AI reasoning in Settings" })).toBeVisible();
   await page.getByRole("tab", { name: "Questions" }).click();

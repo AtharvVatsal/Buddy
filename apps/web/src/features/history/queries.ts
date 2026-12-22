@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReviewStatus, UpdateDataControls, UpdateIntelligenceState, UpdateModelSettings } from "@buddy/shared";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { MilestoneCandidate, ReviewStatus, UpdateDataControls, UpdateIntelligenceState, UpdateModelSettings } from "@buddy/shared";
 import { api } from "@/lib/api";
+import { COMMITS_PER_STEP, walkLine } from "./periods";
 
 export const historyKeys = {
   all: (projectId: string) => ["projects", projectId, "history"] as const,
@@ -11,6 +12,7 @@ export const historyKeys = {
   facts: (projectId: string) => ["projects", projectId, "history", "facts"] as const,
   commitRefs: (projectId: string, shas: readonly string[]) => ["projects", projectId, "history", "commit-refs", ...shas] as const,
   commit: (projectId: string, sha: string) => ["projects", projectId, "history", "commit", sha] as const,
+  periodCommits: (projectId: string, periodId: string) => ["projects", projectId, "history", "period-commits", periodId] as const,
   doc: (projectId: string, path: string, blob: string) => ["projects", projectId, "history", "doc", path, blob] as const,
   dataControls: (projectId: string) => ["projects", projectId, "history", "data-controls"] as const,
   summary: (projectId: string) => ["projects", projectId, "history", "summary"] as const,
@@ -71,6 +73,23 @@ export function useCommitRefs(projectId: string, shas: readonly string[]) {
 
 export function useCommit(projectId: string, sha: string) {
   return useQuery({ queryKey: historyKeys.commit(projectId, sha), queryFn: () => api.commit(projectId, sha), retry: false });
+}
+
+/**
+ * A period's main-line commits, newest first, a step of COMMITS_PER_STEP at a time. No route lists them, so each is
+ * read with the commit route (one request per commit), which also fills the cache a commit dialog reads.
+ */
+export function usePeriodCommits(projectId: string, period: MilestoneCandidate) {
+  const qc = useQueryClient();
+  const get = (sha: string) => qc.fetchQuery({ queryKey: historyKeys.commit(projectId, sha), queryFn: () => api.commit(projectId, sha), retry: false });
+  return useInfiniteQuery({
+    queryKey: historyKeys.periodCommits(projectId, period.id),
+    queryFn: ({ pageParam }) => walkLine(get, pageParam, period.from.sha, COMMITS_PER_STEP),
+    initialPageParam: period.to.sha,
+    getNextPageParam: (last) => last.next ?? undefined,
+    retry: false,
+    staleTime: Infinity,
+  });
 }
 
 export function useDocAt(projectId: string, path: string, blob: string) {

@@ -7,6 +7,9 @@ import { formatNumber, plural, timeAgo } from "@/lib/format";
 import { day, span } from "./dates";
 import { useCommit, useDocAt, useFacts } from "./queries";
 
+/** Git's change letters, in words. */
+const CHANGE_KINDS: Record<string, string> = { A: "added", M: "modified", D: "deleted", R: "renamed", C: "copied", T: "type changed" };
+
 /** How a reader knows each kind of count Buddy works out from the history. */
 export const FACT_NAMES = { history: "Counts from the whole history", contributors: "People by commits" } as const;
 
@@ -55,14 +58,35 @@ function CommitEvidence({ projectId, sha }: { projectId: string; sha: string }) 
       </DialogContent>
     );
   return (
-    <DialogContent wide title={d.commit.subject} description={`${d.commit.person ?? "Unknown author"} · ${timeAgo(d.commit.authoredAt)} · ${sha.slice(0, 12)}`}>
+    <DialogContent wide title={d.commit.subject} description={`${d.commit.person ?? "Unknown author"} · ${day(d.commit.authoredAt)} (${timeAgo(d.commit.authoredAt)}) · ${sha.slice(0, 12)}`}>
       {!d.commit.reachable ? <p className="mb-3 text-meta text-signal">No branch or tag reaches this commit any more.</p> : null}
+      {d.commit.isMerge ? <p className="mb-3 text-meta text-muted">{`A merge commit, with ${d.commit.parents.length} parents.`}</p> : null}
       {d.commit.body ? <p className="whitespace-pre-wrap text-ui leading-relaxed">{d.commit.body}</p> : <p className="text-ui text-muted">The message has no body.</p>}
       <h4 className="mt-4 text-meta font-medium">{`Files (${d.files.length})`}</h4>
-      <ul className="mt-1 max-h-48 overflow-y-auto font-mono text-micro text-muted">
+      <ul className="mt-1 max-h-56 overflow-y-auto text-micro">
         {d.files.map((f) => (
-          <li key={f.path} className="truncate py-0.5">
-            {f.path}
+          <li key={f.path} className="grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)_auto] items-baseline gap-x-3 border-t border-line/60 py-1 first:border-t-0">
+            <span className="text-faint">{CHANGE_KINDS[f.changeKind] ?? f.changeKind}</span>
+            <span className="min-w-0">
+              <span title={f.path} className="block truncate font-mono text-muted">
+                {f.path}
+              </span>
+              {f.oldPath ? (
+                <span className="block truncate text-faint">
+                  from <span className="font-mono">{f.oldPath}</span>
+                </span>
+              ) : null}
+            </span>
+            {f.added === null && f.removed === null ? (
+              <span title="Git gave no line counts, as for a binary file" className="text-faint">
+                no lines
+              </span>
+            ) : (
+              <span className="flex gap-1.5 font-mono tabular-nums">
+                <span className="text-ok">{`+${formatNumber(f.added ?? 0)}`}</span>
+                <span className="text-danger">{`−${formatNumber(f.removed ?? 0)}`}</span>
+              </span>
+            )}
           </li>
         ))}
       </ul>

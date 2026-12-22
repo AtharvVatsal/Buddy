@@ -178,7 +178,12 @@ export function makeFakeHistory(over: Partial<FakeHistory> = {}): FakeHistory {
       contributorsLeftOut: 0,
     },
     branches: [],
-    commits: { [SHA]: makeCommitDetail() },
+    // the default milestone's last and first commit, so its main line can be walked
+    commits: {
+      [SHA]: makeCommitDetail(),
+      ["b".repeat(40)]: makeCommitDetail({ sha: "b".repeat(40), subject: "chore: release 0.1.0", authoredAt: "2026-11-01T18:00:00.000Z", body: "", parents: ["a".repeat(40)] }),
+      ["a".repeat(40)]: makeCommitDetail({ sha: "a".repeat(40), subject: "feat: start the shop", authoredAt: "2026-10-31T09:00:00.000Z", body: "", parents: [] }),
+    },
     docs: { [`README.md@${BLOB}`]: { path: "README.md", blobSha: BLOB, current: false, text: "# Shop\n\nSells rare oolong tea.\n", truncated: false } },
     summary: null,
     conversations: [],

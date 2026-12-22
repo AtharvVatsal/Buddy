@@ -6,6 +6,7 @@ import { useSelection } from "@/store/selection";
 import { useUi } from "@/store/ui";
 
 beforeEach(() => {
+  sessionStorage.clear();
   useSelection.setState({ selectedProjectId: null });
   useUi.setState({ addProjectOpen: false });
   useLayout.setState({ timelineTimes: "clock" });

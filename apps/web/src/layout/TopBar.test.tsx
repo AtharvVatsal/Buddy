@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { fakeApi, project, renderApp } from "@/test/fakeApi";
+import { connectedStatus, fakeApi, project, renderApp } from "@/test/fakeApi";
 
 /** The app's top bar: the header that holds the Project navigation. */
 async function topBar() {
@@ -47,6 +47,19 @@ describe("the top bar", () => {
     const service = within(bar).getByRole("status");
     await waitFor(() => expect(service).toHaveAttribute("title", "Buddy service running"));
     expect(service).toHaveTextContent("Buddy service running");
+  });
+
+  it("keeps Buddy's own service apart from the agents' connections, in words", async () => {
+    const on = connectedStatus();
+    fakeApi([project], {}, [], { claude: { ...on, hooks: { ...on.hooks, project: { ...on.hooks.project, state: "outdated" } } } });
+    renderApp("/integrations");
+    const bar = await topBar();
+    // the server's summary says connected; the checks don't
+    const link = await within(bar).findByRole("link", { name: /Integrations.*Agents: Claude Code needs attention, Codex not connected/ });
+    expect(link).toHaveAttribute("title", "Agents: Claude Code needs attention, Codex not connected");
+    const service = within(bar).getByRole("status");
+    await waitFor(() => expect(service).toHaveAttribute("title", "Buddy service running"));
+    expect(service).not.toHaveTextContent(/agent/i);
   });
 
   it("keeps the project switcher, named for the current project", async () => {

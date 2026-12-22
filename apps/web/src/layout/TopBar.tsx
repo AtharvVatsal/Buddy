@@ -4,40 +4,44 @@ import { Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { IntegrationStatus } from "@buddy/shared";
+import { AGENTS } from "@/features/integrations/agents";
+import { CheckGlyph } from "@/features/integrations/CheckGlyph";
+import { agentsSummary, climb } from "@/features/integrations/ladder";
 import { api } from "@/lib/api";
-import { integrationKeys } from "@/features/integrations/queries";
+import { integrationKeys, useWriteState } from "@/features/integrations/queries";
 import { useCurrentProject, useHealth } from "@/features/projects/queries";
 import { cn } from "@/lib/cn";
 import { LogoMark } from "./Logo";
 import { APPLICATION_GROUP, PROJECT_GROUPS, type NavItem } from "./nav";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 
+type AgentsSummary = ReturnType<typeof agentsSummary>;
+
 const PROJECT_ITEMS = PROJECT_GROUPS.flatMap((g) => g.items);
 
 /**
- * Whether the agents are connected, from the last check Integrations or Sessions made. The check runs each agent's
- * command line, so the top bar only reads a result that is already known and never starts one itself.
+ * How the agents' connections stand, from the last check Integrations or Sessions made, by the Integrations page's own
+ * rules. The check runs each agent's command line, so the top bar only reads a result that is already known and never
+ * starts one itself. This is about the agents; whether Buddy itself runs is `ServiceStatus`.
  */
-function useKnownConnection(projectId: string | undefined): { tone: "ok" | "signal" | "faint"; label: string } | null {
+function useKnownConnection(projectId: string | undefined): AgentsSummary | null {
   const key = projectId ?? "";
   // read what the Integrations screen already fetched, never fetching here; the query function is the same one, so a
   // query shared with that screen keeps one that works
-  const claude = useQuery<IntegrationStatus>({ queryKey: integrationKeys.status(key, "claude"), queryFn: () => api.integrationStatus("claude", key), enabled: false }).data;
-  const codex = useQuery<IntegrationStatus>({ queryKey: integrationKeys.status(key, "codex"), queryFn: () => api.integrationStatus("codex", key), enabled: false }).data;
-  if (!claude || !codex) return null;
-  const states = [claude.overall, codex.overall];
-  if (states.includes("connected")) return { tone: "ok", label: "An agent is connected" };
-  if (states.includes("partial")) return { tone: "signal", label: "An agent is partly connected" };
-  return { tone: "faint", label: "No agent is connected" };
+  const claude = useQuery<IntegrationStatus>({ queryKey: integrationKeys.status(key, "claude"), queryFn: () => api.integrationStatus("claude", key), enabled: false });
+  const codex = useQuery<IntegrationStatus>({ queryKey: integrationKeys.status(key, "codex"), queryFn: () => api.integrationStatus("codex", key), enabled: false });
+  const unresolved = [useWriteState("claude"), useWriteState("codex")].includes("unknown");
+  if (!claude.data || !codex.data) return null;
+  return agentsSummary([climb(claude.data, AGENTS.claude), climb(codex.data, AGENTS.codex)], claude.isError || codex.isError || unresolved);
 }
 
-/** Whether Buddy's own service answers. */
-function ServiceStatus() {
+/** Whether Buddy's own service answers: a dot, named in words where there is room. The agents' state is a sign on Integrations. */
+function ServiceStatus({ named = false }: { named?: boolean }) {
   const { data, isError, isPending } = useHealth();
   const state = isPending ? "checking" : isError || data?.database !== "ok" ? "down" : "up";
   const label = { checking: "Checking service", up: "Buddy service running", down: "Service not reachable" }[state];
   return (
-    <span role="status" title={label} className="grid size-8 place-items-center">
+    <span role="status" title={label} className="flex h-8 min-w-8 items-center justify-center gap-1.5 px-1.5">
       <span
         aria-hidden
         className={cn(
@@ -48,6 +52,12 @@ function ServiceStatus() {
         )}
       />
       <span className="sr-only">{label}</span>
+      {named ? (
+        <span aria-hidden className="whitespace-nowrap text-meta text-muted">
+          <span className="lg:hidden roomy:inline xl:hidden">Service</span>
+          <span className="hidden lg:inline roomy:hidden xl:inline">Buddy service</span>
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -68,12 +78,12 @@ function Tab({ item }: { item: NavItem }) {
   );
 }
 
-function UtilityLink({ item, dot }: { item: NavItem; dot?: { tone: string; label: string } | null }) {
+function UtilityLink({ item, agents }: { item: NavItem; agents?: AgentsSummary | null | undefined }) {
   const Icon = item.icon;
   return (
     <NavLink
       to={item.to}
-      title={dot ? `${item.label}: ${dot.label}` : item.label}
+      title={agents ? agents.label : item.label}
       className={({ isActive }) =>
         cn(
           "flex h-8 items-center gap-2 rounded-control px-2.5 text-ui font-[550] transition-colors duration-[140ms]",
@@ -81,16 +91,20 @@ function UtilityLink({ item, dot }: { item: NavItem; dot?: { tone: string; label
         )
       }
     >
-      {dot ? <span aria-hidden className={cn("size-[7px] rounded-full", { ok: "bg-ok", signal: "bg-signal", faint: "bg-faint" }[dot.tone])} /> : null}
       <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
       <span className="sr-only roomy:not-sr-only">{item.label}</span>
-      {dot ? <span className="sr-only">({dot.label})</span> : null}
+      {agents ? (
+        <>
+          <CheckGlyph check={agents.tone} className="size-3.5" />
+          <span className="sr-only">({agents.label})</span>
+        </>
+      ) : null}
     </NavLink>
   );
 }
 
 /** Below 920px the tabs don't fit: a menu button opens every destination as a sheet. */
-function NavSheet() {
+function NavSheet({ agents }: { agents: AgentsSummary | null }) {
   const [open, setOpen] = useState(false);
   const location = useLocation();
   // following a link in the sheet closes it
@@ -131,8 +145,18 @@ function NavSheet() {
                         )
                       }
                     >
-                      <Icon aria-hidden className="size-[18px] text-muted" strokeWidth={1.75} />
-                      {item.label}
+                      <Icon aria-hidden className="size-[18px] shrink-0 text-muted" strokeWidth={1.75} />
+                      {item.to === "/integrations" && agents ? (
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-2">
+                            {item.label}
+                            <CheckGlyph check={agents.tone} className="size-4" />
+                          </span>
+                          <span className="block text-meta font-normal text-muted">{agents.label}</span>
+                        </span>
+                      ) : (
+                        item.label
+                      )}
                     </NavLink>
                   </li>
                 );
@@ -176,18 +200,18 @@ export function TopBar() {
         </ul>
       </nav>
       <div className="hidden items-center justify-end gap-1 tabs:flex">
-        <ServiceStatus />
+        <ServiceStatus named />
         <nav aria-label="Application">
           <ul className="flex items-center gap-1">
             {APPLICATION_GROUP.items.map((item) => (
               <li key={item.to}>
-                <UtilityLink item={item} dot={item.to === "/integrations" ? connection : undefined} />
+                <UtilityLink item={item} agents={item.to === "/integrations" ? connection : undefined} />
               </li>
             ))}
           </ul>
         </nav>
       </div>
-      <NavSheet />
+      <NavSheet agents={connection} />
     </header>
   );
 }

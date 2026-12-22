@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
-import type { AttentionList, DocSuggestionPreview, DeliverySummary, ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, FolderListing, GitSummary, IndexRun, IndexSummary, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
+import type { AttentionList, DocSuggestionPreview, DeliverySummary, ReadmeDraft, Settings, StorageSummary, ChangeAnalysis, ClaudeStatus, CodeModule, CodeSummary, ConnectPlan, ConnectResult, FileDetail, FolderListing, GitSummary, IndexRun, IndexSummary, IntegrationStatus, Memory, ModuleMap, Project, RiskAssessment, SessionDetail, SessionEvent, SessionSummary, SymbolHit, Verification } from "@buddy/shared";
 import { App } from "@/App";
 import { architectureRoute, makeFakeArchitecture, type FakeArchitecture } from "./fakeArchitecture";
 import { historyRoute, makeFakeHistory, type FakeHistory } from "./fakeHistory";
@@ -311,6 +311,19 @@ export interface FakeAgents {
   architecture: FakeArchitecture;
   /** What `GET /projects/:id/git` answers. */
   git: GitSummary;
+  /** A status check reads its answer, then waits for this before it arrives. */
+  statusGate: Promise<void> | null;
+  /** Makes the agents' status checks fail. */
+  statusError: boolean;
+  /** Connect and disconnect wait for this before they answer. */
+  connectGate: Promise<void> | null;
+  /** Connect and disconnect fail: the answer is lost, or Buddy refuses before it writes. */
+  connectFails: "network" | "server" | "refused" | null;
+  /** What the status turns out to be after a connect or disconnect whose answer was lost. */
+  statusAfterFailure: IntegrationStatus | null;
+  /** A connection check waits for this before it answers. */
+  verifyGate: Promise<void> | null;
+  verifyFails: boolean;
 }
 
 export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {}, initialMemories: Memory[] = [], agentState: Partial<FakeAgents> = {}) {
@@ -337,6 +350,13 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       changes: { staged: 0, unstaged: 1, untracked: 0, conflicted: 0 },
       recentCommits: [{ hash: "a".repeat(40), shortHash: "aaaaaaa", subject: "feat: first thing", author: "Ada", date: new Date().toISOString() }],
     },
+    statusError: false,
+    statusGate: null,
+    connectGate: null,
+    connectFails: null,
+    statusAfterFailure: null,
+    verifyGate: null,
+    verifyFails: false,
     code: makeCodeSummary(),
     modules: makeModules(),
     files: { "src/auth.ts": makeFileDetail() },
@@ -474,12 +494,26 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     if (agentRoute) {
       const agent = agentRoute[1] as "claude" | "codex";
       const action = agentRoute[2];
-      if (!action) return json(agents[agent]);
-      if (action === "verify") return json(agents.verification);
+      if (!action && agents.statusGate) {
+        const before = agents[agent];
+        await agents.statusGate;
+        return json(before);
+      }
+      if (!action) return agents.statusError ? json({ error: { code: "internal_error", message: "boom" } }, 500) : json(agents[agent]);
+      if (action === "verify") {
+        if (agents.verifyGate) await agents.verifyGate;
+        if (agents.verifyFails) throw new TypeError("Failed to fetch");
+        return json(agents.verification);
+      }
       if (action === "preview") {
         if (agents.previewError) return json({ error: { code: "validation_error", message: agents.previewError } }, 400);
         return json({ ...(agent === "claude" ? agents.plan : agents.codexPlan), scope: body.scope });
       }
+      if (agents.connectGate) await agents.connectGate;
+      if (agents.connectFails && agents.connectFails !== "refused" && agents.statusAfterFailure) agents[agent] = agents.statusAfterFailure;
+      if (agents.connectFails === "server") return json({ error: { code: "internal_error", message: "Something went wrong." } }, 500);
+      if (agents.connectFails === "network") throw new TypeError("Failed to fetch");
+      if (agents.connectFails === "refused") return json({ error: { code: "validation_error", message: "Buddy will not edit settings.local.json: it is not valid JSON." } }, 400);
       const result: ConnectResult =
         agents.connectResult ??
         (action === "connect"

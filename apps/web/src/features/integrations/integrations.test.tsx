@@ -12,7 +12,7 @@ describe("the integrations page: where Claude Code stands", () => {
     renderApp("/integrations");
     expect(await screen.findByRole("heading", { name: "Claude Code" })).toBeInTheDocument();
     expect(await (await card("Claude Code")).findByText("Not connected")).toBeInTheDocument();
-    expect(screen.getByText("2.1.316 (Claude Code)")).toBeInTheDocument();
+    expect(screen.getByText(/2\.1\.316 \(Claude Code\)/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /connect claude code…/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /disconnect/i })).not.toBeInTheDocument();
   });
@@ -37,8 +37,9 @@ describe("the integrations page: where Claude Code stands", () => {
       }),
     });
     renderApp("/integrations");
-    expect(await screen.findByText("Partly connected")).toBeInTheDocument();
-    expect(screen.getByText(/Installed, but pointing somewhere else \(reconnect to fix\)/)).toBeInTheDocument();
+    expect(await screen.findByText("Needs attention", { selector: "span[data-headline]" })).toBeInTheDocument();
+    expect(screen.getByText(/Installed, but pointing somewhere else/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Reconnect/).length).toBeGreaterThan(0);
     expect(screen.getByText(/settings file can't be read, so Buddy won't touch it/)).toBeInTheDocument();
     expect(screen.getByText(/Registered, but Claude Code couldn't start it: CONNECTION_CLOSED/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /reconnect…/i })).toBeInTheDocument();
@@ -71,7 +72,7 @@ describe("activity that went unrecorded", () => {
   it("says nothing when no events were dropped", async () => {
     fakeApi([project], {}, [], { claude: connectedStatus() });
     renderApp("/integrations");
-    await screen.findAllByText("Activity hooks");
+    await screen.findAllByText("Hooks for this project");
     expect(screen.queryByText(/weren't recorded/)).not.toBeInTheDocument();
   });
 });
@@ -147,7 +148,8 @@ describe("the connect wizard", () => {
     await within(dialog).findByRole("region", { name: "Record what Claude Code does" });
     await user.click(within(dialog).getByRole("button", { name: "Connect Claude Code" }));
 
-    expect(await within(dialog).findByText("Connected, with problems.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("That didn't all work. Claude Code needs attention.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("list", { name: "What is left to do" })).toHaveTextContent(/MCP server/);
     expect(within(dialog).getByText(/permission denied/)).toBeInTheDocument();
     expect(within(dialog).getByText("The Buddy MCP server is not registered.")).toBeInTheDocument();
     expect(within(dialog).getAllByLabelText("Failed").length).toBeGreaterThan(0);
@@ -227,7 +229,7 @@ describe("the Codex card", () => {
     fakeApi([project]);
     renderApp("/integrations");
     expect(await (await card("Codex")).findByText("Not connected")).toBeInTheDocument();
-    expect((await card("Codex")).getByText("codex-cli 0.164.0")).toBeInTheDocument();
+    expect((await card("Codex")).getByText(/codex-cli 0\.164\.0/)).toBeInTheDocument();
     expect((await card("Codex")).getByRole("button", { name: /connect codex…/i })).toBeInTheDocument();
     expect((await card("Codex")).getByText(/does not report whether a tool call succeeded/)).toBeInTheDocument();
   });
@@ -290,8 +292,7 @@ describe("an integration that needs repair", () => {
     fakeApi([project], {}, [], { claude: connectedStatus(), codex: partly() });
     renderApp("/integrations");
     const codex = await card("Codex");
-    expect(await codex.findByText("Partly connected")).toBeInTheDocument();
-    expect(codex.getByText("Needs your attention")).toBeInTheDocument();
+    expect(await codex.findByText("Needs attention", { selector: "span[data-headline]" })).toBeInTheDocument();
     const names = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(names.indexOf("Codex")).toBeLessThan(names.indexOf("Claude Code"));
   });
@@ -300,9 +301,305 @@ describe("an integration that needs repair", () => {
     fakeApi([project], {}, [], { claude: connectedStatus() });
     renderApp("/integrations");
     expect(await (await card("Codex")).findByText("Not connected")).toBeInTheDocument();
-    expect(screen.queryByText("Needs your attention")).not.toBeInTheDocument();
+    expect(screen.queryByText("Needs attention")).not.toBeInTheDocument();
     const names = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(names.indexOf("Claude Code")).toBeLessThan(names.indexOf("Codex"));
   });
 });
 
+describe("status that is true to its parts", () => {
+  it("doesn't say Connected over outdated hooks, whatever the server's summary says", async () => {
+    fakeApi([project], {}, [], { claude: { ...connectedStatus(), hooks: { ...connectedStatus().hooks, project: { file: "C:/work/my-app/.claude/settings.local.json", state: "outdated" } } } });
+    renderApp("/integrations");
+    const c = await card("Claude Code");
+    expect(await c.findByText("Needs attention", { selector: "span[data-headline]" })).toBeInTheDocument();
+    expect(c.queryByText("Connected", { selector: "span[data-headline]" })).toBeNull();
+    // each step says its state in words, and names its file
+    const step = c.getByRole("listitem", { name: "Hooks for this project: needs attention" });
+    expect(step).toHaveTextContent("C:/work/my-app/.claude/settings.local.json");
+  });
+
+  it("shows Codex's shared registration without alarm in a project it isn't connected in", async () => {
+    fakeApi([project], {}, [], { codex: makeCodexStatus({ mcp: { state: "registered", scope: "user", detail: null }, overall: "partial" }) });
+    renderApp("/integrations");
+    const c = await card("Codex");
+    expect(await c.findByText("Not connected in this project")).toBeInTheDocument();
+    expect(c.queryByText(/needs attention/i)).toBeNull();
+    expect(c.getByRole("button", { name: /connect codex…/i })).toBeInTheDocument();
+    expect(c.getByRole("button", { name: /disconnect…/i })).toBeInTheDocument();
+  });
+
+  it("sums the agents up under the title", async () => {
+    fakeApi([project], {}, [], { claude: connectedStatus() });
+    renderApp("/integrations");
+    expect(await screen.findByText("Claude Code is connected. Codex is not connected.")).toBeInTheDocument();
+  });
+
+  it("keeps the last known status when a refresh fails, and says so", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi([project], {}, [], { claude: connectedStatus() });
+    renderApp("/integrations");
+    const c = await card("Claude Code");
+    await c.findByText("Connected", { selector: "span[data-headline]" });
+    api.agents.statusError = true;
+    await user.click(c.getByRole("button", { name: "Refresh Claude Code" }));
+    expect(await c.findByRole("alert")).toHaveTextContent(/Couldn't refresh.*last known/);
+    expect(c.getByRole("listitem", { name: /^MCP server: / })).toBeInTheDocument();
+    // neither the page's summary nor the top bar states it as current
+    expect(screen.getByText("Last known: Claude Code is connected. Codex is not connected.")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /Agents, last known: Claude Code connected, Codex not connected/ });
+    expect(link.querySelector("[data-check]")).toHaveAttribute("data-check", "unknown");
+  });
+
+  it("drops a connection check's result once the connection changes", async () => {
+    const user = userEvent.setup();
+    fakeApi([project], {}, [], { claude: connectedStatus() });
+    renderApp("/integrations");
+    const c = await card("Claude Code");
+    await user.click(await c.findByRole("button", { name: "Check connection" }));
+    expect(await c.findByRole("list", { name: "Claude Code connection check" })).toBeInTheDocument();
+    await user.click(c.getByRole("button", { name: /disconnect…/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Disconnect" }));
+    await dialog.findByText("Claude Code is disconnected.");
+    await user.click(dialog.getByRole("button", { name: "Done" }));
+    expect(await c.findByText("Not connected")).toBeInTheDocument();
+    expect(c.queryByRole("list", { name: "Claude Code connection check" })).toBeNull();
+  });
+});
+
+describe("while Buddy is writing", () => {
+  const start = async (api: ReturnType<typeof fakeApi>) => {
+    const user = userEvent.setup();
+    renderApp("/integrations");
+    await user.click(await screen.findByRole("button", { name: /connect claude code…/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await dialog.findByRole("region", { name: "Record what Claude Code does" });
+    let release!: () => void;
+    api.agents.connectGate = new Promise<void>((r) => (release = r));
+    await user.click(dialog.getByRole("button", { name: "Connect Claude Code" }));
+    return { user, dialog, release };
+  };
+
+  it("can't be dismissed, so the result is always seen", async () => {
+    const { user, dialog, release } = await start(fakeApi([project]));
+    expect(await dialog.findByRole("button", { name: "Connecting…" })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(dialog.queryByRole("button", { name: "Close" })).toBeNull();
+    for (const r of dialog.getAllByRole("radio")) expect(r).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    release();
+    expect(await dialog.findByText("Claude Code is connected.")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
+
+  it("says nothing was changed when Buddy refused before writing", async () => {
+    const api = fakeApi([project]);
+    api.agents.connectFails = "refused";
+    const { dialog, release } = await start(api);
+    release();
+    const alert = await dialog.findByRole("alert");
+    expect(alert).toHaveTextContent(/will not edit/);
+    expect(alert).toHaveTextContent("Nothing was changed.");
+  });
+});
+
+describe("a result that is only partly done", () => {
+  it("says a project disconnect leaves Codex's shared registration", async () => {
+    const user = userEvent.setup();
+    fakeApi([project], {}, [], {
+      codex: connectedCodexStatus(),
+      connectResult: { ok: true, steps: [{ id: "hooks", ok: true, message: "Removed 5 Buddy hooks." }], backups: [], verification: null, afterwards: [], status: makeCodexStatus({ mcp: { state: "registered", scope: "user", detail: null }, overall: "partial" }) },
+    });
+    renderApp("/integrations");
+    await user.click(await (await card("Codex")).findByRole("button", { name: /disconnect…/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Disconnect" }));
+    expect(await dialog.findByText("Codex is disconnected from this project.")).toBeInTheDocument();
+  });
+
+  it("doesn't say disconnected while the hooks for all projects still run here", async () => {
+    const user = userEvent.setup();
+    const both = connectedStatus();
+    fakeApi([project], {}, [], {
+      claude: { ...both, hooks: { project: both.hooks.project, user: { file: "u", state: "installed" } } },
+      connectResult: { ok: true, steps: [{ id: "hooks", ok: true, message: "Removed 6 Buddy hooks." }], backups: [], verification: null, afterwards: [], status: { ...both, hooks: { project: { file: "p", state: "missing" }, user: { file: "u", state: "installed" } }, mcp: { state: "connected", scope: "user", detail: null } } },
+    });
+    renderApp("/integrations");
+    await user.click(await screen.findByRole("button", { name: /disconnect…/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Disconnect" }));
+    expect(await dialog.findByText("Removed for this project. Claude Code is still set up for all your projects.")).toBeInTheDocument();
+    expect(dialog.queryByText("Claude Code is disconnected.")).toBeNull();
+  });
+});
+
+describe("what the result repeats, and what a write does to what was read before", () => {
+  it("says an error once more only as what to do, and drops the promise made before the write", async () => {
+    const user = userEvent.setup();
+    const broken = "Claude configuration file is corrupted";
+    fakeApi([project], {}, [], {
+      connectResult: {
+        ok: false,
+        steps: [{ id: "hooks", ok: true, message: "Hooks written." }, { id: "mcp", ok: false, message: `Could not register the MCP server: ${broken}` }],
+        backups: [],
+        verification: { hooks: { ok: true, message: "The hook reached Buddy." }, mcp: { ok: false, message: broken } },
+        status: { ...connectedStatus(), overall: "partial", mcp: { state: "unknown", scope: null, detail: broken } },
+        afterwards: [],
+      },
+    });
+    renderApp("/integrations");
+    await user.click(await screen.findByRole("button", { name: /connect claude code…/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await dialog.findByRole("region", { name: "Record what Claude Code does" });
+    expect(dialog.getByText(/Buddy will show exactly/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Connect Claude Code" }));
+    expect(await dialog.findByText("That didn't all work. Claude Code couldn't be fully checked.")).toBeInTheDocument();
+    expect(dialog.getByRole("list", { name: "What is left to do" })).toHaveTextContent("MCP server: Put that right, then refresh.");
+    expect(dialog.queryByText(/Buddy will show exactly/)).toBeNull();
+  });
+
+  it("ignores a status poll that began before the write", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi([project]);
+    renderApp("/integrations");
+    const c = await card("Claude Code");
+    await c.findByText("Not connected");
+    let answer!: () => void;
+    api.agents.statusGate = new Promise<void>((r) => (answer = r));
+    await user.click(c.getByRole("button", { name: "Refresh Claude Code" })); // asked before the write, answered after it
+    await user.click(c.getByRole("button", { name: /connect claude code…/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await dialog.findByRole("region", { name: "Record what Claude Code does" });
+    await user.click(dialog.getByRole("button", { name: "Connect Claude Code" }));
+    await dialog.findByText("Claude Code is connected.");
+    answer();
+    await user.click(dialog.getByRole("button", { name: "Done" }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(c.getByText("Connected", { selector: "span[data-headline]" })).toBeInTheDocument();
+  });
+});
+
+describe("a write whose answer was lost", () => {
+  const connects = (calls: Parameters<typeof posts>[0]) => posts(calls, "connect").length + posts(calls, "disconnect").length;
+  /** Connects, loses the answer, and holds the check that reconciles it until `release`. */
+  const lose = async (after?: ReturnType<typeof connectedStatus>) => {
+    const user = userEvent.setup();
+    const api = fakeApi([project]);
+    api.agents.connectFails = "network";
+    api.agents.statusAfterFailure = after ?? null;
+    let release!: () => void;
+    api.agents.verifyGate = new Promise<void>((r) => (release = r));
+    const view = renderApp("/integrations");
+    await user.click(await screen.findByRole("button", { name: /connect claude code…/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await dialog.findByRole("region", { name: "Record what Claude Code does" });
+    await user.click(dialog.getByRole("button", { name: "Connect Claude Code" }));
+    expect(await dialog.findByText(/may have made some of the changes/)).toBeInTheDocument();
+    return { user, api, dialog, release, view };
+  };
+
+  it("offers no second write in the dialog or on the page until it knows what happened", async () => {
+    const { user, api, dialog } = await lose();
+    expect(connects(api.calls)).toBe(1);
+    expect(dialog.queryByRole("button", { name: /^(connect|disconnect|reconnect|try again)/i })).toBeNull();
+    expect(dialog.queryByRole("radio")).toBeNull();
+
+    await user.click(dialog.getAllByRole("button", { name: "Close" })[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const c = await card("Claude Code");
+    expect(c.getByRole("alert")).toHaveTextContent(/doesn't know yet what the last change did/);
+    const button = c.getByRole("button", { name: /connect claude code…/i });
+    expect(button).toBeDisabled();
+    await user.click(button);
+    button.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(connects(api.calls)).toBe(1);
+    // what was read before isn't stated as current anywhere
+    expect(screen.getByText("Last known: Claude Code is not connected. Codex is not connected.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Agents, last known: / })).toBeInTheDocument();
+    // the other agent isn't held up
+    expect((await card("Codex")).getByRole("button", { name: /connect codex…/i })).toBeEnabled();
+  });
+
+  it("waits for the check that queues behind the write, then reads the status, before it says anything", async () => {
+    const { api, dialog, release } = await lose(connectedStatus());
+    const at = api.calls.length;
+    expect(posts(api.calls, "verify")).toHaveLength(1);
+    expect(dialog.queryByText("Claude Code is connected.")).toBeNull();
+    release();
+    expect(await dialog.findByText("Claude Code is connected.")).toBeInTheDocument();
+    expect(api.calls.slice(at).some((c) => c.method === "GET" && c.url.endsWith("/integrations/claude"))).toBe(true);
+    expect(dialog.queryByRole("button", { name: "Try again" })).toBeNull(); // nothing is left to do
+    expect(dialog.getByRole("button", { name: "Done" })).toBeInTheDocument();
+  });
+
+  it("allows a retry once it can say what is left, starting from a new preview", async () => {
+    const half = { ...connectedStatus(), overall: "partial" as const, mcp: { state: "missing" as const, scope: null, detail: null } };
+    const { user, api, dialog, release } = await lose(half);
+    release();
+    expect(await dialog.findByText("Claude Code needs attention.")).toBeInTheDocument();
+    expect(dialog.getByRole("list", { name: "What is left to do" })).toHaveTextContent(/MCP server/);
+    api.agents.connectFails = null;
+    const previews = posts(api.calls, "preview").length;
+    await user.click(dialog.getByRole("button", { name: "Try again" }));
+    await dialog.findByRole("region", { name: "Record what Claude Code does" });
+    expect(posts(api.calls, "preview").length).toBeGreaterThan(previews);
+    await user.click(dialog.getByRole("button", { name: "Connect Claude Code" }));
+    expect(await dialog.findByText("Claude Code is connected.")).toBeInTheDocument();
+    expect(connects(api.calls)).toBe(2);
+  });
+
+  it("stays blocked when the check fails too, and offers to read again", async () => {
+    const { user, api, dialog, release } = await lose();
+    api.agents.verifyFails = true;
+    release();
+    expect(await dialog.findByText(/Buddy still isn't answering/)).toBeInTheDocument();
+    expect(dialog.queryByRole("button", { name: /^(connect|try again)/i })).toBeNull();
+    api.agents.verifyFails = false;
+    await user.click(dialog.getByRole("button", { name: "Read the checks again" }));
+    expect(await dialog.findByText("Claude Code is not connected.")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(connects(api.calls)).toBe(1);
+  });
+
+  it("isn't forgotten by leaving the page or reloading it", async () => {
+    const { api, view } = await lose();
+    view.unmount(); // a reload: nothing in memory survives
+    renderApp("/integrations");
+    const c = await card("Claude Code");
+    expect(await c.findByRole("button", { name: /connect claude code…/i })).toBeDisabled();
+    api.agents.verifyGate = null;
+    expect(connects(api.calls)).toBe(1);
+  });
+
+  it("treats a server error the same way, since it may come after a write", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi([project]);
+    api.agents.connectFails = "server";
+    api.agents.verifyGate = new Promise<void>(() => {});
+    renderApp("/integrations");
+    await user.click(await screen.findByRole("button", { name: /connect claude code…/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await dialog.findByRole("region", { name: "Record what Claude Code does" });
+    await user.click(dialog.getByRole("button", { name: "Connect Claude Code" }));
+    expect(await dialog.findByText(/may have made some of the changes/)).toBeInTheDocument();
+    expect(dialog.queryByRole("button", { name: /^connect/i })).toBeNull();
+  });
+});
+
+describe("the exact content Buddy will write", () => {
+  it("can be reached and scrolled by keyboard, and is whole", async () => {
+    const user = userEvent.setup();
+    fakeApi([project]);
+    renderApp("/integrations");
+    await user.click(await screen.findByRole("button", { name: /connect claude code…/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click((await dialog.findAllByText("Show exactly what will be written"))[0]!);
+    const text = dialog.getByRole("region", { name: "What will be written: Record what Claude Code does" });
+    expect(text).toHaveAttribute("tabindex", "0");
+    expect(text.textContent).toBe('{"hooks":{"Stop":[]}}');
+  });
+});

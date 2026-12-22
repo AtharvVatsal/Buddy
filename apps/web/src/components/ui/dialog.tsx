@@ -11,9 +11,11 @@ interface DialogContentProps {
   children: ReactNode;
   /** A wider panel for forms with several fields. */
   wide?: boolean;
+  /** Work is under way that closing wouldn't stop, so there is no close button until it ends. */
+  busy?: boolean;
 }
 
-export function DialogContent({ title, description, children, wide = false }: DialogContentProps) {
+export function DialogContent({ title, description, children, wide = false, busy = false }: DialogContentProps) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-scrim/60 data-[state=open]:animate-[fade-in_140ms_ease-out]" />
@@ -30,12 +32,14 @@ export function DialogContent({ title, description, children, wide = false }: Di
           <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>
         )}
         <div className="mt-5">{children}</div>
-        <DialogPrimitive.Close
-          aria-label="Close"
-          className="absolute right-3 top-3 grid size-8 place-items-center rounded-control text-faint transition-colors hover:bg-raised hover:text-fg"
-        >
-          <X className="size-4" />
-        </DialogPrimitive.Close>
+        {busy ? null : (
+          <DialogPrimitive.Close
+            aria-label="Close"
+            className="absolute right-3 top-3 grid size-8 place-items-center rounded-control text-faint transition-colors hover:bg-raised hover:text-fg"
+          >
+            <X className="size-4" />
+          </DialogPrimitive.Close>
+        )}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );

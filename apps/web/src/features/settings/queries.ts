@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UpdateSettingsInput } from "@buddy/shared";
 import { api } from "@/lib/api";
+import { saveAndConfirm } from "@/lib/outcome";
 
 export const settingsKeys = { settings: ["settings"] as const, storage: ["storage"] as const };
 
@@ -11,7 +12,7 @@ export function useSettings() {
 export function useUpdateSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: UpdateSettingsInput) => api.updateSettings(input),
+    mutationFn: (input: UpdateSettingsInput) => saveAndConfirm(input, () => api.updateSettings(input), api.settings),
     onSuccess: (data) => {
       qc.setQueryData(settingsKeys.settings, data);
       // retention may have deleted sessions, so anything built from them is stale

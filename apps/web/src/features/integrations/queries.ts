@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { IntegrationAgent, IntegrationScope, IntegrationStatus } from "@buddy/shared";
 import { api, ApiClientError } from "@/lib/api";
+import { outcomeUnknown } from "@/lib/outcome";
 
 export const integrationKeys = {
   status: (projectId: string, agent: IntegrationAgent) => ["projects", projectId, "integrations", agent] as const,
@@ -38,9 +39,6 @@ export function useAgentPreview(projectId: string, agent: IntegrationAgent, scop
  * known. While either holds, no other write may start for that agent.
  */
 export type WriteState = "writing" | "unknown" | null;
-
-/** A failed write that may still have changed something: anything but a refusal, which comes before the first change. */
-export const outcomeUnknown = (err: Error) => !(err instanceof ApiClientError && err.status !== undefined && err.status >= 400 && err.status < 500);
 
 // Kept for the tab as well as in memory: a reload while Buddy writes loses the answer just the same.
 const stored = (agent: IntegrationAgent) => `buddy.integrations.write.${agent}`;

@@ -18,10 +18,10 @@ describe("AI reasoning settings", () => {
     const user = userEvent.setup();
     open();
     const r = await reasoning();
-    expect(await r.findByText(/Requests go to 127\.0\.0\.1:11434/)).toBeInTheDocument();
+    expect(await r.findByText("Off")).toBeInTheDocument();
     expect(r.getByRole("switch", { name: "Use AI reasoning" })).not.toBeChecked();
     await user.click(r.getByRole("button", { name: "Check the endpoint" }));
-    expect(await r.findByText(/on this computer/)).toBeInTheDocument();
+    expect(await r.findByText(/endpoint is on this computer/)).toBeInTheDocument();
     expect(r.getByText(/qwen2\.5:1\.5b is available/)).toBeInTheDocument();
   });
 
@@ -96,11 +96,11 @@ describe("project history settings", () => {
     const user = userEvent.setup();
     const api = open();
     const h = await projectHistory();
-    expect(await h.findByRole("checkbox", { name: "Commit messages, to a model on this computer" })).toBeChecked();
-    const cloud = h.getByRole("checkbox", { name: "Commit messages, to a cloud model" });
+    expect(await h.findByRole("checkbox", { name: "Commit messages, to an endpoint on this computer" })).toBeChecked();
+    const cloud = h.getByRole("checkbox", { name: "Commit messages, to an endpoint on another machine" });
     expect(cloud).not.toBeChecked();
     expect(cloud).toBeDisabled();
-    await user.click(h.getByRole("switch", { name: "Allow sending to cloud models" }));
+    await user.click(h.getByRole("switch", { name: "Allow sending to another machine" }));
     await waitFor(() => expect(cloud).toBeEnabled());
     await user.click(cloud);
     await waitFor(() => expect(cloud).toBeChecked());
@@ -125,5 +125,44 @@ describe("project history settings", () => {
     expect(dialog).toHaveTextContent("The project's history and its explanation are not affected");
     await user.click(within(dialog).getByRole("button", { name: "Delete conversations" }));
     await waitFor(() => expect(api.agents.history.conversations).toEqual([]));
+  });
+});
+
+describe("what the settings say about where text goes", () => {
+  const on = { ...makeFakeHistory().model, enabled: true };
+  it("doesn't call the endpoint local until it was checked", async () => {
+    const user = userEvent.setup();
+    open({ model: on });
+    const r = await reasoning();
+    expect(await r.findByText("On")).toBeInTheDocument();
+    expect(r.getByText(/hasn't checked in this visit whether that is this computer/)).toBeInTheDocument();
+    expect(r.queryByText(/endpoint is on this computer/)).toBeNull();
+    await user.click(r.getByRole("button", { name: "Check the endpoint" }));
+    expect(await r.findByText(/endpoint is on this computer.*can't see whether/)).toBeInTheDocument();
+  });
+
+  it("warns that a cloud model behind a local server doesn't run here", async () => {
+    open({ model: { ...on, model: "gpt-oss:120b-cloud" } });
+    expect(await (await reasoning()).findByText(/gpt-oss:120b-cloud looks like a model that runs on Ollama's servers/)).toBeInTheDocument();
+  });
+
+  it("names both places the model is used, and what code excerpts are", async () => {
+    open();
+    expect(await (await reasoning()).findByText(/History page.*architecture views on Codebase/)).toBeInTheDocument();
+    expect(await (await projectHistory()).findByText(/names of definitions and packages, not the code/)).toBeInTheDocument();
+  });
+
+  it("marks edits that aren't saved, and can discard them", async () => {
+    const user = userEvent.setup();
+    const api = open();
+    const r = await reasoning();
+    const model = await r.findByRole("combobox", { name: "Model" });
+    const before = (model as HTMLInputElement).value;
+    expect(r.queryByText("Not saved yet.")).toBeNull();
+    await user.type(model, "x");
+    expect(r.getByText("Not saved yet.")).toBeInTheDocument();
+    await user.click(r.getByRole("button", { name: "Discard" }));
+    expect(model).toHaveValue(before);
+    expect(puts(api, "/model-provider")).toEqual([]);
   });
 });

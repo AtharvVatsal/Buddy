@@ -14,7 +14,7 @@ describe("automatic re-indexing", () => {
     fakeApi([project], {}, [], { settings: { privacy: { recordSessions: true, sessionRetentionDays: null }, agents: { sessionBriefing: true }, indexing: { autoReindex: false } } });
     renderApp("/codebase?view=structure");
     const note = (await screen.findByText(/Automatic re-indexing is off/)).closest("p")!;
-    expect(within(note).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    expect(within(note).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings#indexing-heading");
   });
 
   it("is switched off and on in Settings", async () => {

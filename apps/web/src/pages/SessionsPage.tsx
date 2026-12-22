@@ -77,7 +77,7 @@ function SessionsContent({ projectId }: { projectId: string }) {
   const notice = paused ? (
     <p role="status" className="rounded-r-control border-l-2 border-signal bg-signal-soft px-3 py-2 text-meta text-signal">
       Recording is paused, so new agent activity is being ignored.{" "}
-      <Link to="/settings" className="font-medium underline underline-offset-2">
+      <Link to="/settings#privacy-heading" className="font-medium underline underline-offset-2">
         Turn it back on in Settings
       </Link>
     </p>
@@ -180,7 +180,7 @@ function NoSessions({ paused, claude, codex }: { paused: boolean; claude: Integr
         icon={Activity}
         title="No sessions recorded yet"
         action={
-          <Link to="/settings" className={buttonStyles({ variant: "primary" })}>
+          <Link to="/settings#privacy-heading" className={buttonStyles({ variant: "primary" })}>
             Turn it back on in Settings
           </Link>
         }

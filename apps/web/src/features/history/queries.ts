@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MilestoneCandidate, ReviewStatus, UpdateDataControls, UpdateIntelligenceState, UpdateModelSettings } from "@buddy/shared";
 import { api } from "@/lib/api";
+import { saveAndConfirm } from "@/lib/outcome";
 import { COMMITS_PER_STEP, walkLine } from "./periods";
 
 export const historyKeys = {
@@ -34,7 +35,7 @@ export function useHistoryState(projectId: string) {
 export function useUpdateHistory(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: UpdateIntelligenceState) => api.updateHistory(projectId, input),
+    mutationFn: (input: UpdateIntelligenceState) => saveAndConfirm(input, () => api.updateHistory(projectId, input), () => api.history(projectId)),
     onSuccess: (data) => qc.setQueryData(historyKeys.state(projectId), data),
   });
 }
@@ -103,7 +104,7 @@ export function useDataControls(projectId: string) {
 export function useUpdateDataControls(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: UpdateDataControls) => api.updateDataControls(projectId, input),
+    mutationFn: (input: UpdateDataControls) => saveAndConfirm(input, () => api.updateDataControls(projectId, input), () => api.dataControls(projectId)),
     onSuccess: (data) => qc.setQueryData(historyKeys.dataControls(projectId), data),
   });
 }
@@ -182,7 +183,7 @@ export function useModelSettings() {
 export function useUpdateModelSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: UpdateModelSettings) => api.updateModelSettings(input),
+    mutationFn: (input: UpdateModelSettings) => saveAndConfirm(input, () => api.updateModelSettings(input), api.modelSettings),
     onSuccess: (data) => qc.setQueryData(historyKeys.model, data),
   });
 }

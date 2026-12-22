@@ -135,7 +135,7 @@ describe("architecture on the Codebase page", () => {
     const user = userEvent.setup();
     open(makeFakeArchitecture({ state: architectureState({ diagram: null, blocked: "AI reasoning is switched off. Switch it on in Settings to make an architecture diagram." }) }));
     expect(await screen.findByText(/AI reasoning is switched off/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute("href", "/settings");
+    expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute("href", "/settings#ai-heading");
     expect(screen.queryByRole("button", { name: "Make a diagram" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "See the module map" }));
     expect(await screen.findByRole("region", { name: /code structure/i })).toBeInTheDocument();

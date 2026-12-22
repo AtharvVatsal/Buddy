@@ -5,10 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { outcomeUnknown } from "@/lib/outcome";
 import type { AgentUi } from "./agents";
 import { CheckGlyph } from "./CheckGlyph";
 import { climb, leftToDo, sentence, type Left } from "./ladder";
-import { outcomeUnknown, useAgentConnect, useAgentDisconnect, useAgentPreview, type useReconcile } from "./queries";
+import { useAgentConnect, useAgentDisconnect, useAgentPreview, type useReconcile } from "./queries";
 
 interface Props {
   projectId: string;

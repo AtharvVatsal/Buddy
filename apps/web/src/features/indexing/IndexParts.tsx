@@ -92,7 +92,7 @@ export function IndexFootnote({ run, summary, autoReindex = null }: { run: Index
       {autoReindex?.state === "off" ? (
         <>
           {notes.length ? " " : ""}Automatic re-indexing is off; turn it on in{" "}
-          <Link to="/settings" className="underline underline-offset-2 hover:text-fg">
+          <Link to="/settings#indexing-heading" className="underline underline-offset-2 hover:text-fg">
             Settings
           </Link>
           .

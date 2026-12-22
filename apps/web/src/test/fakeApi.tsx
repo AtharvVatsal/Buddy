@@ -313,6 +313,12 @@ export interface FakeAgents {
   git: GitSummary;
   /** A status check reads its answer, then waits for this before it arrives. */
   statusGate: Promise<void> | null;
+  /** `GET /settings` fails. */
+  settingsError: boolean;
+  /** `PUT /settings` fails: before the change, or after it with the answer lost. */
+  settingsFails: "server" | "lost" | null;
+  /** `PUT /settings` waits for this before it answers. */
+  settingsGate: Promise<void> | null;
   /** Makes the agents' status checks fail. */
   statusError: boolean;
   /** Connect and disconnect wait for this before they answer. */
@@ -351,6 +357,9 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       recentCommits: [{ hash: "a".repeat(40), shortHash: "aaaaaaa", subject: "feat: first thing", author: "Ada", date: new Date().toISOString() }],
     },
     statusError: false,
+    settingsError: false,
+    settingsFails: null,
+    settingsGate: null,
     statusGate: null,
     connectGate: null,
     connectFails: null,
@@ -443,9 +452,13 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     }
     if (url === "/api/settings") {
       if (method === "PUT") {
+        if (agents.settingsGate) await agents.settingsGate;
+        if (agents.settingsFails === "server") return json({ error: { code: "internal_error", message: "Something went wrong." } }, 500);
         agents.settings = { privacy: { ...agents.settings.privacy, ...body.privacy }, agents: { ...agents.settings.agents, ...body.agents }, indexing: { ...agents.settings.indexing, ...body.indexing } };
+        if (agents.settingsFails === "lost") throw new TypeError("Failed to fetch");
         return json(agents.settings);
       }
+      if (agents.settingsError) return json({ error: { code: "internal_error", message: "boom" } }, 500);
       return json(agents.settings);
     }
     const projectRoute = /^\/api\/projects\/([^/?]+)(?:\/(readme-draft|briefing))?$/.exec(url);

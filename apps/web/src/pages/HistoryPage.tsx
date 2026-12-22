@@ -20,6 +20,7 @@ import { useCurrentProject, useProjectGit } from "@/features/projects/queries";
 import { useSessions } from "@/features/sessions/queries";
 import { ApiClientError } from "@/lib/api";
 import { formatNumber, plural, timeAgo } from "@/lib/format";
+import { OutcomeUnknownError } from "@/lib/outcome";
 import { PageHeader } from "@/layout/PageHeader";
 
 const errorText = (err: unknown, fallback: string) => (err instanceof ApiClientError && err.code !== "network" && err.code !== "bad_response" ? err.message : fallback);
@@ -105,7 +106,7 @@ function NotCollected({ projectId }: { projectId: string }) {
           </Button>
           {update.isError ? (
             <p role="alert" className="text-meta text-danger">
-              {errorText(update.error, "That didn't start. Try again.")}
+              {update.error instanceof OutcomeUnknownError ? "Buddy didn't answer, so it isn't known whether that started." : errorText(update.error, "That didn't start. Try again.")}
             </p>
           ) : null}
         </div>

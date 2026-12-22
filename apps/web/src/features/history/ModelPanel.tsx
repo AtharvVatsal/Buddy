@@ -102,7 +102,7 @@ function Explanation(shared: Shared) {
       {!on && !current ? (
         <p className="text-ui text-muted">
           A model can explain what this project is and how it got here, from the evidence on this page. Nothing is sent to any model until you switch it on.{" "}
-          <Link to="/settings" className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg underline-offset-2">
+          <Link to="/settings#ai-heading" className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg underline-offset-2">
             Switch on AI reasoning in Settings
           </Link>
         </p>
@@ -240,7 +240,7 @@ function Questions(shared: Shared) {
           </Button>
           {!on ? (
             <span className="text-meta text-muted">
-              <Link to="/settings" className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg underline-offset-2">
+              <Link to="/settings#ai-heading" className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg underline-offset-2">
                 Switch on AI reasoning
               </Link>{" "}
               to ask.

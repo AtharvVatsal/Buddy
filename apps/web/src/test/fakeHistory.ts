@@ -11,6 +11,8 @@ export interface FakeHistory {
   state: IntelligenceState;
   model: ModelSettings;
   check: ModelCheck;
+  /** Why changing the data controls fails; null when it works. */
+  controlsError?: string | null;
   controls: DataControls;
   milestones: MilestoneCandidate[];
   activity: HistoryActivity;
@@ -238,6 +240,7 @@ export function historyRoute(url: string, method: string, body: Record<string, u
   }
   if (rest === "data-controls") {
     if (method === "PUT") {
+      if (h.controlsError) return json({ error: { code: "validation_error", message: h.controlsError } }, 400);
       const b = body as Partial<DataControls>;
       h.controls = { ...h.controls, ...b, local: { ...h.controls.local, ...b.local }, cloud: { ...h.controls.cloud, ...b.cloud } };
     }

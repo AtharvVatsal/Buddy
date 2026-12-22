@@ -313,7 +313,7 @@ describe("the History page", () => {
     it("offers to switch AI reasoning on, with questions closed until then", async () => {
       open();
       const explanation = await tab("Explanation");
-      expect(explanation.getByRole("link", { name: "Switch on AI reasoning in Settings" })).toHaveAttribute("href", "/settings");
+      expect(explanation.getByRole("link", { name: "Switch on AI reasoning in Settings" })).toHaveAttribute("href", "/settings#ai-heading");
       const questions = await tab("Questions");
       expect(questions.getByRole("textbox", { name: "Ask about this project" })).toBeDisabled();
     });

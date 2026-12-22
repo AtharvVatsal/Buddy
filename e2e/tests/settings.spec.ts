@@ -67,3 +67,82 @@ test("deleting recorded sessions asks first", async ({ page }) => {
   await expect(dialog).toContainText("Deleted 1 session.");
   expect((await buddy.current.api(`/api/projects/${project.id}/sessions`)).body.sessions).toEqual([]);
 });
+
+test("choosing a shorter retention period does nothing until it is confirmed, and cancelling keeps the saved one", async ({ page }) => {
+  await addProject(buddy.current, makeProject("shop"));
+  const kept = async () => (await buddy.current.api("/api/settings")).body.privacy.sessionRetentionDays as number | null;
+  let saves = 0;
+  page.on("request", (r) => {
+    if (r.method() === "PUT" && r.url().endsWith("/api/settings")) saves++;
+  });
+  await page.goto(`${buddy.current.baseUrl}/settings`);
+  const privacy = page.getByRole("region", { name: "Privacy" });
+  const period = privacy.getByRole("combobox", { name: "Keep recorded sessions for" });
+
+  // through the list with real keys, and away from it
+  await period.focus();
+  for (const key of ["ArrowDown", "ArrowDown", "ArrowUp", "End", "Home", "ArrowDown", "Tab"]) await page.keyboard.press(key);
+  await expect(privacy.getByText(/Not saved yet/)).toBeVisible();
+  expect(saves).toBe(0);
+  expect(await kept()).toBeNull();
+
+  await period.selectOption("7");
+  await privacy.getByRole("button", { name: "Save…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Keep recorded sessions for only 7 days?" });
+  await expect(dialog).toContainText("every session in every project");
+  await expect(dialog.getByRole("button", { name: "Keep the current setting" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  expect(saves).toBe(0);
+  await expect(period).toHaveValue("");
+
+  await period.selectOption("30");
+  await privacy.getByRole("button", { name: "Save…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete older sessions" }).click();
+  await expect(privacy.getByText("Saved. Older sessions were deleted.")).toBeVisible();
+  expect(await kept()).toBe(30);
+  // longer needs no question
+  await period.selectOption("90");
+  await privacy.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(kept).toBe(90);
+  expect(saves).toBe(2);
+});
+
+test("the section list follows the page after a jump, even when no input scrolled it", async ({ page }) => {
+  await addProject(buddy.current, makeProject("shop"));
+  await page.goto(`${buddy.current.baseUrl}/settings`);
+  await expect(page.getByRole("checkbox").first()).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Settings sections" });
+  const marked = nav.locator('[aria-current="location"]');
+  const scrolled = async () => (await page.evaluate("window.scrollY")) as number;
+
+  // moved away while it is still gliding there
+  await nav.getByRole("link", { name: "Indexing" }).click();
+  await expect.poll(scrolled).toBeGreaterThan(200);
+  await page.evaluate("window.scrollTo({ top: 0, behavior: 'instant' })"); // as find in page does: no input event
+  await expect(marked).toHaveText("Privacy");
+
+  // and after it has come to rest there
+  await nav.getByRole("link", { name: "Indexing" }).click();
+  let before = -1;
+  await expect.poll(async () => { const was = before; before = await scrolled(); return before > 0 && before === was; }, { intervals: [400] }).toBe(true);
+  await expect(marked).toHaveText("Indexing");
+  await page.evaluate("window.scrollTo({ top: 0, behavior: 'instant' })");
+  await expect(marked).toHaveText("Privacy");
+});
+
+test("a switch shows what is saved when its answer is lost", async ({ page }) => {
+  await addProject(buddy.current, makeProject("shop"));
+  await page.goto(`${buddy.current.baseUrl}/settings`);
+  const toggle = page.getByRole("switch", { name: "Re-index when files change" });
+  await expect(toggle).toBeChecked();
+  await page.route("**/api/settings", async (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    await route.fetch(); // the change is made
+    await route.abort(); // and the answer never comes
+  });
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  expect((await buddy.current.api("/api/settings")).body.indexing.autoReindex).toBe(false);
+  await expect(page.getByRole("region", { name: "Indexing" }).getByRole("alert")).toHaveCount(0);
+});

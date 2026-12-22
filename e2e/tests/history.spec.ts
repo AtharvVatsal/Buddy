@@ -67,7 +67,8 @@ test("a model chosen in Settings explains the project and answers questions, wit
     await ai.getByRole("combobox", { name: "Model" }).fill("tiny");
     await ai.getByRole("button", { name: "Save" }).click();
     await ai.getByRole("button", { name: "Check the endpoint" }).click();
-    await expect(ai.getByText(/which is on this computer/)).toBeVisible();
+    // where the endpoint is, once checked, and no claim about where the model behind it runs
+    await expect(ai.getByText(/The endpoint is on this computer; Buddy can't see whether the server there passes the text on/)).toBeVisible();
     await expect(ai.getByText("tiny is available.")).toBeVisible();
     const toggle = ai.getByRole("switch", { name: "Use AI reasoning" });
     await toggle.click();

@@ -26,7 +26,22 @@ All notable changes to Buddy are recorded here. The format follows [Keep a Chang
 
 ### Changed
 
-- **A quieter, more open web app** (keeps the workspace layout below, its sidebar and its one-job-per-colour rule):
+- **A new design for the web app** (replaces the three looks described below):
+  - A top bar replaces the sidebar: the project switcher with its branch, the six project screens as tabs, and Integrations, Settings and the service's status at the right. On narrow windows every screen is in a menu.
+  - A dark teal palette with one mint accent for selection and the main action. Lavender marks what a model wrote, amber what needs you, green what passed and rose what failed.
+  - **Overview** puts the project, what needs you and a small map side by side, above one timeline of commits, agent sessions, notes and findings. A count that couldn't be read shows a dash and the reason, never a zero.
+  - **Sessions** has a list by day with search, a timeline whose events open in place, and a panel with what Buddy gave the agent, the files, commands and tests, and what couldn't be recorded.
+  - **Memory** reads as a handbook: suggestions to review first, then chapters by kind. Each note shows where it came from and whether agents have received it.
+  - **Codebase** opens a selected component as a lens with its connections around it.
+  - **Changes** lists the changed files, explains the whole change or one file, and opens each point of the attention score to its evidence.
+  - **History** is one timeline. Selecting a period shows its Git record, with the model's reading kept apart.
+  - **Integrations** shows each check on its own and what is left to do, and works out "Connected" from those checks.
+  - **Settings** opens with a table of where each kind of data goes with your current settings, and says which settings cover every project.
+  - **Welcome** says what Buddy changes and what it doesn't before you add a project.
+- **Connecting an agent names the file first:** the connect and disconnect dialogs say which file in your repository changes and how, and that Codex's MCP registration covers all your projects.
+- **A shorter retention period asks first.** Choosing a period no longer saves it, and one that would delete sessions needs a confirmation.
+- **AI reasoning no longer calls a model local:** Settings says only whether the endpoint is on this computer, once checked, and warns about model names that look like Ollama's cloud models.
+- **A quieter, more open web app** (superseded above; kept the workspace layout below, its sidebar and its one-job-per-colour rule):
   - A neutral graphite palette. Primary buttons are off-white ink; a glacier blue marks selection, focus and links. Periwinkle still marks what a model said or inferred, amber what needs you, green what is healthy and rose what failed.
   - Pages are open instead of stacked in boxes. Sections sit under a heading and a hairline, columns meet at a hairline, and what needs you is a band ruled down its left side. Counts read as figures, not tiles, and tags are words, not pills.
   - The sidebar recedes, with smaller icons and a dimmer ground.
@@ -36,7 +51,7 @@ All notable changes to Buddy are recorded here. The format follows [Keep a Chang
   - Changes shows the attention score's reasons beside it. Integrations shows both agents side by side. Settings reads as one page beside its section list.
   - Up and Down move through the Memory and Sessions lists, opening each one. A session's timeline can show times as the clock or as time since it started.
   - Every page, address, filter and action works as before.
-- **A workspace layout for the web app:**
+- **A workspace layout for the web app (superseded above):**
   - A sidebar replaces the top bar. It groups the screens as Workspace (Overview, Sessions, Memory), Intelligence (Codebase, Changes, History) and Configuration (Integrations, Settings), and it collapses to icons. On small screens it opens as a drawer. A "Skip to content" link comes first for the keyboard.
   - New palette: deep blue-grey with a mint accent. Each colour has one job: mint for selection and actions, periwinkle for what a model said or inferred, amber for what needs you, green for healthy, coral for failures.
   - What needs you is now a tinted callout sized to its importance, not a giant headline.
@@ -53,6 +68,9 @@ All notable changes to Buddy are recorded here. The format follows [Keep a Chang
 
 ### Fixed
 
+- Buddy's own check of Claude Code's connection was recorded as an empty session. It isn't any more; sessions recorded that way before are left as they are.
+- When Buddy's answer to a change was lost, the app could say it failed though it was made. It now reads what is saved before saying what happened, or says it isn't known.
+- The README and the welcome page said Buddy never changes a repository and that nothing leaves your computer. Connecting an agent for one project writes a settings file in it, and agents send what Buddy gives them to their own services.
 - Commit messages of a repository whose Git log output is set to Latin-1 were stored as replacement characters.
 
 - An AI reasoning endpoint set to Buddy's own address is refused when saved, and an address that answers with a web page is reported as such ("not a model server") instead of as a model that can't list its models or give structured output.

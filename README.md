@@ -112,7 +112,7 @@ Buddy's hook records agent activity as it happens and turns it into a session ti
 Buddy also records which notes it handed to which session — through the briefing or any tool — so you can see:
 
 - on each session: *"Briefing at session start · 2 notes"*, *"Asked for context · 4 notes"*, with links to the notes;
-- on each note: *"Given to agents 3 times, most recently 2 hours ago"*, or *"Not given to an agent yet"*;
+- on each note: *"Given to agents 3 times, most recently 2 hours ago"*, or *"Never given to an agent"*;
 - a filter for notes no agent has ever received — candidates for a better title, a linked file, or a pin;
 - on Overview: how many notes reached agents this week, and which sessions got none.
 
@@ -229,7 +229,7 @@ The Overview opens with one list of what needs you, gathered from the other page
 ### Your data, your control
 
 - **Pause recording** at any time; Buddy then ignores agent activity.
-- **Retention**: keep sessions 7, 30, 90 or 365 days, or until you delete them.
+- **Retention**: keep sessions 7, 30, 90 or 365 days, or until you delete them. A shorter period asks first, because saving it deletes older sessions in every project.
 - **Delete** one session or all of a project's sessions.
 - **Back up** from Settings or `buddy backup` — a consistent, integrity-checked copy; the newest ten are kept.
 - **Restore** with `buddy restore` while Buddy is stopped; the database it replaces is kept, so a restore can be undone.
@@ -296,7 +296,7 @@ To have a `buddy` command on your PATH, run `pnpm link --global` inside `package
 ### First steps
 
 1. **Add a project** — paste the absolute path of a project folder. Buddy indexes it in the background and then analyses the code. Registering never writes anything into the folder.
-2. **Describe it** — on Overview, under *About this project*, write a few sentences or press *Start from README*.
+2. **Describe it** — on Overview, press *Write a description* and write a few sentences, or start from your README there with *Start from README*.
 3. **Write a few notes** — the decisions and rules you keep repeating to agents.
 4. **Connect your agent** — see below.
 5. **Work as usual.** Afterwards, open **Sessions** to see what happened and what Buddy gave the agent.

@@ -313,6 +313,9 @@ export interface FakeAgents {
   git: GitSummary;
   /** A status check reads its answer, then waits for this before it arrives. */
   statusGate: Promise<void> | null;
+  /** Adding a project fails after it was added, or before; `projectsError` keeps the list from being read. */
+  addFails: "lost" | "server" | null;
+  projectsError: boolean;
   /** `GET /settings` fails. */
   settingsError: boolean;
   /** `PUT /settings` fails: before the change, or after it with the answer lost. */
@@ -357,6 +360,8 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
       recentCommits: [{ hash: "a".repeat(40), shortHash: "aaaaaaa", subject: "feat: first thing", author: "Ada", date: new Date().toISOString() }],
     },
     statusError: false,
+    addFails: null,
+    projectsError: false,
     settingsError: false,
     settingsFails: null,
     settingsGate: null,
@@ -400,12 +405,14 @@ export function fakeApi(initial: Project[] = [], index: Partial<FakeIndex> = {},
     calls.push({ method, url, body });
 
     if (url === "/api/health") return json({ status: "ok", version: "0.0.0", uptimeSeconds: 1, database: "ok" });
-    if (url === "/api/projects" && method === "GET") return json(projects);
+    if (url === "/api/projects" && method === "GET") return agents.projectsError ? json({ error: { code: "internal_error", message: "boom" } }, 500) : json(projects);
     if (url === "/api/projects" && method === "POST") {
       if (body.path === "/taken") return json({ error: { code: "conflict", message: 'This folder is already registered as "my-app"' } }, 409);
       if (body.path === "/nope") return json({ error: { code: "invalid_path", message: "That folder does not exist" } }, 400);
       const created: Project = { ...project, id: `p${projects.length + 1}`, name: body.name ?? "created", rootPath: body.path };
+      if (agents.addFails === "server") return json({ error: { code: "internal_error", message: "Something went wrong." } }, 500);
       projects.push(created);
+      if (agents.addFails === "lost") throw new TypeError("Failed to fetch");
       return json(created, 201);
     }
     if (/^\/api\/projects\/[^/]+\/sessions$/.test(url) && method === "DELETE") {

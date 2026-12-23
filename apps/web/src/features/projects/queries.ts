@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Project, UpdateProjectInput } from "@buddy/shared";
+import type { CreateProjectInput, Project, UpdateProjectInput } from "@buddy/shared";
 import { api } from "@/lib/api";
+import { outcomeUnknown, OutcomeUnknownError } from "@/lib/outcome";
 import { useSelection } from "@/store/selection";
 
 export const keys = {
@@ -36,11 +37,28 @@ export function useProjectGit(projectId: string | undefined) {
   });
 }
 
+/**
+ * Adds a project and, when the answer is lost, reads the list to find out whether it was added. Trying again is safe
+ * either way: adding writes nothing in the folder, and the server refuses one it already has.
+ */
+async function addAndConfirm(input: CreateProjectInput, before: Project[] | undefined): Promise<Project> {
+  try {
+    return await api.createProject(input);
+  } catch (err) {
+    if (!(err instanceof Error) || !outcomeUnknown(err)) throw err;
+    const now = await api.listProjects().catch(() => null);
+    const added = now && before ? now.filter((p) => !before.some((b) => b.id === p.id)) : null;
+    if (added?.length === 1) return added[0]!;
+    if (added?.length === 0) throw new Error("The project wasn't added. Try again.");
+    throw new OutcomeUnknownError("the project was added");
+  }
+}
+
 export function useCreateProject() {
   const qc = useQueryClient();
   const select = useSelection((s) => s.selectProject);
   return useMutation({
-    mutationFn: api.createProject,
+    mutationFn: (input: CreateProjectInput) => addAndConfirm(input, qc.getQueryData<Project[]>(keys.projects)),
     onSuccess: async (project) => {
       await qc.invalidateQueries({ queryKey: keys.projects });
       select(project.id);

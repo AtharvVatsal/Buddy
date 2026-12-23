@@ -184,6 +184,7 @@ export function AgentPanel({ projectId, agent }: { projectId: string; agent: Age
       <ConnectDialog
         projectId={projectId}
         agent={agent}
+        status={s}
         open={dialog !== null}
         onOpenChange={(o) => !o && setDialog(null)}
         onChanged={() => setCheck(null)}

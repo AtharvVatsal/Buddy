@@ -21,7 +21,7 @@ export function DialogContent({ title, description, children, wide = false, busy
       <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-scrim/60 data-[state=open]:animate-[fade-in_140ms_ease-out]" />
       <DialogPrimitive.Content
         className={cn(
-          "fixed left-1/2 top-[8vh] z-[60] max-h-[84vh] w-[calc(100vw-2.5rem)] -translate-x-1/2 overflow-y-auto rounded-panel bg-panel px-6 py-[22px] shadow-pop data-[state=open]:animate-[dialog-in_200ms_var(--ease-out)]",
+          "fixed left-1/2 top-[8vh] z-[60] max-h-[84vh] w-[calc(100vw-2.5rem)] -translate-x-1/2 [@media(max-height:760px)]:top-[3vh] [@media(max-height:760px)]:max-h-[94vh] overflow-y-auto rounded-panel bg-panel px-6 py-[22px] shadow-pop data-[state=open]:animate-[dialog-in_200ms_var(--ease-out)]",
           wide ? "max-w-[35rem]" : "max-w-[30rem]",
         )}
       >

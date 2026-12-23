@@ -5,9 +5,10 @@ const buddy = useBuddy();
 test("a first-time visitor adds a project and sees it indexed", async ({ page }) => {
   const project = makeProject("shop");
   await page.goto(buddy.current.baseUrl);
-  await expect(page.getByRole("heading", { name: /Your projects have history/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /A map of your project/ })).toBeVisible();
+  // what Buddy changes in a repository is on the page before one is added
+  await expect(page.getByText(/Buddy may add or update that agent's project-level configuration file in your repository/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Add a project" }).click();
   await page.getByLabel("Project folder").fill(project);
   await page.getByRole("button", { name: "Add project" }).click();
 

@@ -7,7 +7,7 @@
 
 Buddy is a local-first companion for AI coding agents such as **Claude Code** and **Codex**. It remembers what matters about your project — decisions, conventions, lessons, the shape of the code — hands that knowledge to your agent when a session starts, and shows you what each agent session actually did.
 
-Buddy is **not** a coding agent. It never writes or changes your code, and nothing leaves your computer.
+Buddy is **not** a coding agent. It never writes or changes your code, and it keeps what it learns on your computer.
 
 > **Status: 0.1.0, early.** Everything below is built and tested, and Buddy is usable day to day **from a checkout on Windows**. macOS and Linux are covered by CI but haven't been used in practice yet. There is no installer or npm package yet. See [What isn't built yet](#what-isnt-built-yet).
 
@@ -251,7 +251,7 @@ flowchart LR
     DB[("SQLite<br/>buddy.db")]
   end
   UI["Web app in your browser"]
-  REPO["Your project folder<br/>(read-only)"]
+  REPO["Your project folder<br/>(code and Git are only read)"]
 
   CC -- "hook events" --> HOOK
   HOOK -- "allowlisted activity · briefing request" --> API

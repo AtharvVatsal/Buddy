@@ -1,19 +1,23 @@
 import { AlertTriangle, CheckCircle2, Loader2, XCircle } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import type { ConnectResult, IntegrationScope, PlanStep } from "@buddy/shared";
+import { useEffect, useId, useRef, useState } from "react";
+import type { ConnectResult, IntegrationScope, IntegrationStatus, PlanStep } from "@buddy/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { useCurrentProject } from "@/features/projects/queries";
 import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { outcomeUnknown } from "@/lib/outcome";
 import type { AgentUi } from "./agents";
 import { CheckGlyph } from "./CheckGlyph";
+import { connectEffects, disconnectEffects, type Effect } from "./effects";
 import { climb, leftToDo, sentence, type Left } from "./ladder";
 import { useAgentConnect, useAgentDisconnect, useAgentPreview, type useReconcile } from "./queries";
 
 interface Props {
   projectId: string;
   agent: AgentUi;
+  /** The status last read: it names the files a disconnect changes. */
+  status: IntegrationStatus | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The connection was written to, or may have been. */
@@ -26,12 +30,12 @@ interface Props {
   initialScope?: IntegrationScope;
 }
 
-export function ConnectDialog({ projectId, agent, open, onOpenChange, onChanged, reconcile, mode, initialScope = "project" }: Props) {
+export function ConnectDialog({ projectId, agent, status, open, onOpenChange, onChanged, reconcile, mode, initialScope = "project" }: Props) {
   const title = mode === "connect" ? `Connect ${agent.name}` : `Disconnect ${agent.name}`;
   // Closing wouldn't stop a write that has begun; it would only hide what came of it.
   const [phase, setPhase] = useState<Phase>("choosing");
   const [attempt, setAttempt] = useState(0);
-  const promise = mode === "connect" ? "Buddy will show exactly what it is going to change before it changes anything." : "Buddy removes only what it added. Everything else in your settings stays as it is.";
+  const promise = mode === "connect" ? "Nothing is changed until you confirm." : "Buddy removes only what it added. Everything else in your settings stays as it is.";
   return (
     <Dialog
       open={open}
@@ -45,7 +49,7 @@ export function ConnectDialog({ projectId, agent, open, onOpenChange, onChanged,
         {open ? (
           <Body
             key={`${mode}-${attempt}`}
-            {...{ projectId, agent, mode, initialScope, reconcile, onChanged }}
+            {...{ projectId, agent, status, mode, initialScope, reconcile, onChanged }}
             onPhase={setPhase}
             onAgain={() => {
               setPhase("choosing");
@@ -64,6 +68,7 @@ type Phase = "choosing" | "writing" | "done" | "lost";
 interface BodyProps {
   projectId: string;
   agent: AgentUi;
+  status: IntegrationStatus | undefined;
   mode: "connect" | "disconnect";
   initialScope: IntegrationScope;
   reconcile: ReturnType<typeof useReconcile>;
@@ -72,8 +77,10 @@ interface BodyProps {
   onChanged: (() => void) | undefined;
 }
 
-function Body({ projectId, agent, mode, initialScope, reconcile, onPhase, onAgain, onChanged }: BodyProps) {
+function Body({ projectId, agent, status, mode, initialScope, reconcile, onPhase, onAgain, onChanged }: BodyProps) {
   const [scope, setScope] = useState<IntegrationScope>(initialScope);
+  const { projects } = useCurrentProject();
+  const changesId = useId();
   const connect = useAgentConnect(projectId, agent.agent);
   const disconnect = useAgentDisconnect(projectId, agent.agent);
   const action = mode === "connect" ? connect : disconnect;
@@ -94,22 +101,28 @@ function Body({ projectId, agent, mode, initialScope, reconcile, onPhase, onAgai
 
   const previewError = preview.error ? (preview.error instanceof ApiClientError ? preview.error.message : "Couldn't prepare the preview.") : null;
   const actionError = action.error ? `${action.error.message} Nothing was changed.` : null;
-  const canGo = !action.isPending && (mode === "disconnect" || (preview.isSuccess && !previewError));
+  const project = projects.find((p) => p.id === projectId);
+  const effects = !project ? null : mode === "disconnect" ? (status ? disconnectEffects(status, scope, agent, project) : null) : preview.data && !previewError ? connectEffects(preview.data, agent, project) : null;
+  // no write before the page can say which files it touches
+  const canGo = !action.isPending && effects !== null;
 
   return (
     <div className="space-y-5">
-      <fieldset className="space-y-2">
+      <fieldset className="grid gap-2 sm:grid-cols-2">
         <legend className="mb-1 text-meta font-medium">Where should this apply?</legend>
         {agent.scopes.map((s) => (
           <label key={s.id} className={cn("flex cursor-pointer gap-3 rounded-control border px-3.5 py-3 transition-colors", scope === s.id ? "border-accent bg-accent-soft" : "border-line-strong hover:border-faint")}>
             <input type="radio" name="scope" value={s.id} checked={scope === s.id} disabled={action.isPending} onChange={() => setScope(s.id)} className="mt-1 self-start accent-[var(--color-accent)]" />
             <span>
               <span className="block text-ui font-medium">{s.title}</span>
-              <span className="mt-0.5 block text-meta leading-relaxed text-muted">{s.text}</span>
+              {/* said of connecting; what a disconnect does is said below */}
+              {mode === "connect" ? <span className="mt-0.5 block text-meta leading-relaxed text-muted">{s.text}</span> : null}
             </span>
           </label>
         ))}
       </fieldset>
+
+      {effects ? <Changes id={changesId} title={mode === "connect" ? "What connecting changes" : "What disconnecting changes"} effects={effects} /> : null}
 
       {mode === "connect" ? (
         preview.isPending ? (
@@ -160,7 +173,7 @@ function Body({ projectId, agent, mode, initialScope, reconcile, onPhase, onAgai
           </div>
         ) : null
       ) : (
-        <p className="text-ui text-muted">{agent.removes(scope)}</p>
+        <p className="text-ui text-muted">Notes, memories and recorded sessions in Buddy are kept.</p>
       )}
 
       <div className="sticky -bottom-[22px] -mx-6 -mb-[22px] flex flex-wrap items-center justify-end gap-2 border-t border-line bg-panel px-6 py-4">
@@ -179,12 +192,35 @@ function Body({ projectId, agent, mode, initialScope, reconcile, onPhase, onAgai
             Cancel
           </Button>
         </DialogClose>
-        <Button variant={mode === "connect" ? "primary" : "danger"} disabled={!canGo} onClick={go}>
+        <Button variant={mode === "connect" ? "primary" : "danger"} disabled={!canGo} aria-describedby={effects ? changesId : undefined} onClick={go}>
           {action.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
           {mode === "connect" ? (action.isPending ? "Connecting…" : `Connect ${agent.name}`) : action.isPending ? "Disconnecting…" : "Disconnect"}
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Where the change is made, the repository first, with each file named in full view: this is what gets confirmed. */
+function Changes({ id, title, effects }: { id: string; title: string; effects: Effect[] }) {
+  return (
+    <section aria-labelledby={`${id}-title`} className="overflow-hidden rounded-control border border-line-strong">
+      <h3 id={`${id}-title`} className="px-4 pt-3 text-section font-bold">
+        {title}
+      </h3>
+      <div id={id} className="mt-1">
+        {effects.map((e) => (
+          <div key={`${e.where}${e.file ?? ""}${e.text}`} role={e.wide ? "note" : undefined} className={cn("border-t px-4 py-3 text-ui leading-relaxed first:border-t-0", e.wide ? "border-signal/30 bg-signal-soft" : "border-line")}>
+            <p className={cn("flex items-center gap-1.5 font-semibold", e.wide && "text-signal")}>
+              {e.wide ? <AlertTriangle aria-hidden className="size-3.5 shrink-0" /> : null}
+              {e.where}
+            </p>
+            {e.file ? <p className="mt-1 font-mono text-ui font-medium text-fg [overflow-wrap:anywhere]">{e.file}</p> : null}
+            <p className="mt-1 text-fg/85">{e.text}</p>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

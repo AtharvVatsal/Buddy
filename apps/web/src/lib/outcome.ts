@@ -3,10 +3,10 @@ import { ApiClientError } from "./api";
 /** A failed write that may still have changed something: anything but a refusal, which comes before the first change. */
 export const outcomeUnknown = (err: Error) => !(err instanceof ApiClientError && err.status !== undefined && err.status >= 400 && err.status < 500);
 
-/** A save whose answer never came, while what is saved couldn't be read, or couldn't settle it. */
+/** A change whose answer never came, while what is saved couldn't be read, or couldn't settle it. */
 export class OutcomeUnknownError extends Error {
-  constructor() {
-    super("Buddy didn't answer, so it isn't known whether that was saved.");
+  constructor(what = "that was saved") {
+    super(`Buddy didn't answer, so it isn't known whether ${what}.`);
     this.name = "OutcomeUnknownError";
   }
 }

@@ -86,7 +86,7 @@ describe("the connect wizard", () => {
   }
 
   it("shows exactly what will change before anything is changed", async () => {
-    const { calls } = fakeApi([project]);
+    const { calls } = fakeApi([{ ...project, rootPath: "C:/work/my-app" }]);
     const { dialog } = await openWizard();
 
     expect(await within(dialog).findByRole("region", { name: "Record what Claude Code does" })).toBeInTheDocument();
@@ -453,11 +453,11 @@ describe("what the result repeats, and what a write does to what was read before
     await user.click(await screen.findByRole("button", { name: /connect claude code…/i }));
     const dialog = within(await screen.findByRole("dialog"));
     await dialog.findByRole("region", { name: "Record what Claude Code does" });
-    expect(dialog.getByText(/Buddy will show exactly/)).toBeInTheDocument();
+    expect(dialog.getByText(/Nothing is changed until you confirm/)).toBeInTheDocument();
     await user.click(dialog.getByRole("button", { name: "Connect Claude Code" }));
     expect(await dialog.findByText("That didn't all work. Claude Code couldn't be fully checked.")).toBeInTheDocument();
     expect(dialog.getByRole("list", { name: "What is left to do" })).toHaveTextContent("MCP server: Put that right, then refresh.");
-    expect(dialog.queryByText(/Buddy will show exactly/)).toBeNull();
+    expect(dialog.queryByText(/Nothing is changed until you confirm/)).toBeNull();
   });
 
   it("ignores a status poll that began before the write", async () => {
@@ -601,5 +601,57 @@ describe("the exact content Buddy will write", () => {
     const text = dialog.getByRole("region", { name: "What will be written: Record what Claude Code does" });
     expect(text).toHaveAttribute("tabindex", "0");
     expect(text.textContent).toBe('{"hooks":{"Stop":[]}}');
+  });
+});
+
+describe("the file a connection changes", () => {
+  const here = { ...project, rootPath: "C:\\work\\my-app" };
+  const openDialog = async (agentName: string, button: RegExp, title: string) => {
+    const user = userEvent.setup();
+    renderApp("/integrations");
+    await user.click(await (await card(agentName)).findByRole("button", { name: button }));
+    return { user, dialog: await screen.findByRole("dialog", { name: title }) };
+  };
+
+  it.each([
+    ["Claude Code", ".claude/settings.local.json"],
+    ["Codex", ".codex/hooks.json"],
+  ])("is named, with its effect, before %s can be connected", async (name, file) => {
+    fakeApi([here]);
+    const { user, dialog } = await openDialog(name, /connect .*…/i, `Connect ${name}`);
+    const changes = await within(dialog).findByRole("region", { name: "What connecting changes" });
+    expect(within(changes).getByText(file)).toBeInTheDocument();
+    expect(changes).toHaveTextContent("In your repository");
+    expect(changes).toHaveTextContent("Buddy creates this file");
+    const go = within(dialog).getByRole("button", { name: `Connect ${name}` });
+    expect(changes.compareDocumentPosition(go) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(go).toHaveAccessibleDescription(new RegExp(file.replaceAll(".", "\\.")));
+
+    await user.click(within(dialog).getByRole("radio", { name: /all my projects/i }));
+    await waitFor(() => expect(within(dialog).getByRole("region", { name: "What connecting changes" })).toHaveTextContent("In your repositoryNothing changes."));
+  });
+
+  it("comes with Codex's exception: its registration is for every project", async () => {
+    fakeApi([here]);
+    const { dialog } = await openDialog("Codex", /connect codex…/i, "Connect Codex");
+    // the choice says it by itself: in a short window the panel's own explanation can start below the fold
+    expect(within(dialog).getByRole("radio", { name: /this project only/i })).toHaveAccessibleName(/Codex's MCP registration still covers all your projects\./);
+    const changes = await within(dialog).findByRole("region", { name: "What connecting changes" });
+    expect(within(changes).getByRole("note")).toHaveTextContent("Outside it, for all your projects");
+    expect(within(changes).getByRole("note")).toHaveTextContent("every project, not only my-app");
+  });
+
+  it.each([
+    ["Claude Code", ".claude/settings.local.json"],
+    ["Codex", ".codex/hooks.json"],
+  ])("is named again, with what is removed, before %s can be disconnected", async (name, file) => {
+    fakeApi([here], {}, [], { claude: connectedStatus(), codex: connectedCodexStatus() });
+    const { dialog } = await openDialog(name, /disconnect…/i, `Disconnect ${name}`);
+    const changes = within(dialog).getByRole("region", { name: "What disconnecting changes" });
+    expect(within(changes).getByText(file)).toBeInTheDocument();
+    expect(changes).toHaveTextContent("Buddy removes its own hooks and keeps everything else. The file itself stays.");
+    // the choices' own words are about connecting, and would contradict what is said here
+    expect(dialog).not.toHaveTextContent(/Recommended|Changes one/);
+    expect(within(dialog).getByRole("button", { name: "Disconnect" })).toHaveAccessibleDescription(new RegExp(file.replaceAll(".", "\\.")));
   });
 });

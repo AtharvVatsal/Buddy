@@ -81,7 +81,7 @@ All notable changes to Buddy are recorded here. The format follows [Keep a Chang
 ### Security
 
 - Read-only Git access is now enforced in code: only read-only subcommands run, and options that would write (`--output`, a ref-moving `symbolic-ref`) are refused before Git starts.
-- A repository's own `core.fsmonitor`, diff `textconv` or `diff.external` setting could make Git run a program while Buddy read the repository. Buddy now turns these off for its own Git commands. See [the security and privacy review](docs/SECURITY_AND_PRIVACY_REVIEW.md).
+- A repository's own `core.fsmonitor`, diff `textconv` or `diff.external` setting could make Git run a program while Buddy read the repository. Buddy now turns these off for its own Git commands.
 
 ## [0.1.0] — 2026-11-02
 

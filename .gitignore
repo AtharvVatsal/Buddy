@@ -25,10 +25,16 @@ Thumbs.db
 .claude/settings.local.json
 playwright-report/
 test-results/
+
+# Documents
 CLAUDE.md
 context.md
 docs/ROADMAP.md
 docs/DEVELOPMENT.md
+docs/design-intelligence/
+docs/PRODUCT_SPEC.md
+docs/SECURITY_AND_PRIVACY_REVIEW.md
+
 # Browser test output
 e2e/test-results/
 e2e/playwright-report/
